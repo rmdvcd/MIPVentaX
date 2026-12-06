@@ -55,6 +55,7 @@ async fn ciclo_vida_doble_close_y_panic_safety() {
 
 /// `test:FFI-02`, `test:FFI-03`, `test:FFI-04`, `test:FFI-10`, `test:ARQ-11` — flujo POS completo,
 /// licencia (trial + vector golden `GL1`), respaldo `.mipventax` y simetría de rol en runtime.
+#[allow(clippy::too_many_lines)]
 #[tokio::test]
 async fn flujo_completo_pos_licencia_respaldo_y_simetria_de_rol() {
     let t0 = 1_796_572_800_000_i64;

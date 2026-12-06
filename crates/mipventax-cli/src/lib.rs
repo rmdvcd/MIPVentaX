@@ -12,7 +12,9 @@ use std::path::Path;
 use mipventax_core::{
     AppResult, Clock, Cup, DispositivoId, EntidadId, FixedClock, Hex, Instante, MIPVentaXError, Rol,
 };
-use mipventax_crypto::{hash_sha256, huella_comando, NonceAead, ParametrosKdf, SalKdf};
+use mipventax_crypto::{
+    hash_sha256, huella_comando, ClavePublicaEd25519, NonceAead, ParametrosKdf, SalKdf,
+};
 use mipventax_data::{BaseDatos, ClaveBaseDatos};
 use mipventax_domain::model::{ComandoSync, EstadoComandoSync, HuellaComando, Vinculacion};
 use mipventax_ffi::{
@@ -20,7 +22,9 @@ use mipventax_ffi::{
     CrearProductoEntrada, CrearServicioEntrada, LineaVentaEntrada, MIPVentaXCore, MetodoPagoDto,
     ModoUsoDto, PerfilDto, RegistrarVentaEntrada, RolDto,
 };
-use mipventax_licencia::{CodigoLicencia, DeviceId, LicenseValidator, TrustDirectory};
+use mipventax_licencia::{
+    crear_emisor_confiable, CodigoLicencia, DeviceId, LicenseValidator, TrustDirectory,
+};
 use mipventax_multilocal::{ContextoDispositivo, LocalManager};
 use mipventax_respaldo::{exportar_determinista, OpcionesExportacion, PoliticaContrasena};
 use serde::Serialize;
@@ -332,8 +336,9 @@ pub fn ejecutar_vectors(dir_golden: &Path) -> Result<ResumenVectores, String> {
         .as_i64()
         .ok_or("licencia.json: falta emitida_en_ms")?;
     let pub_bytes: [u8; 32] = Hex::decodificar_fijo(pub_hex).map_err(|e| e.to_string())?;
-    let emisor = mipventax_licencia::crear_emisor_confiable(emisor_id, "Golden", &pub_bytes, true)
-        .map_err(|e| e.to_string())?;
+    let clave_pub = ClavePublicaEd25519::desde_bytes(pub_bytes).map_err(|e| e.to_string())?;
+    let emitida = Instante::desde_epoch_ms(emitida_ms).map_err(|e| e.to_string())?;
+    let emisor = crear_emisor_confiable(emisor_id, "Golden", clave_pub, emitida);
     let dir = TrustDirectory::con_emisores(vec![emisor]);
     let dev = DeviceId::parsear(dev_hex).map_err(|e| e.to_string())?;
     let cod = CodigoLicencia::decodificar(gl1).map_err(|e| e.to_string())?;
@@ -363,6 +368,7 @@ pub fn ejecutar_vectors(dir_golden: &Path) -> Result<ResumenVectores, String> {
         u32::try_from(bkp_val["kdf"]["memoria_kib"].as_u64().unwrap_or(19_456)).unwrap_or(19_456),
         u32::try_from(bkp_val["kdf"]["iteraciones"].as_u64().unwrap_or(2)).unwrap_or(2),
         u32::try_from(bkp_val["kdf"]["paralelismo"].as_u64().unwrap_or(1)).unwrap_or(1),
+        usize::try_from(bkp_val["kdf"]["longitud_salida"].as_u64().unwrap_or(32)).unwrap_or(32),
     )
     .map_err(|e| e.to_string())?;
     let opciones = OpcionesExportacion {

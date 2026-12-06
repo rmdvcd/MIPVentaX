@@ -72,31 +72,32 @@ struct EstadoInterno {
     parametros_kdf_respaldo: ParametrosKdf,
 }
 
+struct EntradaAuditoria<'a> {
+    entidad: &'a str,
+    entidad_id: &'a EntidadId,
+    local_id: &'a LocalId,
+    accion: AccionAuditoria,
+    antes_json: Option<&'a str>,
+    despues_json: Option<&'a str>,
+    autor: &'a str,
+}
+
 impl EstadoInterno {
     fn gestor_locales(&self) -> LocalManager<'_> {
         LocalManager::nuevo(&self.bd, self.contexto.clone())
     }
 
-    fn registrar_auditoria(
-        &self,
-        entidad: &str,
-        entidad_id: &EntidadId,
-        local_id: &LocalId,
-        accion: AccionAuditoria,
-        antes_json: Option<&str>,
-        despues_json: Option<&str>,
-        autor: &str,
-    ) -> AppResult<()> {
+    fn registrar_auditoria(&self, entrada: EntradaAuditoria<'_>) -> AppResult<()> {
         let reg = RegistroAuditoria::nuevo(
             EntidadId::nuevo(),
-            entidad,
-            entidad_id.clone(),
-            local_id.clone(),
-            accion,
-            antes_json,
-            despues_json,
+            entrada.entidad,
+            entrada.entidad_id.clone(),
+            entrada.local_id.clone(),
+            entrada.accion,
+            entrada.antes_json,
+            entrada.despues_json,
             self.reloj.como_clock().ahora(),
-            autor,
+            entrada.autor,
         )?;
         self.bd.auditoria().registrar(&reg)
     }
@@ -505,15 +506,16 @@ impl MIPVentaXCore {
                 st.reloj.como_clock().ahora(),
             )?;
             st.bd.productos().crear(&res.valor)?;
-            st.registrar_auditoria(
-                "producto",
-                res.valor.id(),
-                &loc_id,
-                AccionAuditoria::Crear,
-                None,
-                Some(&serde_json::to_string(&res.valor).unwrap_or_default()),
-                st.contexto.rol().etiqueta(),
-            )?;
+            let despues = serde_json::to_string(&res.valor).unwrap_or_default();
+            st.registrar_auditoria(EntradaAuditoria {
+                entidad: "producto",
+                entidad_id: res.valor.id(),
+                local_id: &loc_id,
+                accion: AccionAuditoria::Crear,
+                antes_json: None,
+                despues_json: Some(&despues),
+                autor: st.contexto.rol().etiqueta(),
+            })?;
             Ok(ResultadoProductoDto {
                 producto: producto_a_dto(&res.valor),
                 advertencias: res.advertencias.iter().map(formatear_advertencia).collect(),
@@ -661,15 +663,15 @@ impl MIPVentaXCore {
                 Cup::desde_centavos(entrada.fondo_inicial_centavos),
             )?;
             st.bd.turnos().abrir(&turno)?;
-            st.registrar_auditoria(
-                "turno",
-                turno.id(),
-                &loc_id,
-                AccionAuditoria::Crear,
-                None,
-                None,
-                &entrada.abierto_por,
-            )?;
+            st.registrar_auditoria(EntradaAuditoria {
+                entidad: "turno",
+                entidad_id: turno.id(),
+                local_id: &loc_id,
+                accion: AccionAuditoria::Crear,
+                antes_json: None,
+                despues_json: None,
+                autor: &entrada.abierto_por,
+            })?;
             turno_a_dto(&turno)
         })
         .await
@@ -733,15 +735,15 @@ impl MIPVentaXCore {
                     pendiente
                 }
             };
-            st.registrar_auditoria(
-                "turno",
-                resultado.id(),
-                &loc_id,
-                AccionAuditoria::Cerrar,
-                None,
-                None,
-                &entrada.cerrado_por,
-            )?;
+            st.registrar_auditoria(EntradaAuditoria {
+                entidad: "turno",
+                entidad_id: resultado.id(),
+                local_id: &loc_id,
+                accion: AccionAuditoria::Cerrar,
+                antes_json: None,
+                despues_json: None,
+                autor: &entrada.cerrado_por,
+            })?;
             turno_a_dto(&resultado)
         })
         .await
