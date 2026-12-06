@@ -45,7 +45,9 @@ pub enum MIPVentaXError {
     ImporteNegativo,
 
     /// Cadena de dinero con formato inválido.
-    #[error("El importe «{entrada}» no tiene un formato válido. Usa dígitos y punto o coma decimal.")]
+    #[error(
+        "El importe «{entrada}» no tiene un formato válido. Usa dígitos y punto o coma decimal."
+    )]
     ImporteInvalido {
         /// Texto ingresado por el usuario.
         entrada: String,
@@ -165,7 +167,9 @@ pub enum MIPVentaXError {
     CriptoCifrado,
 
     /// Fallo al descifrar o autenticar un mensaje con AEAD (`RUST-04`, `SEC-02`).
-    #[error("No se pudieron descifrar los datos. Verifica la contraseña o si el archivo está dañado.")]
+    #[error(
+        "No se pudieron descifrar los datos. Verifica la contraseña o si el archivo está dañado."
+    )]
     CriptoDescifrado,
 
     /// Firma digital Ed25519 inválida o mensaje alterado (`RUST-04`, `SEC-03`).
@@ -203,7 +207,9 @@ pub enum MIPVentaXError {
     RelojInvalido,
 
     /// Error interno capturado sin tumbar la aplicación (`FFI-09`, `REG-11`).
-    #[error("Ocurrió un fallo inesperado. Tus datos locales están protegidos; inténtalo nuevamente.")]
+    #[error(
+        "Ocurrió un fallo inesperado. Tus datos locales están protegidos; inténtalo nuevamente."
+    )]
     Interno,
 }
 
@@ -390,7 +396,11 @@ mod tests {
         let mut codigos = HashSet::new();
         for error in &muestras {
             let dto = error.para_usuario();
-            assert!(dto.codigo.starts_with("MVX-"), "código inválido: {}", dto.codigo);
+            assert!(
+                dto.codigo.starts_with("MVX-"),
+                "código inválido: {}",
+                dto.codigo
+            );
             assert!(
                 codigos.insert(dto.codigo.clone()),
                 "código duplicado: {}",

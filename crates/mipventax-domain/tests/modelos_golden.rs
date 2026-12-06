@@ -256,7 +256,11 @@ fn insumos_servicios_y_receta_unica_con_costo() {
 
     // Duplicado rechazado.
     assert_eq!(
-        Receta::nueva(local_id.clone(), prod_id.clone(), vec![e1.clone(), e1.clone()]),
+        Receta::nueva(
+            local_id.clone(),
+            prod_id.clone(),
+            vec![e1.clone(), e1.clone()]
+        ),
         Err(MIPVentaXError::RecetaDuplicada)
     );
     // Local distinto rechazado.
@@ -292,7 +296,10 @@ fn insumos_servicios_y_receta_unica_con_costo() {
     costos.insert(ins_cafe.id().clone(), ins_cafe.costo());
     assert!(receta.calcular_costo(&costos).is_err());
     costos.insert(ins_azucar.id().clone(), ins_azucar.costo());
-    assert_eq!(receta.calcular_costo(&costos).unwrap(), Cup::of_pesos(21).unwrap());
+    assert_eq!(
+        receta.calcular_costo(&costos).unwrap(),
+        Cup::of_pesos(21).unwrap()
+    );
 }
 
 #[test]
@@ -310,8 +317,9 @@ fn venta_efectivo_y_transferencia_inmutables() {
         DatosTransferencia::nuevo(&"9".repeat(65), None, None),
         Err(MIPVentaXError::CampoDemasiadoLargo { .. })
     ));
-    let tx = DatosTransferencia::nuevo("TM241206001234", Some("Transfermóvil"), Some("+5351234567"))
-        .unwrap();
+    let tx =
+        DatosTransferencia::nuevo("TM241206001234", Some("Transfermóvil"), Some("+5351234567"))
+            .unwrap();
     assert_eq!(tx.numero_transaccion(), "TM241206001234");
     assert_eq!(tx.canal(), Some("Transfermóvil"));
     assert_eq!(tx.telefono_origen(), Some("+5351234567"));
@@ -471,10 +479,18 @@ fn turno_conteo_billetes_cup_y_movimientos() {
         salidas_caja: Cup::of_pesos(300).unwrap(),
         cantidad_ventas: 12,
     };
-    assert_eq!(resumen.efectivo_esperado().unwrap(), Cup::of_pesos(2_800).unwrap());
-    assert_eq!(resumen.total_ventas().unwrap(), Cup::of_pesos(2_500).unwrap());
     assert_eq!(
-        conteo.diferencia_contra(resumen.efectivo_esperado().unwrap()).unwrap(),
+        resumen.efectivo_esperado().unwrap(),
+        Cup::of_pesos(2_800).unwrap()
+    );
+    assert_eq!(
+        resumen.total_ventas().unwrap(),
+        Cup::of_pesos(2_500).unwrap()
+    );
+    assert_eq!(
+        conteo
+            .diferencia_contra(resumen.efectivo_esperado().unwrap())
+            .unwrap(),
         Cup::desde_centavos(650) // sobrante 6.50 CUP
     );
 
@@ -815,7 +831,14 @@ fn cliente_fijo_perfil_cuentas_cobro_y_enmascarado() {
     assert!(cliente.esta_activo());
 
     assert_eq!(
-        ClienteFijo::nuevo(EntidadId::nuevo(), local_id.clone(), "X", "12345", None, true),
+        ClienteFijo::nuevo(
+            EntidadId::nuevo(),
+            local_id.clone(),
+            "X",
+            "12345",
+            None,
+            true
+        ),
         Err(MIPVentaXError::CarnetIdentidadInvalido)
     );
     assert!(ClienteFijo::nuevo(
@@ -851,8 +874,13 @@ fn cliente_fijo_perfil_cuentas_cobro_y_enmascarado() {
         Err(MIPVentaXError::DatoCobroInvalido { .. })
     ));
 
-    let tel = TelefonoCobro::nuevo(EntidadId::nuevo(), local_id.clone(), "+53 52223344", "Caja 1")
-        .unwrap();
+    let tel = TelefonoCobro::nuevo(
+        EntidadId::nuevo(),
+        local_id.clone(),
+        "+53 52223344",
+        "Caja 1",
+    )
+    .unwrap();
     assert!(!tel.id().as_str().is_empty());
     assert_eq!(tel.local_id(), &local_id);
     assert_eq!(tel.numero(), "+5352223344");
@@ -897,7 +925,10 @@ fn cliente_fijo_perfil_cuentas_cobro_y_enmascarado() {
 fn estadisticas_consolidado_y_sync() {
     let inicio = Instante::desde_epoch_ms(1_768_496_400_000).unwrap();
     let fin = inicio.sumar_dias(7).unwrap();
-    assert_eq!(Periodo::nuevo(fin, inicio), Err(MIPVentaXError::RangoFechasInvalido));
+    assert_eq!(
+        Periodo::nuevo(fin, inicio),
+        Err(MIPVentaXError::RangoFechasInvalido)
+    );
     let periodo = Periodo::nuevo(inicio, fin).unwrap();
     assert_eq!(periodo.desde(), inicio);
     assert_eq!(periodo.hasta(), fin);

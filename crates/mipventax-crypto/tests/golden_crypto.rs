@@ -60,7 +60,10 @@ fn golden_crypto_byte_exacto() {
     let vectores: VectoresCrypto = serde_json::from_str(raw).unwrap();
 
     for c in vectores.sha256 {
-        assert_eq!(hash_sha256(c.entrada_utf8.as_bytes()).a_hex(), c.esperado_hex);
+        assert_eq!(
+            hash_sha256(c.entrada_utf8.as_bytes()).a_hex(),
+            c.esperado_hex
+        );
     }
 
     for c in vectores.hash_dispositivo {
@@ -95,16 +98,19 @@ fn golden_crypto_byte_exacto() {
         let sk = ClaveSecretaEd25519::desde_bytes(
             Hex::decodificar_fijo::<32>(&c.semilla_test_hex).unwrap(),
         );
-        let pk_esperada = ClavePublicaEd25519::desde_bytes(
-            Hex::decodificar_fijo::<32>(&c.publica_hex).unwrap(),
-        )
-        .unwrap();
-        assert_eq!(sk.clave_publica(), pk_esperada, "falló pk en {}", c.referencia);
+        let pk_esperada =
+            ClavePublicaEd25519::desde_bytes(Hex::decodificar_fijo::<32>(&c.publica_hex).unwrap())
+                .unwrap();
+        assert_eq!(
+            sk.clave_publica(),
+            pk_esperada,
+            "falló pk en {}",
+            c.referencia
+        );
 
         let msg = Hex::decodificar(&c.mensaje_hex).unwrap();
-        let firma_esperada = FirmaEd25519::desde_bytes(
-            Hex::decodificar_fijo::<64>(&c.firma_hex).unwrap(),
-        );
+        let firma_esperada =
+            FirmaEd25519::desde_bytes(Hex::decodificar_fijo::<64>(&c.firma_hex).unwrap());
         let firma = Signer::sign(&sk, &msg);
         assert_eq!(firma, firma_esperada, "falló firma en {}", c.referencia);
         assert!(Signer::verify(&pk_esperada, &msg, &firma).is_ok());

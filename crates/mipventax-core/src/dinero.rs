@@ -54,8 +54,8 @@ pub fn redondear_half_up_i128(numerador: i128, divisor: i128) -> AppResult<i128>
         if magnitud == i128::MIN.unsigned_abs() {
             return Ok(i128::MIN);
         }
-        let positivo = i128::try_from(magnitud)
-            .map_err(|_| MIPVentaXError::DesbordamientoMonetario)?;
+        let positivo =
+            i128::try_from(magnitud).map_err(|_| MIPVentaXError::DesbordamientoMonetario)?;
         Ok(-positivo)
     } else {
         i128::try_from(magnitud).map_err(|_| MIPVentaXError::DesbordamientoMonetario)
@@ -63,7 +63,9 @@ pub fn redondear_half_up_i128(numerador: i128, divisor: i128) -> AppResult<i128>
 }
 
 /// Importe monetario en pesos cubanos (`CUP`), expresado en centavos (`i64`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
+)]
 #[serde(transparent)]
 pub struct Cup(i64);
 
@@ -184,10 +186,9 @@ impl Cup {
             });
         }
 
-        let entera_u128: u128 =
-            parte_entera
-                .parse()
-                .map_err(|_| MIPVentaXError::DesbordamientoMonetario)?;
+        let entera_u128: u128 = parte_entera
+            .parse()
+            .map_err(|_| MIPVentaXError::DesbordamientoMonetario)?;
 
         let centavos_dec = match parte_decimal {
             None => 0i128,
@@ -211,8 +212,7 @@ impl Cup {
                     let hay_mas_no_cero = dec.as_bytes()[3..].iter().any(|&b| b != b'0');
                     // Representamos el residuo como fracción sobre 20:
                     // `5` exacto -> 10/20 (0.5), `5...1` -> 11/20 (> 0.5).
-                    let num_residuo =
-                        i128::from(tercer_digito) * 2 + i128::from(hay_mas_no_cero);
+                    let num_residuo = i128::from(tercer_digito) * 2 + i128::from(hay_mas_no_cero);
                     let ajuste = redondear_half_up_i128(num_residuo, 20)?;
                     primeros_dos + ajuste
                 }
@@ -310,7 +310,11 @@ impl Cup {
             return Err(MIPVentaXError::ImporteNegativo);
         }
         let diferencia = self.restar(descuento)?;
-        Ok(if diferencia.0 < 0 { Self::CERO } else { diferencia })
+        Ok(if diferencia.0 < 0 {
+            Self::CERO
+        } else {
+            diferencia
+        })
     }
 
     /// División entera con redondeo *half-up* único.
@@ -386,7 +390,10 @@ mod tests {
         assert_eq!(Cup::desde_centavos(0).formatear(), "0.00 CUP");
         assert_eq!(Cup::desde_centavos(125_050).formatear(), "1 250.50 CUP");
         assert_eq!(Cup::desde_centavos(-4_505).formatear(), "-45.05 CUP");
-        assert_eq!(Cup::parsear("1 250,50 CUP"), Ok(Cup::desde_centavos(125_050)));
+        assert_eq!(
+            Cup::parsear("1 250,50 CUP"),
+            Ok(Cup::desde_centavos(125_050))
+        );
         assert_eq!(Cup::parsear("$12.345"), Ok(Cup::desde_centavos(1_235)));
         assert_eq!(Cup::parsear("-12.345"), Ok(Cup::desde_centavos(-1_235)));
         assert_eq!(Cup::parsear("12.344"), Ok(Cup::desde_centavos(1_234)));

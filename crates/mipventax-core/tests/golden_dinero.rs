@@ -95,6 +95,11 @@ fn golden_dinero_y_cantidad() {
     for caso in vectores.parsear_cantidad {
         let cant = Cantidad::parsear(&caso.entrada).unwrap();
         assert_eq!(cant.milesimas(), caso.milesimas, "entrada={}", caso.entrada);
-        assert_eq!(cant.formatear(), caso.formateado, "entrada={}", caso.entrada);
+        assert_eq!(
+            cant.formatear(),
+            caso.formateado,
+            "entrada={}",
+            caso.entrada
+        );
     }
 }

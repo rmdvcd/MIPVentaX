@@ -80,8 +80,8 @@ impl Instante {
 
     /// Convierte el instante a fecha y hora local de `America/Havana`.
     pub fn en_havana(self) -> AppResult<FechaHoraHavana> {
-        let utc = DateTime::<Utc>::from_timestamp_millis(self.0)
-            .ok_or(MIPVentaXError::RelojInvalido)?;
+        let utc =
+            DateTime::<Utc>::from_timestamp_millis(self.0).ok_or(MIPVentaXError::RelojInvalido)?;
         let local = utc.with_timezone(&Havana);
         let offset_utc = chrono::Offset::fix(local.offset()).local_minus_utc();
         Ok(FechaHoraHavana {
@@ -103,8 +103,8 @@ impl Instante {
 
     /// Formatea en RFC 3339 UTC (`YYYY-MM-DDTHH:MM:SS.sssZ`).
     pub fn a_iso_utc(self) -> AppResult<String> {
-        let utc = DateTime::<Utc>::from_timestamp_millis(self.0)
-            .ok_or(MIPVentaXError::RelojInvalido)?;
+        let utc =
+            DateTime::<Utc>::from_timestamp_millis(self.0).ok_or(MIPVentaXError::RelojInvalido)?;
         Ok(utc.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
     }
 }
@@ -192,13 +192,19 @@ mod tests {
         // 2026-01-15T17:00:00Z -> 12:00:00 CST (UTC-5)
         let invierno = Instante::desde_epoch_ms(1_768_496_400_000).unwrap();
         let fh_inv = invierno.en_havana().unwrap();
-        assert_eq!((fh_inv.anio, fh_inv.mes, fh_inv.dia, fh_inv.hora), (2026, 1, 15, 12));
+        assert_eq!(
+            (fh_inv.anio, fh_inv.mes, fh_inv.dia, fh_inv.hora),
+            (2026, 1, 15, 12)
+        );
         assert!(!fh_inv.horario_verano);
 
         // 2026-07-15T16:00:00Z -> 12:00:00 CDT (UTC-4)
         let verano = Instante::desde_epoch_ms(1_784_131_200_000).unwrap();
         let fh_ver = verano.en_havana().unwrap();
-        assert_eq!((fh_ver.anio, fh_ver.mes, fh_ver.dia, fh_ver.hora), (2026, 7, 15, 12));
+        assert_eq!(
+            (fh_ver.anio, fh_ver.mes, fh_ver.dia, fh_ver.hora),
+            (2026, 7, 15, 12)
+        );
         assert!(fh_ver.horario_verano);
     }
 

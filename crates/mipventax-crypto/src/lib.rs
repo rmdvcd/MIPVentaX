@@ -22,8 +22,8 @@ pub use firma::{
 };
 pub use hash::{hash_con_dominio, hash_dispositivo, hash_sha256, huella_comando, ResumenSha256};
 pub use kdf::{
-    ClaveDerivada, Kdf, ParametrosKdf, SalKdf, LONGITUD_SAL_MIN,
-    MEMORIA_KIB_MIN, MEMORIA_KIB_POR_DEFECTO,
+    ClaveDerivada, Kdf, ParametrosKdf, SalKdf, LONGITUD_SAL_MIN, MEMORIA_KIB_MIN,
+    MEMORIA_KIB_POR_DEFECTO,
 };
 
 use mipventax_core::{AppResult, MIPVentaXError};

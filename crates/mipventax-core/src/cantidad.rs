@@ -17,7 +17,9 @@ pub const FACTOR_CANTIDAD: i64 = 1_000;
 /// Cantidad exacta almacenada en milésimas (`i64`).
 ///
 /// Ejemplos: `1 unidad = 1000`, `0.250 kg = 250`, `-1.500 L = -1500` (en deltas de stock).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
+)]
 #[serde(transparent)]
 pub struct Cantidad(i64);
 
@@ -224,9 +226,18 @@ mod tests {
     #[test]
     fn parseo_y_formateo() {
         assert_eq!(Cantidad::parsear("3"), Ok(Cantidad::desde_milesimas(3_000)));
-        assert_eq!(Cantidad::parsear("1,25"), Ok(Cantidad::desde_milesimas(1_250)));
-        assert_eq!(Cantidad::parsear("0.125"), Ok(Cantidad::desde_milesimas(125)));
-        assert_eq!(Cantidad::parsear("-2.5"), Ok(Cantidad::desde_milesimas(-2_500)));
+        assert_eq!(
+            Cantidad::parsear("1,25"),
+            Ok(Cantidad::desde_milesimas(1_250))
+        );
+        assert_eq!(
+            Cantidad::parsear("0.125"),
+            Ok(Cantidad::desde_milesimas(125))
+        );
+        assert_eq!(
+            Cantidad::parsear("-2.5"),
+            Ok(Cantidad::desde_milesimas(-2_500))
+        );
         assert!(Cantidad::parsear("1.2345").is_err());
         assert_eq!(Cantidad::desde_milesimas(2_000).formatear(), "2");
         assert_eq!(Cantidad::desde_milesimas(1_500).formatear(), "1.5");

@@ -270,7 +270,9 @@ mod tests {
         assert!(!nombre.contains(clave_logica));
 
         let crudo = fs::read(ruta).unwrap();
-        assert!(!crudo.windows(secreto.len()).any(|w| w == secreto.as_bytes()));
+        assert!(!crudo
+            .windows(secreto.len())
+            .any(|w| w == secreto.as_bytes()));
         assert!(!crudo
             .windows(clave_logica.len())
             .any(|w| w == clave_logica.as_bytes()));
@@ -306,7 +308,10 @@ mod tests {
         let store = SecureDataStore::nuevo(AlmacenMemoria::nuevo(), ClaveAead::generar().unwrap());
         assert_eq!(store.obtener("k").unwrap(), None);
         store.guardar("k", b"datos").unwrap();
-        assert_eq!(store.obtener("k").unwrap().as_deref(), Some(b"datos".as_slice()));
+        assert_eq!(
+            store.obtener("k").unwrap().as_deref(),
+            Some(b"datos".as_slice())
+        );
         assert!(store.eliminar("k").unwrap());
         assert!(!store.eliminar("k").unwrap());
         assert_eq!(store.obtener("k").unwrap(), None);
