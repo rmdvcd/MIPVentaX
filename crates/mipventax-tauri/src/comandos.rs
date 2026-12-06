@@ -26,6 +26,7 @@ pub async fn cmd_info_nucleo(estado: State<'_, EstadoApp>) -> ResultadoComando<I
 }
 
 /// Devuelve el rol actual en tiempo de ejecución (`FFI-10`).
+#[must_use]
 #[tauri::command]
 pub fn cmd_rol(estado: State<'_, EstadoApp>) -> RolDto {
     estado.core().rol()
@@ -53,6 +54,7 @@ pub async fn cmd_cambiar_rol_y_modo(
 }
 
 /// Formatea centavos CUP a texto `es-CU`.
+#[must_use]
 #[tauri::command]
 pub fn cmd_formatear_cup(centavos: i64) -> String {
     formatear_cup(centavos)

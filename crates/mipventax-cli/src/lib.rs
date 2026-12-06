@@ -263,7 +263,7 @@ pub async fn ejecutar_dump(ruta_bd: &Path, clave_hex: &str) -> Result<ResumenDum
     let info = core.info_nucleo().await.map_err(|e| e.to_string())?;
     let locales = core.listar_locales(true).await.map_err(|e| e.to_string())?;
     let cons = core
-        .consolidado(0, i64::MAX / 2, true)
+        .consolidado(0, 4_102_444_800_000, true)
         .await
         .map_err(|e| e.to_string())?;
     let lic = core.estado_licencia().await.map_err(|e| e.to_string())?;
