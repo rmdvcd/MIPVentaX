@@ -104,7 +104,10 @@ fn construir_licencia(fila: FilaLicencia) -> AppResult<RegistroLicenciaLocal> {
     RegistroLicenciaLocal::nuevo(
         EntidadId::parsear(id)?,
         EstadoLicenciaLocal::desde_codigo(&estado_s)?,
-        tipo_s.as_deref().map(TipoLicencia::desde_codigo).transpose()?,
+        tipo_s
+            .as_deref()
+            .map(TipoLicencia::desde_codigo)
+            .transpose()?,
         vence_ms.map(Instante::desde_epoch_ms).transpose()?,
         lic_id.as_deref(),
         huella.as_deref(),

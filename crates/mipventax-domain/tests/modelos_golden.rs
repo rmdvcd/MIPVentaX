@@ -14,9 +14,8 @@ use mipventax_domain::model::{
     EstadoLicenciaLocal, EstadoTurno, FichaCosto, GestionInventario, HuellaComando, Insumo, Local,
     MetodoPago, MovimientoCaja, MovimientoStock, Perfil, Periodo, PrecioHistorico, Producto,
     PuntoSerie, Receta, RegistroAuditoria, RegistroLicenciaLocal, ResumenGeneral, ResumenTurno,
-    Servicio, TarjetaCobro, TelefonoCobro, TipoGestionInventario, TipoLicencia,
-    TipoMovimientoCaja, TipoMovimientoStock, TopProducto, Turno, UnidadMedida, Venta, Vinculacion,
-    DURACION_TRIAL_DIAS,
+    Servicio, TarjetaCobro, TelefonoCobro, TipoGestionInventario, TipoLicencia, TipoMovimientoCaja,
+    TipoMovimientoStock, TopProducto, Turno, UnidadMedida, Venta, Vinculacion, DURACION_TRIAL_DIAS,
 };
 use mipventax_domain::{AdvertenciaDominio, ResultadoConAvisos, UseCase};
 use proptest::prelude::*;
@@ -1175,7 +1174,8 @@ fn licencia_local_y_cierre_offline_turno() {
         salidas_caja: Cup::CERO,
         cantidad_ventas: 1,
     };
-    let conteo = ConteoCaja::nuevo(BTreeMap::from([(DenominacionCup::Cien, 7)]), Cup::CERO).unwrap();
+    let conteo =
+        ConteoCaja::nuevo(BTreeMap::from([(DenominacionCup::Cien, 7)]), Cup::CERO).unwrap();
     let t_sol = ahora.sumar_ms(3_600_000).unwrap();
     assert_eq!(
         turno.solicitar_cierre_offline(

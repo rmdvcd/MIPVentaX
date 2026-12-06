@@ -21,9 +21,7 @@ pub use estadisticas::{consolidar_resumenes, Periodo, PuntoSerie, ResumenGeneral
 pub use inventario::{
     calcular_stock, GestionInventario, MovimientoStock, TipoGestionInventario, TipoMovimientoStock,
 };
-pub use licencia::{
-    EstadoLicenciaLocal, RegistroLicenciaLocal, TipoLicencia, DURACION_TRIAL_DIAS,
-};
+pub use licencia::{EstadoLicenciaLocal, RegistroLicenciaLocal, TipoLicencia, DURACION_TRIAL_DIAS};
 pub use local::Local;
 pub use perfil::{Perfil, TarjetaCobro, TelefonoCobro};
 pub use precio::{FichaCosto, PrecioHistorico};

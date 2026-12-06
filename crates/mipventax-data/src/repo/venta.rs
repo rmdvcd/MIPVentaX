@@ -136,7 +136,10 @@ impl<'a> VentaRepo<'a> {
             )
             .map_err(|e| mapear_error(&e, "venta"))?;
         let filas = stmt
-            .query_map(params![local_id.as_str(), turno_id.as_str()], extraer_fila_venta)
+            .query_map(
+                params![local_id.as_str(), turno_id.as_str()],
+                extraer_fila_venta,
+            )
             .map_err(|e| mapear_error(&e, "venta"))?;
         let mut salida = Vec::new();
         for item in filas {

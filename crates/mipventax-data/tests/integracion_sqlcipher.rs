@@ -121,12 +121,21 @@ fn local_crud_y_prohibicion_desactivar_ultimo_activo() {
     let ahora = reloj.ahora();
     let bd = bd_memoria(&reloj);
 
-    let loc_a = Local::nuevo(LocalId::nuevo(), "Casa Matriz", Some("Centro Habana"), true, ahora)
-        .unwrap();
+    let loc_a = Local::nuevo(
+        LocalId::nuevo(),
+        "Casa Matriz",
+        Some("Centro Habana"),
+        true,
+        ahora,
+    )
+    .unwrap();
     let loc_b = Local::nuevo(LocalId::nuevo(), "Sucursal Vedado", None, true, ahora).unwrap();
 
     bd.locales().crear(&loc_a).unwrap();
-    assert_eq!(bd.locales().obtener(loc_a.id()).unwrap(), Some(loc_a.clone()));
+    assert_eq!(
+        bd.locales().obtener(loc_a.id()).unwrap(),
+        Some(loc_a.clone())
+    );
 
     // Con un solo local activo, desactivar o actualizar a inactivo falla.
     assert_eq!(
@@ -195,7 +204,10 @@ fn round_trip_completo_todas_las_entidades() {
         Some(local.id())
     );
     bd.config().establecer("tema", "oscuro").unwrap();
-    assert_eq!(bd.config().obtener("tema").unwrap().as_deref(), Some("oscuro"));
+    assert_eq!(
+        bd.config().obtener("tema").unwrap().as_deref(),
+        Some("oscuro")
+    );
     bd.config().eliminar("tema").unwrap();
     assert_eq!(bd.config().obtener("tema").unwrap(), None);
 
@@ -259,7 +271,10 @@ fn round_trip_completo_todas_las_entidades() {
     )
     .unwrap();
     bd.servicios().crear(&srv).unwrap();
-    assert_eq!(bd.servicios().obtener(local.id(), srv.id()).unwrap(), Some(srv));
+    assert_eq!(
+        bd.servicios().obtener(local.id(), srv.id()).unwrap(),
+        Some(srv)
+    );
 
     let receta = Receta::nueva(
         local.id().clone(),
@@ -306,7 +321,9 @@ fn round_trip_completo_todas_las_entidades() {
     .unwrap();
     bd.clientes().crear(&cliente).unwrap();
     assert_eq!(
-        bd.clientes().buscar_por_ci(local.id(), "900101 12345").unwrap(),
+        bd.clientes()
+            .buscar_por_ci(local.id(), "900101 12345")
+            .unwrap(),
         Some(cliente.clone())
     );
     // CI duplicado en el mismo local falla.
@@ -383,7 +400,10 @@ fn round_trip_completo_todas_las_entidades() {
         Cup::CERO,
     )
     .unwrap();
-    assert_eq!(bd.turnos().abrir(&turno_dup), Err(MIPVentaXError::TurnoYaAbierto));
+    assert_eq!(
+        bd.turnos().abrir(&turno_dup),
+        Err(MIPVentaXError::TurnoYaAbierto)
+    );
 
     let t1 = reloj.avanzar_segundos(120).unwrap();
     let tx_datos = DatosTransferencia::nuevo("TM-987654", Some("Transfermóvil"), None).unwrap();
@@ -421,11 +441,17 @@ fn round_trip_completo_todas_las_entidades() {
         Some(venta.clone())
     );
     assert_eq!(
-        bd.ventas().listar_por_turno(local.id(), turno.id()).unwrap().len(),
+        bd.ventas()
+            .listar_por_turno(local.id(), turno.id())
+            .unwrap()
+            .len(),
         1
     );
     assert_eq!(
-        bd.ventas().listar_por_rango(local.id(), t0, t1).unwrap().len(),
+        bd.ventas()
+            .listar_por_rango(local.id(), t0, t1)
+            .unwrap()
+            .len(),
         1
     );
 
@@ -442,7 +468,9 @@ fn round_trip_completo_todas_las_entidades() {
     .unwrap();
     bd.turnos().registrar_movimiento(&mov_caja).unwrap();
     assert_eq!(
-        bd.turnos().listar_movimientos(local.id(), turno.id()).unwrap(),
+        bd.turnos()
+            .listar_movimientos(local.id(), turno.id())
+            .unwrap(),
         vec![mov_caja]
     );
 
@@ -482,7 +510,10 @@ fn round_trip_completo_todas_las_entidades() {
         Cup::of_pesos(120).unwrap()
     );
     assert_eq!(
-        bd.precios().listar_historial(local.id(), prod.id()).unwrap().len(),
+        bd.precios()
+            .listar_historial(local.id(), prod.id())
+            .unwrap()
+            .len(),
         2
     );
 
@@ -496,7 +527,9 @@ fn round_trip_completo_todas_las_entidades() {
     .unwrap();
     bd.precios().registrar_ficha_costo(&ficha).unwrap();
     assert_eq!(
-        bd.precios().listar_fichas_costo(local.id(), prod.id()).unwrap(),
+        bd.precios()
+            .listar_fichas_costo(local.id(), prod.id())
+            .unwrap(),
         vec![ficha]
     );
 
@@ -510,7 +543,10 @@ fn round_trip_completo_todas_las_entidades() {
     )
     .unwrap();
     bd.gestion().registrar_gestion(&gi).unwrap();
-    assert_eq!(bd.gestion().listar_gestiones(local.id(), t0, t1).unwrap(), vec![gi]);
+    assert_eq!(
+        bd.gestion().listar_gestiones(local.id(), t0, t1).unwrap(),
+        vec![gi]
+    );
 
     let disp_id = DispositivoId::nuevo();
     let mov_rec = MovimientoStock::nuevo(
@@ -547,15 +583,22 @@ fn round_trip_completo_todas_las_entidades() {
     )
     .unwrap();
     assert!(matches!(
-        bd.gestion().registrar_movimiento_y_actualizar_producto(&mov_exceso),
+        bd.gestion()
+            .registrar_movimiento_y_actualizar_producto(&mov_exceso),
         Err(MIPVentaXError::StockInsuficiente { .. })
     ));
     assert_eq!(
-        bd.productos().obtener(local.id(), prod.id()).unwrap().unwrap().cantidad(),
+        bd.productos()
+            .obtener(local.id(), prod.id())
+            .unwrap()
+            .unwrap()
+            .cantidad(),
         Cantidad::de_entero(15).unwrap()
     );
     assert_eq!(
-        bd.gestion().calcular_stock_desde_libro(local.id(), prod.id()).unwrap(),
+        bd.gestion()
+            .calcular_stock_desde_libro(local.id(), prod.id())
+            .unwrap(),
         Cantidad::de_entero(5).unwrap()
     );
     bd.gestion()
@@ -603,15 +646,19 @@ fn round_trip_completo_todas_las_entidades() {
     )
     .unwrap();
     bd.sync().guardar_vinculacion(&vinc).unwrap();
-    bd.sync().revocar_vinculacion(local.id(), &disp_id, t1).unwrap();
-    assert!(
-        !bd.sync()
-            .obtener_vinculacion_por_dispositivo(&disp_id)
-            .unwrap()
-            .unwrap()
-            .esta_activa()
+    bd.sync()
+        .revocar_vinculacion(local.id(), &disp_id, t1)
+        .unwrap();
+    assert!(!bd
+        .sync()
+        .obtener_vinculacion_por_dispositivo(&disp_id)
+        .unwrap()
+        .unwrap()
+        .esta_activa());
+    assert_eq!(
+        bd.sync().listar_vinculaciones(local.id(), true).unwrap(),
+        []
     );
-    assert_eq!(bd.sync().listar_vinculaciones(local.id(), true).unwrap(), []);
 
     // DB-17 Auditoría (antes/después de corrección de venta, SEC-08)
     let aud = RegistroAuditoria::nuevo(
@@ -628,10 +675,18 @@ fn round_trip_completo_todas_las_entidades() {
     .unwrap();
     bd.auditoria().registrar(&aud).unwrap();
     assert_eq!(
-        bd.auditoria().listar_por_entidad(local.id(), "venta", venta.id()).unwrap(),
+        bd.auditoria()
+            .listar_por_entidad(local.id(), "venta", venta.id())
+            .unwrap(),
         vec![aud]
     );
-    assert_eq!(bd.auditoria().listar_por_local(local.id(), 10).unwrap().len(), 1);
+    assert_eq!(
+        bd.auditoria()
+            .listar_por_local(local.id(), 10)
+            .unwrap()
+            .len(),
+        1
+    );
 
     // DB-19 Licencia local (append-only, Trial 15 días + Perpetua)
     let lic_trial = RegistroLicenciaLocal::nuevo(
@@ -673,7 +728,10 @@ fn round_trip_completo_todas_las_entidades() {
         Err(MIPVentaXError::Interno)
     });
     assert_eq!(fallo, Err(MIPVentaXError::Interno));
-    assert_eq!(bd.servicios().obtener(local.id(), &id_rollback).unwrap(), None);
+    assert_eq!(
+        bd.servicios().obtener(local.id(), &id_rollback).unwrap(),
+        None
+    );
 }
 
 /// `test:LOC-02`, `test:LOC-06`, `test:LOC-07` — dos locales con productos homónimos,
@@ -721,8 +779,14 @@ fn aislamiento_estricto_por_local_y_fk_compuestas() {
     bd.productos().crear(&prod_a).unwrap();
     bd.productos().crear(&prod_b).unwrap();
 
-    assert_eq!(bd.productos().obtener(loc_a.id(), prod_b.id()).unwrap(), None);
-    assert_eq!(bd.productos().obtener(loc_b.id(), prod_a.id()).unwrap(), None);
+    assert_eq!(
+        bd.productos().obtener(loc_a.id(), prod_b.id()).unwrap(),
+        None
+    );
+    assert_eq!(
+        bd.productos().obtener(loc_b.id(), prod_a.id()).unwrap(),
+        None
+    );
     assert_eq!(
         bd.productos().listar(loc_a.id(), true).unwrap()[0].precio_venta(),
         Cup::of_pesos(25).unwrap()
@@ -860,7 +924,11 @@ fn flujo_turno_secundaria_pendiente_confirmacion_cierre() {
     bd.turnos().cerrar(&cerrado).unwrap();
     assert_eq!(bd.turnos().obtener_abierto(local.id()).unwrap(), None);
     assert_eq!(
-        bd.turnos().obtener(local.id(), turno.id()).unwrap().unwrap().estado(),
+        bd.turnos()
+            .obtener(local.id(), turno.id())
+            .unwrap()
+            .unwrap()
+            .estado(),
         EstadoTurno::Cerrado
     );
 
@@ -1028,15 +1096,27 @@ fn triggers_inmutabilidad_bloquean_update_y_delete() {
         ("detalle_venta", "DELETE FROM detalle_venta"),
         ("movimiento", "UPDATE movimiento SET importe = 1"),
         ("movimiento", "DELETE FROM movimiento"),
-        ("gestion_inventario", "UPDATE gestion_inventario SET datos_json = '[]'"),
+        (
+            "gestion_inventario",
+            "UPDATE gestion_inventario SET datos_json = '[]'",
+        ),
         ("gestion_inventario", "DELETE FROM gestion_inventario"),
-        ("movimiento_stock", "UPDATE movimiento_stock SET delta_milesimas = 1"),
+        (
+            "movimiento_stock",
+            "UPDATE movimiento_stock SET delta_milesimas = 1",
+        ),
         ("movimiento_stock", "DELETE FROM movimiento_stock"),
         ("ficha_costo", "UPDATE ficha_costo SET costo_calculado = 0"),
         ("ficha_costo", "DELETE FROM ficha_costo"),
-        ("licencia_local", "UPDATE licencia_local SET estado = 'PERPETUAL'"),
+        (
+            "licencia_local",
+            "UPDATE licencia_local SET estado = 'PERPETUAL'",
+        ),
         ("licencia_local", "DELETE FROM licencia_local"),
-        ("esquema_migraciones", "UPDATE esquema_migraciones SET descripcion = 'x'"),
+        (
+            "esquema_migraciones",
+            "UPDATE esquema_migraciones SET descripcion = 'x'",
+        ),
         ("esquema_migraciones", "DELETE FROM esquema_migraciones"),
     ];
     for (tabla, sql) in intentos {

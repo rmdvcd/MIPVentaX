@@ -94,7 +94,10 @@ impl<'a> AuditoriaRepo<'a> {
             )
             .map_err(|e| mapear_error(&e, "auditoria"))?;
         let filas = stmt
-            .query_map(params![local_id.as_str(), i64::from(limite)], extraer_fila_auditoria)
+            .query_map(
+                params![local_id.as_str(), i64::from(limite)],
+                extraer_fila_auditoria,
+            )
             .map_err(|e| mapear_error(&e, "auditoria"))?;
         let mut salida = Vec::new();
         for item in filas {

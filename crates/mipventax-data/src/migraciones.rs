@@ -42,7 +42,8 @@ pub struct RegistroMigracion {
 /// Catálogo oficial y ordenado de migraciones de `MIPVentaX`.
 pub const MIGRACIONES: &[Migracion] = &[Migracion {
     version: 1,
-    descripcion: "Esquema limpio inicial v1 (DB-01..DB-19, libro mayor de stock y triggers inmutables)",
+    descripcion:
+        "Esquema limpio inicial v1 (DB-01..DB-19, libro mayor de stock y triggers inmutables)",
     sql: include_str!("sql/001_esquema_inicial.sql"),
 }];
 

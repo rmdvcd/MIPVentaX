@@ -292,11 +292,7 @@ impl Turno {
         let mut cerrado = self.clone();
         cerrado.estado = EstadoTurno::Cerrado;
         cerrado.cerrado_en = Some(cerrado_en);
-        cerrado.cerrado_por = Some(texto_requerido(
-            confirmado_por,
-            "cerrado por",
-            MAX_USUARIO,
-        )?);
+        cerrado.cerrado_por = Some(texto_requerido(confirmado_por, "cerrado por", MAX_USUARIO)?);
         Ok(cerrado)
     }
 

@@ -56,7 +56,10 @@ fn migracion_idempotente_incremental_y_rollback_atomico() {
         let bd = BaseDatos::abrir_archivo_con_reloj(&ruta, &clave, &reloj).unwrap();
         assert_eq!(bd.estado_pragmas().unwrap().user_version, 1);
         assert_eq!(bd.historial_migraciones().unwrap().len(), 1);
-        assert_eq!(bd.locales().obtener(local.id()).unwrap(), Some(local.clone()));
+        assert_eq!(
+            bd.locales().obtener(local.id()).unwrap(),
+            Some(local.clone())
+        );
     }
 
     // 2) v1 -> v2 incremental preservando datos intactos.
@@ -69,15 +72,21 @@ fn migracion_idempotente_incremental_y_rollback_atomico() {
         sql: "ALTER TABLE local ADD COLUMN nota TEXT;",
     };
     let v1_v2 = [MIGRACIONES[0], mig_v2];
-    let nueva_ver = bd.aplicar_migraciones_personalizadas(&v1_v2, &reloj).unwrap();
+    let nueva_ver = bd
+        .aplicar_migraciones_personalizadas(&v1_v2, &reloj)
+        .unwrap();
     assert_eq!(nueva_ver, 2);
     assert_eq!(bd.estado_pragmas().unwrap().user_version, 2);
     assert_eq!(bd.historial_migraciones().unwrap().len(), 2);
-    assert_eq!(bd.locales().obtener(local.id()).unwrap(), Some(local.clone()));
+    assert_eq!(
+        bd.locales().obtener(local.id()).unwrap(),
+        Some(local.clone())
+    );
 
     // Re-aplicar v1_v2 es idempotente.
     assert_eq!(
-        bd.aplicar_migraciones_personalizadas(&v1_v2, &reloj).unwrap(),
+        bd.aplicar_migraciones_personalizadas(&v1_v2, &reloj)
+            .unwrap(),
         2
     );
 

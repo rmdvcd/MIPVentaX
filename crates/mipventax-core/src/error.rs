@@ -140,7 +140,9 @@ pub enum MIPVentaXError {
     TurnoYaCerrado,
 
     /// Turno con solicitud de cierre offline pendiente de confirmación del principal (`USR-08`).
-    #[error("El cierre de este turno está pendiente de confirmación por el dispositivo principal.")]
+    #[error(
+        "El cierre de este turno está pendiente de confirmación por el dispositivo principal."
+    )]
     TurnoPendienteConfirmacion,
 
     /// Se intentó confirmar cierre de un turno que no estaba pendiente (`USR-08`).
@@ -273,9 +275,7 @@ pub enum MIPVentaXError {
     },
 
     /// Error general de acceso a la base de datos SQLite/SQLCipher (`RUST-03`).
-    #[error(
-        "No se pudo completar la operación en la base de datos local. Inténtalo nuevamente."
-    )]
+    #[error("No se pudo completar la operación en la base de datos local. Inténtalo nuevamente.")]
     BaseDatosError,
 
     /// Error interno capturado sin tumbar la aplicación (`FFI-09`, `REG-11`).

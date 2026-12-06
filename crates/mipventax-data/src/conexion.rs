@@ -344,7 +344,11 @@ impl TransaccionBd<'_> {
 }
 
 /// Configura `SQLCipher` `AES-256`, valida la clave y activa los pragmas obligatorios (`DB-20/21`).
-fn configurar_sqlcipher(conn: &Connection, clave: &ClaveBaseDatos, es_archivo: bool) -> AppResult<()> {
+fn configurar_sqlcipher(
+    conn: &Connection,
+    clave: &ClaveBaseDatos,
+    es_archivo: bool,
+) -> AppResult<()> {
     let literal = clave.literal_pragma();
     let stmt_clave = Zeroizing::new(format!("PRAGMA key = \"{}\";", literal.as_str()));
     conn.execute_batch(stmt_clave.as_str())
