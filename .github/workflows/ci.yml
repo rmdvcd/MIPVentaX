@@ -1,0 +1,127 @@
+# DIS-05 — Integración continua de MIPVentaX (fmt, clippy, test, proptest 10^6, cobertura, i18n/tokens, seguridad).
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - "arena/**"
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  generadores-y-arquitectura:
+    name: Generadores (i18n/tokens) y reglas estáticas
+    runs-on: ubuntu-latest
+    outputs:
+      tiene_android: ${{ steps.detectar.outputs.tiene_android }}
+      tiene_ios: ${{ steps.detectar.outputs.tiene_ios }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Verificar catálogo i18n es-CU (ARQ-09)
+        run: python3 tools/generar_i18n.py --verificar
+      - name: Verificar tokens y contraste WCAG AA (ARQ-10 / UI-13)
+        run: python3 tools/generar_tokens.py --verificar
+      - name: Verificar guardarraíles de arquitectura y seguridad (REG-01..10 / SEC-07)
+        run: python3 tools/verificar_arquitectura.py
+      - name: Ejecutar tests unitarios de herramientas
+        run: python3 -m unittest discover -s tools -p 'test_*.py' -v
+      - name: Detectar plataformas móviles presentes
+        id: detectar
+        run: |
+          if [ -d android ] && [ -f android/gradlew ]; then
+            echo "tiene_android=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tiene_android=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -d ios ] && [ -f ios/Package.swift ]; then
+            echo "tiene_ios=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tiene_ios=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  rust:
+    name: Núcleo Rust (fmt · clippy · tests · proptest 10⁶ · cobertura)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar toolchain fijado (rust-toolchain.toml)
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.86.0"
+          components: rustfmt, clippy, llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+      - name: Resolver o validar Cargo.lock (DIS-06)
+        id: lockfile
+        run: |
+          if [ -f Cargo.lock ]; then
+            echo "flags=--locked" >> "$GITHUB_OUTPUT"
+            echo "generado=false" >> "$GITHUB_OUTPUT"
+          else
+            cargo generate-lockfile
+            echo "flags=" >> "$GITHUB_OUTPUT"
+            echo "generado=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publicar Cargo.lock generado (bootstrap inicial)
+        if: steps.lockfile.outputs.generado == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cargo-lock
+          path: Cargo.lock
+          retention-days: 7
+      - name: Formato (cargo fmt)
+        run: cargo fmt --all -- --check
+      - name: Clippy estricto (-D warnings)
+        run: cargo clippy --workspace --all-targets ${{ steps.lockfile.outputs.flags }} -- -D warnings
+      - name: Tests unitarios, integración y vectores golden (TST-01 / TST-04)
+        run: cargo test --workspace ${{ steps.lockfile.outputs.flags }}
+      - name: Propiedades 10⁶ casos en release (ARQ-06 / TST-03)
+        run: cargo test --release -p mipventax-core --test propiedades_dinero ${{ steps.lockfile.outputs.flags }} -- --ignored --nocapture
+      - name: Instalar cargo-llvm-cov
+        uses: taiki-e/install-action@cargo-llvm-cov
+      - name: Cobertura >= 85 % en mipventax-domain (TST-01)
+        run: cargo llvm-cov -p mipventax-domain --summary-only --fail-under-lines 85
+
+  seguridad:
+    name: Auditoría de dependencias (cargo-deny)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar toolchain fijado
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.86.0"
+      - name: Instalar cargo-deny
+        uses: taiki-e/install-action@cargo-deny
+      - name: Verificar licencias, fuentes y vulnerabilidades (TST-10)
+        if: hashFiles('Cargo.lock') != ''
+        run: cargo deny check --locked
+
+  ktlint:
+    name: Android ktlint (FAS-08+)
+    needs: generadores-y-arquitectura
+    if: needs.generadores-y-arquitectura.outputs.tiene_android == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ejecutar ktlint
+        run: ./android/gradlew -p android ktlintCheck
+
+  swiftlint:
+    name: iOS swiftlint (FAS-09+)
+    needs: generadores-y-arquitectura
+    if: needs.generadores-y-arquitectura.outputs.tiene_ios == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ejecutar swiftlint
+        run: swiftlint lint --strict ios/

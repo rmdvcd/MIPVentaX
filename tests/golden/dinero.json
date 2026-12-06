@@ -1,0 +1,63 @@
+{
+  "version": 1,
+  "descripcion": "TST-04 — Vectores golden canónicos para Cup (i64 centavos), redondeo half-up y Cantidad (escala 3).",
+  "redondeo_half_up": [
+    { "numerador": 0, "divisor": 1, "esperado": 0 },
+    { "numerador": 0, "divisor": 1000, "esperado": 0 },
+    { "numerador": 4, "divisor": 10, "esperado": 0 },
+    { "numerador": 499, "divisor": 1000, "esperado": 0 },
+    { "numerador": 5, "divisor": 10, "esperado": 1 },
+    { "numerador": 500, "divisor": 1000, "esperado": 1 },
+    { "numerador": 501, "divisor": 1000, "esperado": 1 },
+    { "numerador": 15, "divisor": 10, "esperado": 2 },
+    { "numerador": 25, "divisor": 10, "esperado": 3 },
+    { "numerador": -4, "divisor": 10, "esperado": 0 },
+    { "numerador": -499, "divisor": 1000, "esperado": 0 },
+    { "numerador": -5, "divisor": 10, "esperado": -1 },
+    { "numerador": -500, "divisor": 1000, "esperado": -1 },
+    { "numerador": -15, "divisor": 10, "esperado": -2 },
+    { "numerador": -25, "divisor": 10, "esperado": -3 },
+    { "numerador": 1, "divisor": -2, "esperado": -1 },
+    { "numerador": -1, "divisor": -2, "esperado": 1 },
+    { "numerador": 9999999999995, "divisor": 10, "esperado": 1000000000000 }
+  ],
+  "parsear_cup": [
+    { "entrada": "0", "centavos": 0, "formateado": "0.00 CUP" },
+    { "entrada": "1", "centavos": 100, "formateado": "1.00 CUP" },
+    { "entrada": "25.5", "centavos": 2550, "formateado": "25.50 CUP" },
+    { "entrada": "25,05", "centavos": 2505, "formateado": "25.05 CUP" },
+    { "entrada": "1 250.50 CUP", "centavos": 125050, "formateado": "1 250.50 CUP" },
+    { "entrada": "$1000000.99", "centavos": 100000099, "formateado": "1 000 000.99 CUP" },
+    { "entrada": "10.005", "centavos": 1001, "formateado": "10.01 CUP" },
+    { "entrada": "10.0049999", "centavos": 1000, "formateado": "10.00 CUP" },
+    { "entrada": "10.0050001", "centavos": 1001, "formateado": "10.01 CUP" },
+    { "entrada": "-45,50 cup", "centavos": -4550, "formateado": "-45.50 CUP" },
+    { "entrada": "-0.005", "centavos": -1, "formateado": "-0.01 CUP" },
+    { "entrada": "+99.995", "centavos": 10000, "formateado": "100.00 CUP" }
+  ],
+  "cup_por_cantidad": [
+    { "precio_centavos": 15000, "cantidad_milesimas": 1000, "esperado_centavos": 15000 },
+    { "precio_centavos": 15000, "cantidad_milesimas": 250, "esperado_centavos": 3750 },
+    { "precio_centavos": 333, "cantidad_milesimas": 500, "esperado_centavos": 167 },
+    { "precio_centavos": 332, "cantidad_milesimas": 500, "esperado_centavos": 166 },
+    { "precio_centavos": 1999, "cantidad_milesimas": 333, "esperado_centavos": 666 },
+    { "precio_centavos": 50000, "cantidad_milesimas": 12345, "esperado_centavos": 617250 },
+    { "precio_centavos": 1, "cantidad_milesimas": 500, "esperado_centavos": 1 },
+    { "precio_centavos": 1, "cantidad_milesimas": 499, "esperado_centavos": 0 }
+  ],
+  "porcentaje_bps": [
+    { "base_centavos": 10000, "bps": 1000, "esperado_centavos": 1000 },
+    { "base_centavos": 10000, "bps": 1550, "esperado_centavos": 1550 },
+    { "base_centavos": 333, "bps": 1500, "esperado_centavos": 50 },
+    { "base_centavos": 100, "bps": 50, "esperado_centavos": 1 },
+    { "base_centavos": 100, "bps": 49, "esperado_centavos": 0 }
+  ],
+  "parsear_cantidad": [
+    { "entrada": "0", "milesimas": 0, "formateado": "0" },
+    { "entrada": "5", "milesimas": 5000, "formateado": "5" },
+    { "entrada": "1.5", "milesimas": 1500, "formateado": "1.5" },
+    { "entrada": "2,75", "milesimas": 2750, "formateado": "2.75" },
+    { "entrada": "0.125", "milesimas": 125, "formateado": "0.125" },
+    { "entrada": "-3.040", "milesimas": -3040, "formateado": "-3.04" }
+  ]
+}
