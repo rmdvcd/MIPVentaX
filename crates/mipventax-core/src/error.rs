@@ -531,6 +531,7 @@ mod tests {
 
     /// `test:ARQ-08` — cada variante tiene código único estable y mensaje es-CU no vacío.
     #[test]
+    #[allow(clippy::too_many_lines)]
     fn todas_las_variantes_tienen_codigo_unico_y_mensaje_es_cu() {
         let muestras = vec![
             MIPVentaXError::DesbordamientoMonetario,
