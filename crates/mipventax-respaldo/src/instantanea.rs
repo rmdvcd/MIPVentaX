@@ -221,12 +221,12 @@ pub fn poblar_base_vacia(destino: &mut BaseDatos, inst: &InstantaneaMultiLocal) 
             // Insertar turnos cerrados primero para respetar el índice parcial único de turno abierto.
             for turno in &loc_data.turnos {
                 if turno.estado() == EstadoTurno::Cerrado {
-                    restaurar_turno(&tx.turnos(), turno)?;
+                    restaurar_turno(tx.turnos(), turno)?;
                 }
             }
             for turno in &loc_data.turnos {
                 if turno.estado() != EstadoTurno::Cerrado {
-                    restaurar_turno(&tx.turnos(), turno)?;
+                    restaurar_turno(tx.turnos(), turno)?;
                 }
             }
             for venta in &loc_data.ventas {
@@ -274,7 +274,7 @@ pub fn poblar_base_vacia(destino: &mut BaseDatos, inst: &InstantaneaMultiLocal) 
     Ok(())
 }
 
-fn restaurar_turno(repo: &mipventax_data::TurnoRepo<'_>, turno: &Turno) -> AppResult<()> {
+fn restaurar_turno(repo: mipventax_data::TurnoRepo<'_>, turno: &Turno) -> AppResult<()> {
     let abierto = Turno::abrir(
         turno.id().clone(),
         turno.local_id().clone(),

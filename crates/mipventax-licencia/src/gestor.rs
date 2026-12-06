@@ -3,7 +3,8 @@
 //! `Bloqueo` vs `Main`, período de prueba de 15 días (`Trial`), transferencia explícita
 //! (`LicenciaTransferida`) y `ModoDesarrollo` exclusivo de compilaciones *debug*.
 
-use mipventax_core::{AppResult, Clock, EntidadId, Instante, MIPVentaXError, MS_POR_DIA};
+use mipventax_core::reloj::MS_POR_DIA;
+use mipventax_core::{AppResult, Clock, EntidadId, Instante, MIPVentaXError};
 use mipventax_crypto::Signer;
 use mipventax_domain::model::{
     EstadoLicenciaLocal, RegistroLicenciaLocal, TipoLicencia, DURACION_TRIAL_DIAS,
@@ -445,7 +446,7 @@ impl LicenseManager {
             }
             if ahora < trial.vence_en {
                 let restante_ms = trial.vence_en.epoch_ms() - ahora.epoch_ms();
-                let dias = (restante_ms + MS_POR_DIA - 1) / MS_POR_DIA;
+                let dias = restante_ms.div_ceil(MS_POR_DIA);
                 let dias_u32 = u32::try_from(dias.max(1)).unwrap_or(u32::MAX);
                 return LicenseState::Trial {
                     dias_restantes: dias_u32,

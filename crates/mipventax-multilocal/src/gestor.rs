@@ -71,7 +71,7 @@ impl<'a> LocalManager<'a> {
             existente.id().clone(),
             nuevo_nombre,
             nueva_direccion,
-            existente.activo(),
+            existente.esta_activo(),
             existente.creado_en(),
         )?;
         self.bd.locales().actualizar(&actualizado)?;
@@ -111,7 +111,7 @@ impl<'a> LocalManager<'a> {
             }
             ContextoDispositivo::Secundaria { local_asignado } => {
                 match self.bd.locales().obtener(local_asignado)? {
-                    Some(loc) if !solo_activos || loc.activo() => Ok(vec![loc]),
+                    Some(loc) if !solo_activos || loc.esta_activo() => Ok(vec![loc]),
                     _ => Ok(Vec::new()),
                 }
             }
@@ -133,7 +133,7 @@ impl<'a> LocalManager<'a> {
                     LocalActivo::TodosLosLocales => return Ok(LocalActivo::TodosLosLocales),
                     LocalActivo::Unico(ref id) => {
                         if let Some(loc) = self.bd.locales().obtener(id)? {
-                            if loc.activo() {
+                            if loc.esta_activo() {
                                 return Ok(sel);
                             }
                         }
@@ -177,7 +177,7 @@ impl<'a> LocalManager<'a> {
                         .ok_or_else(|| MIPVentaXError::NoEncontrado {
                             entidad: "local".to_owned(),
                         })?;
-                if !loc.activo() {
+                if !loc.esta_activo() {
                     return Err(MIPVentaXError::LocalInactivo);
                 }
                 self.bd.config().establecer(CLAVE_LOCAL_ACTIVO, id.as_str())
@@ -210,7 +210,7 @@ impl<'a> LocalManager<'a> {
             existente.precio_costo(),
             nuevo_precio,
             existente.cantidad(),
-            existente.activo(),
+            existente.esta_activo(),
             existente.creado_en(),
         )?;
         let hist = PrecioHistorico::nuevo(
@@ -282,7 +282,7 @@ impl<'a> LocalManager<'a> {
             .ok_or_else(|| MIPVentaXError::NoEncontrado {
                 entidad: "local".to_owned(),
             })?;
-        if !local.activo() {
+        if !local.esta_activo() {
             return Err(MIPVentaXError::LocalInactivo);
         }
         if let Some(vinc) = self
@@ -338,7 +338,7 @@ impl<'a> LocalManager<'a> {
         Ok(ResumenLocal {
             local_id: loc_id.clone(),
             nombre: local.nombre().to_owned(),
-            activo: local.activo(),
+            activo: local.esta_activo(),
             ventas_total,
             ventas_efectivo,
             ventas_transferencia,

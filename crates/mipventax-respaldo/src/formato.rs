@@ -539,11 +539,11 @@ pub fn normalizar_nombre_archivo(nombre: &str) -> AppResult<String> {
             campo: "nombre de archivo de respaldo".to_owned(),
         });
     }
-    let minus = limpio.to_ascii_lowercase();
-    if minus.ends_with(".pdf") {
+    let ext = std::path::Path::new(limpio).extension();
+    if ext.is_some_and(|e| e.eq_ignore_ascii_case("pdf")) {
         return Err(MIPVentaXError::RespaldoFormatoInvalido);
     }
-    if minus.ends_with(EXTENSION_RESPALDO) {
+    if ext.is_some_and(|e| e.eq_ignore_ascii_case("mipventax")) {
         Ok(limpio.to_owned())
     } else {
         Ok(format!("{limpio}{EXTENSION_RESPALDO}"))
