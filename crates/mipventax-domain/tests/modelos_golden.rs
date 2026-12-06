@@ -1060,7 +1060,7 @@ fn trait_usecase_contrato_basico() {
     .unwrap();
     let res = uc.ejecutar(vec![d]).unwrap();
     assert_eq!(res.valor, Cup::of_pesos(360).unwrap());
-    assert!(res.advertencias.is_empty());
+    assert_eq!(res.advertencias, []);
 }
 
 proptest! {
