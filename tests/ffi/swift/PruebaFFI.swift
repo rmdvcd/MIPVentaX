@@ -118,7 +118,7 @@ struct PruebaFFISwift {
             do {
                 _ = try await core.listarProductos(localId: vedado.id, soloActivos: true)
             } catch let err as MipVentaXError {
-                if case let .Negocio(code, _, _) = err {
+                if case let .Seguridad(code, _, _) = err {
                     exigir(code == "MVX-LOC-004", "código esperado MVX-LOC-004, obtuvo \(code)")
                     bloqueoCruzado = true
                 }

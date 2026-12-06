@@ -81,7 +81,7 @@ fun main() = runBlocking {
     var bloqueo = false
     try {
         core.listarProductos(vedado.id, true)
-    } catch (err: MipVentaXException.Negocio) {
+    } catch (err: MipVentaXException.Seguridad) {
         exigir(err.code == "MVX-LOC-004", "esperado MVX-LOC-004, obtuvo ${err.code}")
         bloqueo = true
     }
