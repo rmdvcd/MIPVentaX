@@ -17,7 +17,7 @@ if [ "$PERFIL" = "release" ]; then
 fi
 
 echo "==> Compilando mipventax-ffi ($PERFIL) para los 3 targets de iOS..."
-cargo build -p mipventax-ffi --lib --locked "${CARGO_FLAGS[@]}" \
+cargo build -p mipventax-ffi --lib --locked ${CARGO_FLAGS[@]+"${CARGO_FLAGS[@]}"} \
   --target aarch64-apple-ios \
   --target aarch64-apple-ios-sim \
   --target x86_64-apple-ios

@@ -26,7 +26,7 @@ cargo ndk \
   -t armeabi-v7a \
   -t x86_64 \
   -o "$JNI_OUT" \
-  build -p mipventax-ffi --lib --locked "${CARGO_FLAGS[@]}"
+  build -p mipventax-ffi --lib --locked ${CARGO_FLAGS[@]+"${CARGO_FLAGS[@]}"}
 
 cargo run -p mipventax-ffi --features bindgen-cli --bin uniffi-bindgen --locked -- \
   generate --library "$JNI_OUT/arm64-v8a/libmipventax_ffi.so" \

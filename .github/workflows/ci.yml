@@ -124,8 +124,16 @@ jobs:
           # Compilar y ejecutar PruebaFFI.kt contra libmipventax_ffi.so (JNA + coroutines JVM)
           if command -v kotlinc >/dev/null 2>&1; then
             mkdir -p /tmp/kt-deps
-            curl -fsSL "https://repo1.maven.org/maven2/net/java/dev/jna/jna/5.16.0/jna-5.16.0.jar" -o /tmp/kt-deps/jna.jar
-            curl -fsSL "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.10.1/kotlinx-coroutines-core-jvm-1.10.1.jar" -o /tmp/kt-deps/coroutines.jar
+            if [ ! -f /tmp/kt-deps/jna.jar ]; then
+              curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors \
+                "https://repo1.maven.org/maven2/net/java/dev/jna/jna/5.16.0/jna-5.16.0.jar" \
+                -o /tmp/kt-deps/jna.jar
+            fi
+            if [ ! -f /tmp/kt-deps/coroutines.jar ]; then
+              curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors \
+                "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.10.1/kotlinx-coroutines-core-jvm-1.10.1.jar" \
+                -o /tmp/kt-deps/coroutines.jar
+            fi
             CP="/tmp/kt-deps/jna.jar:/tmp/kt-deps/coroutines.jar"
             if ! kotlinc -cp "$CP" "$KT_FILE" tests/ffi/kotlin/PruebaFFI.kt -include-runtime -d /tmp/prueba-ffi-kt.jar > /tmp/kt-ffi.log 2>&1; then
               cat /tmp/kt-ffi.log
