@@ -1,7 +1,9 @@
 // LOC-01..08, ARQ-14, RUST-08, SYN-14
 //! Orquestador multi-local (`LocalManager`) sobre [`BaseDatos`].
 
-use mipventax_core::{AppResult, Cantidad, Clock, Cup, EntidadId, Instante, LocalId, MIPVentaXError};
+use mipventax_core::{
+    AppResult, Cantidad, Clock, Cup, EntidadId, Instante, LocalId, MIPVentaXError,
+};
 use mipventax_data::BaseDatos;
 use mipventax_domain::model::{ComandoSync, Local, MetodoPago, PrecioHistorico, Producto};
 use mipventax_domain::usecase::AdvertenciaDominio;

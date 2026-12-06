@@ -299,7 +299,9 @@ pub enum MIPVentaXError {
     LicenciaExpirada,
 
     /// Clave emisora desconocida o fuera del `TrustDirectory` (`LIC-07`).
-    #[error("El emisor de esta licencia no figura en el directorio de confianza de la aplicación.")]
+    #[error(
+        "El emisor de esta licencia no figura en el directorio de confianza de la aplicación."
+    )]
     LicenciaEmisorNoConfiable,
 
     /// Solicitud de licencia fuera de la ventana de frescura (`LIC-07`).
@@ -332,7 +334,9 @@ pub enum MIPVentaXError {
     RespaldoContrasenaIncorrecta,
 
     /// Respaldo truncado, alterado o inconsistente (`BKP-02`, `BKP-06`).
-    #[error("El archivo de respaldo está incompleto o alterado. Tus datos actuales no se modificaron.")]
+    #[error(
+        "El archivo de respaldo está incompleto o alterado. Tus datos actuales no se modificaron."
+    )]
     RespaldoCorrupto,
 
     /// Operación de respaldo cancelada por el usuario (`BKP-05`).

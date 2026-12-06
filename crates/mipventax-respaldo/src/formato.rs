@@ -195,7 +195,14 @@ where
 {
     let sal = SalKdf::generar()?;
     let nonce_base = NonceAead::generar()?;
-    exportar_determinista(datos, opciones, &sal, &nonce_base, cancelacion, &mut on_progreso)
+    exportar_determinista(
+        datos,
+        opciones,
+        &sal,
+        &nonce_base,
+        cancelacion,
+        &mut on_progreso,
+    )
 }
 
 /// Variante determinista con `sal` y `nonce_base` explícitos para vectores golden (`TST-04`).
@@ -285,8 +292,8 @@ where
     let total_chunks_usize = envuelto.len().div_ceil(opciones.tamano_chunk).max(1);
     let total_chunks =
         u32::try_from(total_chunks_usize).map_err(|_| MIPVentaXError::RespaldoFormatoInvalido)?;
-    let tamano_chunk_u32 =
-        u32::try_from(opciones.tamano_chunk).map_err(|_| MIPVentaXError::RespaldoFormatoInvalido)?;
+    let tamano_chunk_u32 = u32::try_from(opciones.tamano_chunk)
+        .map_err(|_| MIPVentaXError::RespaldoFormatoInvalido)?;
 
     let cabecera = CabeceraRespaldo {
         cifrado: clave_opt.is_some(),
@@ -367,9 +374,13 @@ pub fn leer_cabecera(archivo: &[u8]) -> AppResult<(CabeceraRespaldo, usize)> {
             soportada: VERSION_FORMATO_RESPALDO,
         });
     }
-    let header_len =
-        usize::try_from(u32::from_be_bytes([archivo[11], archivo[12], archivo[13], archivo[14]]))
-            .map_err(|_| MIPVentaXError::RespaldoFormatoInvalido)?;
+    let header_len = usize::try_from(u32::from_be_bytes([
+        archivo[11],
+        archivo[12],
+        archivo[13],
+        archivo[14],
+    ]))
+    .map_err(|_| MIPVentaXError::RespaldoFormatoInvalido)?;
     if header_len == 0 || header_len > MAX_CABECERA_BYTES {
         return Err(MIPVentaXError::RespaldoFormatoInvalido);
     }

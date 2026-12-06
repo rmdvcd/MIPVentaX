@@ -80,10 +80,8 @@ impl Consolidado {
             cantidad_ventas = cantidad_ventas.saturating_add(item.cantidad_ventas);
             productos_activos = productos_activos.saturating_add(item.productos_activos);
             stock_total = stock_total.sumar(item.stock_total)?;
-            valor_inventario_costo =
-                valor_inventario_costo.sumar(item.valor_inventario_costo)?;
-            valor_inventario_venta =
-                valor_inventario_venta.sumar(item.valor_inventario_venta)?;
+            valor_inventario_costo = valor_inventario_costo.sumar(item.valor_inventario_costo)?;
+            valor_inventario_venta = valor_inventario_venta.sumar(item.valor_inventario_venta)?;
             if item.tiene_turno_abierto {
                 turnos_abiertos = turnos_abiertos.saturating_add(1);
             }

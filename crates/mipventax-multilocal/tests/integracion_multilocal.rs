@@ -27,7 +27,9 @@ fn integracion_tres_locales_consolidado_permisos_y_sync() {
     assert!(owner.contexto().puede_cambiar_de_local());
 
     // LOC-01: crear 3 locales desde el Principal.
-    let loc_vedado = owner.crear_local("Vedado", Some("Calle 23"), &reloj).unwrap();
+    let loc_vedado = owner
+        .crear_local("Vedado", Some("Calle 23"), &reloj)
+        .unwrap();
     let loc_playa = owner.crear_local("Playa", Some("5ta Ave"), &reloj).unwrap();
     let loc_centro = owner
         .crear_local("Centro Habana", Some("Galiano"), &reloj)
@@ -109,20 +111,36 @@ fn integracion_tres_locales_consolidado_permisos_y_sync() {
     // Cambiar precio en Vedado (100 -> 130 CUP) NO altera Playa (150) ni Centro (120).
     let t1 = reloj.avanzar_segundos(60).unwrap();
     let (p_v_act, adv) = owner
-        .cambiar_precio_en_local(loc_vedado.id(), p_v.id(), Cup::of_pesos(130).unwrap(), &reloj)
+        .cambiar_precio_en_local(
+            loc_vedado.id(),
+            p_v.id(),
+            Cup::of_pesos(130).unwrap(),
+            &reloj,
+        )
         .unwrap();
     assert_eq!(p_v_act.precio_venta(), Cup::of_pesos(130).unwrap());
     assert_eq!(adv, []);
     assert_eq!(
-        bd.productos().obtener(loc_playa.id(), p_p.id()).unwrap().unwrap().precio_venta(),
+        bd.productos()
+            .obtener(loc_playa.id(), p_p.id())
+            .unwrap()
+            .unwrap()
+            .precio_venta(),
         Cup::of_pesos(150).unwrap()
     );
     assert_eq!(
-        bd.productos().obtener(loc_centro.id(), p_c.id()).unwrap().unwrap().precio_venta(),
+        bd.productos()
+            .obtener(loc_centro.id(), p_c.id())
+            .unwrap()
+            .unwrap()
+            .precio_venta(),
         Cup::of_pesos(120).unwrap()
     );
     assert_eq!(
-        bd.precios().listar_historial(loc_vedado.id(), p_v.id()).unwrap().len(),
+        bd.precios()
+            .listar_historial(loc_vedado.id(), p_v.id())
+            .unwrap()
+            .len(),
         1
     );
 
@@ -245,7 +263,11 @@ fn integracion_tres_locales_consolidado_permisos_y_sync() {
     let r_c = owner.resumen_local(loc_centro.id(), t0, t1).unwrap();
     assert_eq!(
         cons.ventas_total,
-        r_v.ventas_total.sumar(r_p.ventas_total).unwrap().sumar(r_c.ventas_total).unwrap()
+        r_v.ventas_total
+            .sumar(r_p.ventas_total)
+            .unwrap()
+            .sumar(r_c.ventas_total)
+            .unwrap()
     );
 
     // LOC-05: secundaria atada a Playa NO ve Vedado/Centro, NO cambia de local, NO ve consolidado.
@@ -288,7 +310,10 @@ fn integracion_tres_locales_consolidado_permisos_y_sync() {
     );
     // Sí puede leer el resumen de su propio local asignado (Playa).
     assert_eq!(
-        emp_playa.resumen_local(loc_playa.id(), t0, t1).unwrap().ventas_total,
+        emp_playa
+            .resumen_local(loc_playa.id(), t0, t1)
+            .unwrap()
+            .ventas_total,
         Cup::of_pesos(450).unwrap()
     );
 

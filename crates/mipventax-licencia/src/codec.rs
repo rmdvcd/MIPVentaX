@@ -171,20 +171,21 @@ impl LicenciaCorta {
     pub fn codificar(&self) -> AppResult<String> {
         let gl1_payload = serde_json::to_vec(&self.codigo_completo.payload)
             .map_err(|_| MIPVentaXError::LicenciaFormatoInvalido)?;
-        let len_u16 =
-            u16::try_from(gl1_payload.len()).map_err(|_| MIPVentaXError::LicenciaFormatoInvalido)?;
+        let len_u16 = u16::try_from(gl1_payload.len())
+            .map_err(|_| MIPVentaXError::LicenciaFormatoInvalido)?;
         let mut crudo = Vec::with_capacity(2 + gl1_payload.len() + 64);
         crudo.extend_from_slice(&len_u16.to_be_bytes());
         crudo.extend_from_slice(&gl1_payload);
         crudo.extend_from_slice(self.codigo_completo.firma.como_bytes());
 
         let b32 = codificar_b32(&crudo);
-        let mut salida = String::with_capacity(PREFIJO_LICENCIA_CORTA.len() + b32.len() + b32.len() / 4 + 2);
+        let mut salida =
+            String::with_capacity(PREFIJO_LICENCIA_CORTA.len() + b32.len() + b32.len() / 4 + 2);
         salida.push_str(PREFIJO_LICENCIA_CORTA);
         for bloque in b32.as_bytes().chunks(4) {
             salida.push('-');
-            let texto = std::str::from_utf8(bloque)
-                .map_err(|_| MIPVentaXError::LicenciaFormatoInvalido)?;
+            let texto =
+                std::str::from_utf8(bloque).map_err(|_| MIPVentaXError::LicenciaFormatoInvalido)?;
             salida.push_str(texto);
         }
         Ok(salida)
@@ -311,7 +312,10 @@ impl SolicitudCifrada {
     /// Serializa a cadena `GLR1.<b64u>`.
     pub fn codificar(&self) -> AppResult<String> {
         let json = serde_json::to_vec(self).map_err(|_| MIPVentaXError::LicenciaFormatoInvalido)?;
-        Ok(format!("{PREFIJO_SOLICITUD_CIFRADA}.{}", codificar_b64u(&json)))
+        Ok(format!(
+            "{PREFIJO_SOLICITUD_CIFRADA}.{}",
+            codificar_b64u(&json)
+        ))
     }
 
     /// Decodifica una cadena `GLR1.<b64u>`.

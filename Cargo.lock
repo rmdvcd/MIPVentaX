@@ -614,6 +614,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "mipventax-licencia"
+version = "0.1.0"
+dependencies = [
+ "mipventax-core",
+ "mipventax-crypto",
+ "mipventax-domain",
+ "serde",
+ "serde_json",
+ "zeroize",
+]
+
+[[package]]
+name = "mipventax-multilocal"
+version = "0.1.0"
+dependencies = [
+ "mipventax-core",
+ "mipventax-crypto",
+ "mipventax-data",
+ "mipventax-domain",
+ "serde",
+]
+
+[[package]]
+name = "mipventax-respaldo"
+version = "0.1.0"
+dependencies = [
+ "mipventax-core",
+ "mipventax-crypto",
+ "mipventax-data",
+ "mipventax-domain",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "zeroize",
+]
+
+[[package]]
 name = "num-traits"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"

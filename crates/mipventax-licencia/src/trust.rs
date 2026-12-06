@@ -240,7 +240,11 @@ impl TrustDirectory {
 
     /// Verifica que una solicitud creada en `creada_en` esté dentro de la ventana de frescura
     /// respecto a `ahora` (`LIC-07`, `ARQ-07`).
-    pub fn verificar_frescura_solicitud(&self, creada_en: Instante, ahora: Instante) -> AppResult<()> {
+    pub fn verificar_frescura_solicitud(
+        &self,
+        creada_en: Instante,
+        ahora: Instante,
+    ) -> AppResult<()> {
         let edad_ms = ahora.diferencia_ms(creada_en)?;
         if edad_ms < -TOLERANCIA_FUTURO_MS || edad_ms > self.ventana_frescura_ms {
             return Err(MIPVentaXError::LicenciaSolicitudCaducada);

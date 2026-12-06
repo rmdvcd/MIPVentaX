@@ -52,8 +52,14 @@ fn vectores_golden_licencia_byte_exactos() {
     let m = &doc["licencia_mensual"];
     let gl1_esperado = m["codigo_gl1"].as_str().unwrap();
     let codigo = CodigoLicencia::decodificar(gl1_esperado).unwrap();
-    assert_eq!(Hex::codificar(&codigo.payload.aad_canonico().unwrap()), m["aad_hex"].as_str().unwrap());
-    assert_eq!(Hex::codificar(codigo.firma.como_bytes()), m["firma_ed25519_hex"].as_str().unwrap());
+    assert_eq!(
+        Hex::codificar(&codigo.payload.aad_canonico().unwrap()),
+        m["aad_hex"].as_str().unwrap()
+    );
+    assert_eq!(
+        Hex::codificar(codigo.firma.como_bytes()),
+        m["firma_ed25519_hex"].as_str().unwrap()
+    );
     assert_eq!(codigo.codificar().unwrap(), gl1_esperado);
 
     let t_activo = Instante::desde_epoch_ms(m["emitida_en_ms"].as_i64().unwrap() + 1_000).unwrap();
@@ -84,8 +90,9 @@ fn vectores_golden_licencia_byte_exactos() {
         Hex::codificar(&payload_perp.aad_canonico().unwrap()),
         p["aad_hex"].as_str().unwrap()
     );
-    let firma_perp =
-        FirmaEd25519::desde_bytes(Hex::decodificar_fijo::<64>(p["firma_ed25519_hex"].as_str().unwrap()).unwrap());
+    let firma_perp = FirmaEd25519::desde_bytes(
+        Hex::decodificar_fijo::<64>(p["firma_ed25519_hex"].as_str().unwrap()).unwrap(),
+    );
     let cod_perp = CodigoLicencia {
         payload: payload_perp,
         firma: firma_perp,
@@ -390,7 +397,9 @@ fn maquina_de_estados_trial_puerta_revocacion_y_transferencia() {
     assert_eq!(gestor.destino_raiz(&reloj), DestinoRaiz::Bloqueo);
 
     // Transferencia explícita (LIC-14).
-    gestor.iniciar_transferencia(Some(otro_dev), &reloj).unwrap();
+    gestor
+        .iniciar_transferencia(Some(otro_dev), &reloj)
+        .unwrap();
     assert!(matches!(
         gestor.estado_transferencia(),
         LicenciaTransferida::PendienteConfirmacion { .. }

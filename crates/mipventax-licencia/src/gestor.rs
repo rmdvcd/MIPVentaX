@@ -383,12 +383,8 @@ impl LicenseManager {
         codigo: CodigoLicencia,
         reloj: &dyn Clock,
     ) -> AppResult<LicenseState> {
-        let estado = LicenseValidator::evaluar(
-            &codigo,
-            &self.device_id,
-            &self.directorio,
-            reloj.ahora(),
-        );
+        let estado =
+            LicenseValidator::evaluar(&codigo, &self.device_id, &self.directorio, reloj.ahora());
         match &estado {
             LicenseState::Active { .. } | LicenseState::Perpetual { .. } => {
                 self.licencia_actual = Some(codigo);
@@ -410,12 +406,8 @@ impl LicenseManager {
         codigo: CodigoLicencia,
         reloj: &dyn Clock,
     ) -> LicenseState {
-        let estado = LicenseValidator::evaluar(
-            &codigo,
-            &self.device_id,
-            &self.directorio,
-            reloj.ahora(),
-        );
+        let estado =
+            LicenseValidator::evaluar(&codigo, &self.device_id, &self.directorio, reloj.ahora());
         self.licencia_actual = Some(codigo);
         estado
     }
@@ -498,14 +490,21 @@ impl LicenseManager {
     }
 
     /// Confirma la transferencia, desactiva la licencia local y emite comprobante (`LIC-14`).
-    pub fn confirmar_transferencia(&mut self, reloj: &dyn Clock) -> AppResult<&LicenciaTransferida> {
+    pub fn confirmar_transferencia(
+        &mut self,
+        reloj: &dyn Clock,
+    ) -> AppResult<&LicenciaTransferida> {
         let (lic_id, device_origen, device_destino) = match &self.transferencia {
             LicenciaTransferida::PendienteConfirmacion {
                 lic_id,
                 device_origen,
                 device_destino,
                 ..
-            } => (lic_id.clone(), device_origen.clone(), device_destino.clone()),
+            } => (
+                lic_id.clone(),
+                device_origen.clone(),
+                device_destino.clone(),
+            ),
             _ => {
                 return Err(MIPVentaXError::NoEncontrado {
                     entidad: "transferencia pendiente".to_owned(),

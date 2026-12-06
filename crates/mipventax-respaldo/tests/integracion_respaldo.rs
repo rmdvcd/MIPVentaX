@@ -38,8 +38,8 @@ fn opciones_rapidas(pass: &str, t: Instante, chunk: usize) -> OpcionesExportacio
 #[test]
 fn vector_golden_cabecera_aad_y_kdf_minimo() {
     let doc: Value = serde_json::from_str(GOLDEN_JSON).unwrap();
-    let sal = SalKdf::desde_slice(&Hex::decodificar(doc["sal_hex"].as_str().unwrap()).unwrap())
-        .unwrap();
+    let sal =
+        SalKdf::desde_slice(&Hex::decodificar(doc["sal_hex"].as_str().unwrap()).unwrap()).unwrap();
     let nonce = NonceAead::desde_bytes(
         Hex::decodificar_fijo::<24>(doc["nonce_base_hex"].as_str().unwrap()).unwrap(),
     );
@@ -51,7 +51,11 @@ fn vector_golden_cabecera_aad_y_kdf_minimo() {
 
     let pass = doc["contrasena_test"].as_str().unwrap();
     let t = Instante::desde_epoch_ms(doc["creado_en_ms"].as_i64().unwrap()).unwrap();
-    let opts = opciones_rapidas(pass, t, usize::try_from(doc["tamano_chunk"].as_u64().unwrap()).unwrap());
+    let opts = opciones_rapidas(
+        pass,
+        t,
+        usize::try_from(doc["tamano_chunk"].as_u64().unwrap()).unwrap(),
+    );
 
     let (arch1, adv) = exportar_determinista(plano, &opts, &sal, &nonce, None, |_| {}).unwrap();
     let (arch2, _) = exportar_determinista(plano, &opts, &sal, &nonce, None, |_| {}).unwrap();
@@ -137,7 +141,10 @@ fn vector_golden_cabecera_aad_y_kdf_minimo() {
     );
     let mut con_extra = arch1;
     con_extra.push(0x00);
-    assert_eq!(importar(&con_extra, pass), Err(MIPVentaXError::RespaldoCorrupto));
+    assert_eq!(
+        importar(&con_extra, pass),
+        Err(MIPVentaXError::RespaldoCorrupto)
+    );
 }
 
 /// `test:BKP-02`, `test:BKP-04`, `test:BKP-05`, `test:BKP-09` — múltiples *chunks*,
@@ -182,14 +189,17 @@ fn multichunk_politica_contrasena_progreso_cancelacion_y_sin_pdf() {
         },
         ..opts_sin_confirmar
     };
-    let (arch_plano, adv) = exportar_con_opciones(b"datos-demo", &opts_sin_ok, None, |_| {}).unwrap();
+    let (arch_plano, adv) =
+        exportar_con_opciones(b"datos-demo", &opts_sin_ok, None, |_| {}).unwrap();
     assert_eq!(adv.len(), 1);
     let (recuperado, cab) = importar_con_progreso(&arch_plano, None, None, |_| {}).unwrap();
     assert!(!cab.cifrado);
     assert_eq!(recuperado, b"datos-demo");
 
     // Multi-chunk (3.5 KiB en chunks de 1 KiB -> 4 chunks) + progreso por 3 etapas nombradas.
-    let grande: Vec<u8> = (0..3_500u32).map(|i| u8::try_from(i % 251).unwrap()).collect();
+    let grande: Vec<u8> = (0..3_500u32)
+        .map(|i| u8::try_from(i % 251).unwrap())
+        .collect();
     let opts = opciones_rapidas("ClaveSegura2026!", t, TAMANO_CHUNK_MIN);
     let mut etapas_exp = Vec::new();
     let (cifrado, _) = exportar_con_opciones(&grande, &opts, None, |p| {

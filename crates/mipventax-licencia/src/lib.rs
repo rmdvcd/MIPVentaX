@@ -33,7 +33,9 @@ pub use gestor::{
     modo_desarrollo_disponible, DestinoRaiz, LicenciaTransferida, LicenseManager, LicenseState,
     LicenseValidator, MotivoRechazo, RegistroTrial,
 };
-pub use redeem::{PeticionCanje, RedeemClient, RedeemClientOffline, RedeemContract, ResultadoCanje};
+pub use redeem::{
+    PeticionCanje, RedeemClient, RedeemClientOffline, RedeemContract, ResultadoCanje,
+};
 pub use secundaria::{PermisoSecundariaVerificado, VerificadorPermisoSecundaria};
 pub use trust::{
     crear_emisor_confiable, EmisorConfiable, TrustDirectory, DIRECTORIO_BOOTSTRAP_JSON,

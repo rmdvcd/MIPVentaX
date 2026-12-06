@@ -8,9 +8,7 @@ use mipventax_crypto::ParametrosKdf;
 use mipventax_data::{BaseDatos, ClaveBaseDatos};
 
 use crate::formato::{OpcionesExportacion, PoliticaContrasena, TAMANO_CHUNK_POR_DEFECTO};
-use crate::instantanea::{
-    exportar_base_datos, importar_en_archivo_sqlcipher, ResultadoRespaldo,
-};
+use crate::instantanea::{exportar_base_datos, importar_en_archivo_sqlcipher, ResultadoRespaldo};
 
 /// Manejador del respaldo automático previo a una actualización (`BKP-08`, `SEC-09`).
 #[derive(Debug, Clone, PartialEq, Eq)]

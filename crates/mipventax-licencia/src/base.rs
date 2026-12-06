@@ -53,10 +53,8 @@ pub fn decodificar_b64u(texto: &str) -> AppResult<Vec<u8>> {
         let v1 = valor_b64u(c1)?;
         let v2 = valor_b64u(c2)?;
         let v3 = valor_b64u(c3)?;
-        let n = (u32::from(v0) << 18)
-            | (u32::from(v1) << 12)
-            | (u32::from(v2) << 6)
-            | u32::from(v3);
+        let n =
+            (u32::from(v0) << 18) | (u32::from(v1) << 12) | (u32::from(v2) << 6) | u32::from(v3);
         salida.push(((n >> 16) & 0xFF) as u8);
         salida.push(((n >> 8) & 0xFF) as u8);
         salida.push((n & 0xFF) as u8);
@@ -185,7 +183,10 @@ mod tests {
         let enc = codificar_b32(datos);
         assert_eq!(decodificar_b32(&enc).unwrap(), datos);
         let con_guiones = format!("{}-{}", &enc[..4], &enc[4..]);
-        assert_eq!(decodificar_b32(&con_guiones.to_ascii_lowercase()).unwrap(), datos);
+        assert_eq!(
+            decodificar_b32(&con_guiones.to_ascii_lowercase()).unwrap(),
+            datos
+        );
         assert!(decodificar_b32("A").is_err());
         assert!(decodificar_b32("0189").is_err());
     }
