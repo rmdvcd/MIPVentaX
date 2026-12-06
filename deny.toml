@@ -23,6 +23,12 @@ allow = [
 ]
 confidence-threshold = 0.8
 
+# Excepción acotada a `sqlcipher-src` (envuelve SQLCipher BSD-3-Clause, SQLite `blessing`
+# de dominio público y LibTomCrypt 1.18.2 `WTFPL`/dominio público; sin abrir `WTFPL` al resto).
+[[licenses.exceptions]]
+name = "sqlcipher-src"
+allow = ["MIT", "BSD-3-Clause", "blessing", "WTFPL"]
+
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
