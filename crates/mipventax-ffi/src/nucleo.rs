@@ -772,10 +772,11 @@ impl MIPVentaXCore {
             let lineas = entrada.lineas;
 
             let venta = st.bd.transaccion(|tx| {
-                let turno = tx
-                    .turnos()
-                    .obtener(&loc_id, &turno_id)?
-                    .ok_or(MIPVentaXError::SinTurnoAbierto)?;
+                let turno = tx.turnos().obtener(&loc_id, &turno_id)?.ok_or_else(|| {
+                    MIPVentaXError::NoEncontrado {
+                        entidad: "turno".to_owned(),
+                    }
+                })?;
                 if !turno.esta_abierto() {
                     return Err(MIPVentaXError::TurnoYaCerrado);
                 }
@@ -794,7 +795,6 @@ impl MIPVentaXCore {
                         return Err(MIPVentaXError::StockInsuficiente {
                             producto: prod.nombre().to_owned(),
                             disponible: prod.cantidad().formatear(),
-                            solicitado: cant.formatear(),
                         });
                     }
                     let precio_u = linea
@@ -1229,7 +1229,7 @@ impl MIPVentaXCore {
         self.con_estado(move |st| {
             let loc_id = LocalId::parsear(local_id)?;
             st.contexto.exigir_acceso_local(&loc_id)?;
-            let regs = st.bd.auditoria().listar_por_local(&loc_id)?;
+            let regs = st.bd.auditoria().listar_por_local(&loc_id, 500)?;
             Ok(regs.iter().map(auditoria_a_dto).collect())
         })
         .await

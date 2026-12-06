@@ -87,8 +87,8 @@ fun main() = runBlocking {
     }
     exigir(bloqueo, "secundaria no debía acceder a Vedado")
 
-    core.close()
-    core.close()
+    core.cerrar()
+    core.cerrar()
     exigir(core.estaCerrado(), "debía quedar cerrado")
 
     var cerradoErr = false
@@ -98,7 +98,11 @@ fun main() = runBlocking {
         exigir(err.code == "MVX-FFI-001", "esperado MVX-FFI-001, obtuvo ${err.code}")
         cerradoErr = true
     }
-    exigir(cerradoErr, "uso tras close() debía lanzar MVX-FFI-001")
+    exigir(cerradoErr, "uso tras cerrar() debía lanzar MVX-FFI-001")
+
+    // Doble AutoCloseable.close() (destroy UniFFI) también seguro e idempotente.
+    core.close()
+    core.close()
 
     println("OK KOTLIN FFI (TST-05): todas las aserciones pasaron.")
 }

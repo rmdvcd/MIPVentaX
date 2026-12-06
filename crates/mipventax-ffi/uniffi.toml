@@ -12,3 +12,9 @@ cdylib_name = "mipventax_ffi"
 generate_immutable_records = true
 android_cleaner = false
 java_8_compatible = true
+
+# En Kotlin todos los objetos UniFFI ya implementan `AutoCloseable.close()` (`destroy()`).
+# Renombramos el cierre explícito de SQLCipher/runtime a `cerrar()` para evitar colisión
+# y mantener `close()` idiomático en `use { ... }`.
+[bindings.kotlin.rename]
+"MIPVentaXCore.close" = "cerrar"
