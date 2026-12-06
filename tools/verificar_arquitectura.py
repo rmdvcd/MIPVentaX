@@ -10,7 +10,11 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 
 PATRON_FLOAT_RUST = re.compile(r"\b(f32|f64)\b")
-PATRON_RELOJ_RUST = re.compile(r"\b(Instant::now|SystemTime::now|Utc::now|Local::now)\s*\(")
+PATRON_RELOJ_RUST = re.compile(
+    r"\b(Instant::now|SystemTime::now|Utc::now|Local::now|Timestamp::now)\s*\("
+)
+PATRON_DROP_TABLE_SQL = re.compile(r"\bDROP\s+TABLE\b", re.IGNORECASE)
+PATRON_CREATE_TABLE_SQL = re.compile(r"\bCREATE\s+TABLE\b", re.IGNORECASE)
 PATRON_LOG_SECRETO = re.compile(
     r"(?:tracing::(?:trace|debug|info|warn|error)|println|eprintln)!\s*\([^)]*"
     r"\b(password|contrasena|secret|private_key|clave_privada|seed_bytes|token_plano)\b",
@@ -68,15 +72,26 @@ def verificar_repositorio(raiz: Path) -> list[str]:
                     en_bloque_test = True
                 codigo = quitar_comentarios_linea_rust(linea)
 
-                # ARQ-06 / REG-02: cero f32/f64 en core y domain (producción).
+                # ARQ-06 / REG-02: cero f32/f64 en core, domain y data (producción).
                 if not en_bloque_test and (
                     rel.startswith("crates/mipventax-core/")
                     or rel.startswith("crates/mipventax-domain/")
+                    or rel.startswith("crates/mipventax-data/")
                 ):
                     if PATRON_FLOAT_RUST.search(codigo):
                         errores.append(
                             f"[ARQ-06/REG-02] Punto flotante prohibido en {rel}:{num}: {linea.strip()}"
                         )
+
+                # ARQ-15: prohibido CREATE TABLE ad-hoc en repositorios fuera de migraciones.
+                if (
+                    not en_bloque_test
+                    and rel.startswith("crates/mipventax-data/src/repo/")
+                    and PATRON_CREATE_TABLE_SQL.search(codigo)
+                ):
+                    errores.append(
+                        f"[ARQ-15] CREATE TABLE ad-hoc prohibido en {rel}:{num}: {linea.strip()}"
+                    )
 
                 # ARQ-07: reloj solo dentro del adaptador SystemClock.
                 if (
@@ -93,6 +108,13 @@ def verificar_repositorio(raiz: Path) -> list[str]:
                     errores.append(
                         f"[SEC-07/REG-04] Posible secreto en log en {rel}:{num}: {linea.strip()}"
                     )
+
+        # DB-22: prohibido DROP TABLE en migraciones SQL sin respaldo explícito.
+        for archivo_sql in sorted(crates_dir.rglob("*.sql")):
+            rel_sql = archivo_sql.relative_to(raiz).as_posix()
+            texto_sql = archivo_sql.read_text(encoding="utf-8")
+            if PATRON_DROP_TABLE_SQL.search(texto_sql):
+                errores.append(f"[DB-22] DROP TABLE prohibido en migración {rel_sql}")
 
     # Revisión de carpetas de UI cuando existan (FAS-07..09): ARQ-01/03/04, LIC-13.
     for carpeta_ui in ("android", "ios", "desktop"):

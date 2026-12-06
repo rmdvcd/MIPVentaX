@@ -10,11 +10,12 @@ use mipventax_core::{
 };
 use mipventax_domain::model::{
     calcular_stock, consolidar_resumenes, AccionAuditoria, ClienteFijo, ComandoSync, ConteoCaja,
-    DatosTransferencia, DenominacionCup, DetalleVenta, Elaboracion, EstadoComandoSync, FichaCosto,
-    GestionInventario, HuellaComando, Insumo, Local, MetodoPago, MovimientoCaja, MovimientoStock,
-    Perfil, Periodo, PrecioHistorico, Producto, PuntoSerie, Receta, RegistroAuditoria,
-    ResumenGeneral, ResumenTurno, Servicio, TarjetaCobro, TelefonoCobro, TipoGestionInventario,
-    TipoMovimientoCaja, TipoMovimientoStock, TopProducto, Turno, UnidadMedida, Venta, Vinculacion,
+    DatosTransferencia, DenominacionCup, DetalleVenta, Elaboracion, EstadoComandoSync,
+    EstadoLicenciaLocal, EstadoTurno, FichaCosto, GestionInventario, HuellaComando, Insumo, Local,
+    MetodoPago, MovimientoCaja, MovimientoStock, Perfil, Periodo, PrecioHistorico, Producto,
+    PuntoSerie, Receta, RegistroAuditoria, RegistroLicenciaLocal, ResumenGeneral, ResumenTurno,
+    Servicio, TarjetaCobro, TelefonoCobro, TipoGestionInventario, TipoLicencia, TipoMovimientoCaja,
+    TipoMovimientoStock, TopProducto, Turno, UnidadMedida, Venta, Vinculacion, DURACION_TRIAL_DIAS,
 };
 use mipventax_domain::{AdvertenciaDominio, ResultadoConAvisos, UseCase};
 use proptest::prelude::*;
@@ -1061,6 +1062,250 @@ fn trait_usecase_contrato_basico() {
     let res = uc.ejecutar(vec![d]).unwrap();
     assert_eq!(res.valor, Cup::of_pesos(360).unwrap());
     assert_eq!(res.advertencias, []);
+}
+
+/// `test:DB-19`, `test:LIC-04`, `test:USR-08` — licencia local, cierre offline de turno y reconstrucción.
+#[test]
+fn licencia_local_y_cierre_offline_turno() {
+    assert_eq!(DURACION_TRIAL_DIAS, 15);
+    for tipo in [
+        TipoLicencia::Mensual,
+        TipoLicencia::Trimestral,
+        TipoLicencia::Anual,
+        TipoLicencia::Perpetua,
+    ] {
+        assert_eq!(TipoLicencia::desde_codigo(tipo.codigo()).unwrap(), tipo);
+    }
+    assert!(TipoLicencia::desde_codigo("OTRO").is_err());
+
+    for estado in [
+        EstadoLicenciaLocal::None,
+        EstadoLicenciaLocal::Trial,
+        EstadoLicenciaLocal::TrialExpired,
+        EstadoLicenciaLocal::Active,
+        EstadoLicenciaLocal::Expired,
+        EstadoLicenciaLocal::Perpetual,
+        EstadoLicenciaLocal::Rejected,
+    ] {
+        assert_eq!(
+            EstadoLicenciaLocal::desde_codigo(estado.codigo()).unwrap(),
+            estado
+        );
+    }
+    assert!(EstadoLicenciaLocal::desde_codigo("INVALIDO").is_err());
+
+    let reloj = reloj_demo();
+    let ahora = reloj.ahora();
+    let huella = "ab".repeat(32);
+
+    let trial = RegistroLicenciaLocal::nuevo(
+        EntidadId::nuevo(),
+        EstadoLicenciaLocal::Trial,
+        None,
+        Some(ahora.sumar_dias(DURACION_TRIAL_DIAS).unwrap()),
+        None,
+        None,
+        ahora,
+    )
+    .unwrap();
+    assert_ne!(trial.id().as_str(), "");
+    assert_eq!(trial.estado(), EstadoLicenciaLocal::Trial);
+    assert_eq!(trial.tipo(), None);
+    assert!(trial.vence().is_some());
+    assert_eq!(trial.lic_id(), None);
+    assert_eq!(trial.huella_emisor(), None);
+    assert_eq!(trial.actualizado_en(), ahora);
+
+    let perpetua = RegistroLicenciaLocal::nuevo(
+        EntidadId::nuevo(),
+        EstadoLicenciaLocal::Perpetual,
+        Some(TipoLicencia::Perpetua),
+        None,
+        Some("LIC-2026-0001"),
+        Some(&huella),
+        ahora,
+    )
+    .unwrap();
+    assert_eq!(perpetua.lic_id(), Some("LIC-2026-0001"));
+    assert_eq!(perpetua.huella_emisor(), Some(huella.as_str()));
+
+    assert!(RegistroLicenciaLocal::nuevo(
+        EntidadId::nuevo(),
+        EstadoLicenciaLocal::Active,
+        Some(TipoLicencia::Mensual),
+        None,
+        None,
+        None,
+        ahora,
+    )
+    .is_err());
+    assert!(RegistroLicenciaLocal::nuevo(
+        EntidadId::nuevo(),
+        EstadoLicenciaLocal::Perpetual,
+        Some(TipoLicencia::Anual),
+        None,
+        Some("LIC-BAD"),
+        None,
+        ahora,
+    )
+    .is_err());
+
+    // USR-08: secundaria abre turno offline, solicita cierre y principal confirma.
+    let local_id = LocalId::nuevo();
+    let turno = Turno::abrir(
+        EntidadId::nuevo(),
+        local_id.clone(),
+        ahora,
+        "Empleado",
+        Cup::of_pesos(500).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(turno.estado(), EstadoTurno::Abierto);
+    assert_eq!(
+        turno.confirmar_cierre(ahora, "Dueño"),
+        Err(MIPVentaXError::TurnoSinSolicitudCierre)
+    );
+
+    let resumen = ResumenTurno {
+        fondo_inicial: Cup::of_pesos(500).unwrap(),
+        ventas_efectivo: Cup::of_pesos(200).unwrap(),
+        ventas_transferencia: Cup::CERO,
+        entradas_caja: Cup::CERO,
+        salidas_caja: Cup::CERO,
+        cantidad_ventas: 1,
+    };
+    let conteo =
+        ConteoCaja::nuevo(BTreeMap::from([(DenominacionCup::Cien, 7)]), Cup::CERO).unwrap();
+    let t_sol = ahora.sumar_ms(3_600_000).unwrap();
+    assert_eq!(
+        turno.solicitar_cierre_offline(
+            ahora.sumar_ms(-1).unwrap(),
+            "Empleado",
+            resumen.clone(),
+            conteo.clone()
+        ),
+        Err(MIPVentaXError::RangoFechasInvalido)
+    );
+    let pendiente = turno
+        .solicitar_cierre_offline(t_sol, "Empleado", resumen.clone(), conteo.clone())
+        .unwrap();
+    assert_eq!(pendiente.estado(), EstadoTurno::PendienteConfirmacionCierre);
+    assert!(pendiente.esta_abierto());
+    assert_eq!(pendiente.cierre_solicitado_en(), Some(t_sol));
+    assert_eq!(pendiente.cierre_solicitado_por(), Some("Empleado"));
+    assert_eq!(
+        pendiente.solicitar_cierre_offline(t_sol, "Empleado", resumen.clone(), conteo.clone()),
+        Err(MIPVentaXError::TurnoPendienteConfirmacion)
+    );
+    assert_eq!(
+        pendiente.confirmar_cierre(t_sol.sumar_ms(-1).unwrap(), "Dueño"),
+        Err(MIPVentaXError::RangoFechasInvalido)
+    );
+
+    let t_conf = t_sol.sumar_ms(60_000).unwrap();
+    let cerrado = pendiente.confirmar_cierre(t_conf, "Dueño").unwrap();
+    assert_eq!(cerrado.estado(), EstadoTurno::Cerrado);
+    assert!(!cerrado.esta_abierto());
+    assert_eq!(
+        cerrado.solicitar_cierre_offline(t_conf, "Empleado", resumen.clone(), conteo.clone()),
+        Err(MIPVentaXError::TurnoYaCerrado)
+    );
+
+    // Reconstrucción de turno en los 3 estados.
+    let r_ab = Turno::reconstruir(
+        turno.id().clone(),
+        local_id.clone(),
+        EstadoTurno::Abierto,
+        ahora,
+        "Empleado",
+        Cup::of_pesos(500).unwrap(),
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+    )
+    .unwrap();
+    assert_eq!(r_ab, turno);
+
+    let r_pen = Turno::reconstruir(
+        turno.id().clone(),
+        local_id.clone(),
+        EstadoTurno::PendienteConfirmacionCierre,
+        ahora,
+        "Empleado",
+        Cup::of_pesos(500).unwrap(),
+        Some(t_sol),
+        Some("Empleado"),
+        None,
+        None,
+        Some(resumen.clone()),
+        Some(conteo.clone()),
+    )
+    .unwrap();
+    assert_eq!(r_pen, pendiente);
+
+    let r_cer = Turno::reconstruir(
+        turno.id().clone(),
+        local_id.clone(),
+        EstadoTurno::Cerrado,
+        ahora,
+        "Empleado",
+        Cup::of_pesos(500).unwrap(),
+        Some(t_sol),
+        Some("Empleado"),
+        Some(t_conf),
+        Some("Dueño"),
+        Some(resumen),
+        Some(conteo),
+    )
+    .unwrap();
+    assert_eq!(r_cer, cerrado);
+
+    // Reconstrucción de ComandoSync, Vinculacion y getters de Receta.
+    let prod_id = EntidadId::nuevo();
+    let receta = Receta::nueva(local_id.clone(), prod_id.clone(), vec![]).unwrap();
+    assert_eq!(receta.local_id(), &local_id);
+    assert_eq!(receta.producto_id(), &prod_id);
+
+    let disp = DispositivoId::nuevo();
+    let cmd = ComandoSync::reconstruir(
+        EntidadId::nuevo(),
+        HuellaComando::parsear(&huella).unwrap(),
+        local_id.clone(),
+        disp.clone(),
+        r#"{"op":"ping"}"#,
+        EstadoComandoSync::Enviado,
+        2,
+    )
+    .unwrap();
+    assert_eq!(cmd.estado(), EstadoComandoSync::Enviado);
+    assert_eq!(cmd.intentos(), 2);
+
+    let pk_hex = "cd".repeat(32);
+    let vinc_rev = Vinculacion::reconstruir(
+        EntidadId::nuevo(),
+        Rol::Secundaria,
+        local_id.clone(),
+        disp.clone(),
+        &pk_hex,
+        ahora,
+        Some(t_sol),
+    )
+    .unwrap();
+    assert!(!vinc_rev.esta_activa());
+    let vinc_act = Vinculacion::reconstruir(
+        EntidadId::nuevo(),
+        Rol::Secundaria,
+        local_id,
+        disp,
+        &pk_hex,
+        ahora,
+        None,
+    )
+    .unwrap();
+    assert!(vinc_act.esta_activa());
 }
 
 proptest! {

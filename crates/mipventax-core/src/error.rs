@@ -139,6 +139,16 @@ pub enum MIPVentaXError {
     #[error("Este turno ya fue cerrado y no admite nuevos cambios.")]
     TurnoYaCerrado,
 
+    /// Turno con solicitud de cierre offline pendiente de confirmación del principal (`USR-08`).
+    #[error(
+        "El cierre de este turno está pendiente de confirmación por el dispositivo principal."
+    )]
+    TurnoPendienteConfirmacion,
+
+    /// Se intentó confirmar cierre de un turno que no estaba pendiente (`USR-08`).
+    #[error("Este turno no tiene una solicitud de cierre pendiente de confirmar.")]
+    TurnoSinSolicitudCierre,
+
     /// Insumo duplicado dentro de la misma receta (`DB-05`).
     #[error("Este insumo ya forma parte de la receta del producto.")]
     RecetaDuplicada,
@@ -150,6 +160,10 @@ pub enum MIPVentaXError {
     /// Intento de mezclar entidades de distintos locales (`ARQ-14`, `LOC-02`).
     #[error("No se pueden mezclar registros de locales distintos.")]
     LocalInconsistente,
+
+    /// Intento de desactivar o eliminar el último local activo (`DB-01`, `LOC-01`).
+    #[error("Debe permanecer al menos un local activo en el negocio.")]
+    UltimoLocalActivo,
 
     /// Acción bloqueada por el rol del dispositivo (`USR-03`, `USR-04`).
     #[error("Tu dispositivo con rol {rol} no tiene permiso para esta acción.")]
@@ -206,6 +220,64 @@ pub enum MIPVentaXError {
     #[error("La marca de tiempo está fuera del rango soportado.")]
     RelojInvalido,
 
+    /// Registro no encontrado en la base de datos local (`RUST-03`).
+    #[error("No se encontró el registro solicitado ({entidad}).")]
+    NoEncontrado {
+        /// Nombre legible de la entidad.
+        entidad: String,
+    },
+
+    /// Violación de restricción de unicidad en la base de datos (`DB-10`, `DB-16`, `DB-18`).
+    #[error("Ya existe un registro con el mismo valor ({detalle}).")]
+    RegistroDuplicado {
+        /// Campo o clave duplicada (sin secretos).
+        detalle: String,
+    },
+
+    /// Violación de clave foránea o referencia entre locales (`DB-21`, `LOC-02`).
+    #[error("La referencia indicada ({detalle}) no existe o pertenece a otro local.")]
+    ReferenciaInvalida {
+        /// Entidad o relación afectada.
+        detalle: String,
+    },
+
+    /// Intento de modificar o borrar una tabla *append-only* o inmutable (`DB-17`, `SEC-08`).
+    #[error("Los registros de {entidad} son inmutables y no pueden modificarse ni eliminarse.")]
+    RegistroInmutable {
+        /// Nombre de la tabla o entidad inmutable.
+        entidad: String,
+    },
+
+    /// Clave de `SQLCipher` incorrecta o archivo no cifrado/dañado (`DB-20`, `SEC-01`).
+    #[error(
+        "No se pudo abrir la base de datos cifrada. Verifica la clave de seguridad del dispositivo."
+    )]
+    BaseDatosClaveInvalida,
+
+    /// Error al aplicar una migración versionada (`ARQ-15`, `DB-22`).
+    #[error(
+        "Falló la actualización de la base de datos a la versión {version}. Tus datos no fueron modificados."
+    )]
+    BaseDatosMigracion {
+        /// Número de versión de la migración fallida.
+        version: u32,
+    },
+
+    /// Base de datos creada por una versión más reciente de la aplicación (`ARQ-15`).
+    #[error(
+        "La base de datos corresponde a una versión más reciente (v{encontrada}, máxima soportada v{soportada}). Actualiza la aplicación."
+    )]
+    BaseDatosVersionFutura {
+        /// `PRAGMA user_version` encontrado.
+        encontrada: u32,
+        /// Última versión conocida por este binario.
+        soportada: u32,
+    },
+
+    /// Error general de acceso a la base de datos SQLite/SQLCipher (`RUST-03`).
+    #[error("No se pudo completar la operación en la base de datos local. Inténtalo nuevamente.")]
+    BaseDatosError,
+
     /// Error interno capturado sin tumbar la aplicación (`FFI-09`, `REG-11`).
     #[error(
         "Ocurrió un fallo inesperado. Tus datos locales están protegidos; inténtalo nuevamente."
@@ -238,9 +310,12 @@ impl MIPVentaXError {
             Self::TransferenciaSinReferencia => "MVX-VNT-003",
             Self::TurnoYaAbierto => "MVX-TRN-001",
             Self::TurnoYaCerrado => "MVX-TRN-002",
+            Self::TurnoPendienteConfirmacion => "MVX-TRN-003",
+            Self::TurnoSinSolicitudCierre => "MVX-TRN-004",
             Self::RecetaDuplicada => "MVX-CAT-001",
             Self::LocalInactivo => "MVX-LOC-001",
             Self::LocalInconsistente => "MVX-LOC-002",
+            Self::UltimoLocalActivo => "MVX-LOC-003",
             Self::PermisoDenegado { .. } => "MVX-ROL-001",
             Self::CriptoCifrado => "MVX-SEC-001",
             Self::CriptoDescifrado => "MVX-SEC-002",
@@ -251,6 +326,14 @@ impl MIPVentaXError {
             Self::AlmacenIo => "MVX-INF-001",
             Self::AlmacenFormatoInvalido => "MVX-INF-002",
             Self::RelojInvalido => "MVX-INF-003",
+            Self::NoEncontrado { .. } => "MVX-DB-001",
+            Self::RegistroDuplicado { .. } => "MVX-DB-002",
+            Self::ReferenciaInvalida { .. } => "MVX-DB-003",
+            Self::RegistroInmutable { .. } => "MVX-DB-004",
+            Self::BaseDatosClaveInvalida => "MVX-DB-005",
+            Self::BaseDatosMigracion { .. } => "MVX-DB-006",
+            Self::BaseDatosVersionFutura { .. } => "MVX-DB-007",
+            Self::BaseDatosError => "MVX-DB-008",
             Self::Interno => "MVX-INF-999",
         }
     }
@@ -280,9 +363,15 @@ impl MIPVentaXError {
             | Self::TransferenciaSinReferencia
             | Self::TurnoYaAbierto
             | Self::TurnoYaCerrado
+            | Self::TurnoPendienteConfirmacion
+            | Self::TurnoSinSolicitudCierre
             | Self::RecetaDuplicada
             | Self::LocalInactivo
             | Self::LocalInconsistente
+            | Self::UltimoLocalActivo
+            | Self::NoEncontrado { .. }
+            | Self::RegistroDuplicado { .. }
+            | Self::ReferenciaInvalida { .. }
             | Self::PermisoDenegado { .. } => CategoriaError::Negocio,
 
             Self::CriptoCifrado
@@ -290,11 +379,16 @@ impl MIPVentaXError {
             | Self::CriptoFirmaInvalida
             | Self::CriptoKdfDebil { .. }
             | Self::CriptoLongitudInvalida { .. }
-            | Self::CriptoAleatoriedad => CategoriaError::Seguridad,
+            | Self::CriptoAleatoriedad
+            | Self::RegistroInmutable { .. }
+            | Self::BaseDatosClaveInvalida => CategoriaError::Seguridad,
 
             Self::AlmacenIo
             | Self::AlmacenFormatoInvalido
             | Self::RelojInvalido
+            | Self::BaseDatosMigracion { .. }
+            | Self::BaseDatosVersionFutura { .. }
+            | Self::BaseDatosError
             | Self::Interno => CategoriaError::Infraestructura,
         }
     }
@@ -304,7 +398,11 @@ impl MIPVentaXError {
     pub const fn es_reintentable(&self) -> bool {
         matches!(
             self,
-            Self::AlmacenIo | Self::CriptoCifrado | Self::CriptoAleatoriedad | Self::Interno
+            Self::AlmacenIo
+                | Self::BaseDatosError
+                | Self::CriptoCifrado
+                | Self::CriptoAleatoriedad
+                | Self::Interno
         )
     }
 
@@ -371,9 +469,12 @@ mod tests {
             MIPVentaXError::TransferenciaSinReferencia,
             MIPVentaXError::TurnoYaAbierto,
             MIPVentaXError::TurnoYaCerrado,
+            MIPVentaXError::TurnoPendienteConfirmacion,
+            MIPVentaXError::TurnoSinSolicitudCierre,
             MIPVentaXError::RecetaDuplicada,
             MIPVentaXError::LocalInactivo,
             MIPVentaXError::LocalInconsistente,
+            MIPVentaXError::UltimoLocalActivo,
             MIPVentaXError::PermisoDenegado {
                 rol: "Secundaria".into(),
             },
@@ -390,6 +491,25 @@ mod tests {
             MIPVentaXError::AlmacenIo,
             MIPVentaXError::AlmacenFormatoInvalido,
             MIPVentaXError::RelojInvalido,
+            MIPVentaXError::NoEncontrado {
+                entidad: "producto".into(),
+            },
+            MIPVentaXError::RegistroDuplicado {
+                detalle: "ci".into(),
+            },
+            MIPVentaXError::ReferenciaInvalida {
+                detalle: "local".into(),
+            },
+            MIPVentaXError::RegistroInmutable {
+                entidad: "auditoria".into(),
+            },
+            MIPVentaXError::BaseDatosClaveInvalida,
+            MIPVentaXError::BaseDatosMigracion { version: 1 },
+            MIPVentaXError::BaseDatosVersionFutura {
+                encontrada: 9,
+                soportada: 1,
+            },
+            MIPVentaXError::BaseDatosError,
             MIPVentaXError::Interno,
         ];
 

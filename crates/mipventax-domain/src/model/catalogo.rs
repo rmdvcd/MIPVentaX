@@ -422,6 +422,18 @@ impl Receta {
         })
     }
 
+    /// Local propietario de la receta.
+    #[must_use]
+    pub const fn local_id(&self) -> &LocalId {
+        &self.local_id
+    }
+
+    /// Producto elaborado propietario de la receta.
+    #[must_use]
+    pub const fn producto_id(&self) -> &EntidadId {
+        &self.producto_id
+    }
+
     /// Ingredientes validados.
     #[must_use]
     pub fn ingredientes(&self) -> &[Elaboracion] {

@@ -74,6 +74,22 @@ impl ComandoSync {
         })
     }
 
+    /// Reconstruye un comando desde persistencia (`RUST-03`).
+    pub fn reconstruir(
+        id: EntidadId,
+        huella: HuellaComando,
+        local_id: LocalId,
+        origen: DispositivoId,
+        payload: &str,
+        estado: EstadoComandoSync,
+        intentos: u32,
+    ) -> AppResult<Self> {
+        let mut cmd = Self::nuevo(id, huella, local_id, origen, payload)?;
+        cmd.estado = estado;
+        cmd.intentos = intentos;
+        Ok(cmd)
+    }
+
     /// Identificador del comando.
     #[must_use]
     pub const fn id(&self) -> &EntidadId {
@@ -158,6 +174,30 @@ impl Vinculacion {
             creado_en,
             revocada_en: None,
         })
+    }
+
+    /// Reconstruye una vinculación desde persistencia (`RUST-03`).
+    pub fn reconstruir(
+        id: EntidadId,
+        rol: Rol,
+        local_id: LocalId,
+        dispositivo_id: DispositivoId,
+        clave_publica_hex: &str,
+        creado_en: Instante,
+        revocada_en: Option<Instante>,
+    ) -> AppResult<Self> {
+        let base = Self::nueva(
+            id,
+            rol,
+            local_id,
+            dispositivo_id,
+            clave_publica_hex,
+            creado_en,
+        )?;
+        match revocada_en {
+            Some(en) => base.revocar(en),
+            None => Ok(base),
+        }
     }
 
     /// Identificador de la vinculación.

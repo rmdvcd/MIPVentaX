@@ -29,6 +29,6 @@ pub use kdf::{
 use mipventax_core::{AppResult, MIPVentaXError};
 
 /// Llena un búfer con bytes criptográficamente seguros del sistema operativo.
-pub(crate) fn llenar_aleatorio(destino: &mut [u8]) -> AppResult<()> {
+pub fn llenar_aleatorio(destino: &mut [u8]) -> AppResult<()> {
     getrandom::getrandom(destino).map_err(|_| MIPVentaXError::CriptoAleatoriedad)
 }
