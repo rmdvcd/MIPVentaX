@@ -16,11 +16,15 @@ if [ "$PERFIL" = "release" ]; then
   SUBDIR="release"
 fi
 
-echo "==> Compilando mipventax-ffi ($PERFIL) para los 3 targets de iOS..."
-cargo build -p mipventax-ffi --lib --locked ${CARGO_FLAGS[@]+"${CARGO_FLAGS[@]}"} \
-  --target aarch64-apple-ios \
-  --target aarch64-apple-ios-sim \
-  --target x86_64-apple-ios
+# Alinear deployment target con iOS 16+ (resuelve `___chkstk_darwin` en SQLCipher y Xcode moderno).
+export IPHONEOS_DEPLOYMENT_TARGET="${IPHONEOS_DEPLOYMENT_TARGET:-16.0}"
+
+echo "==> Compilando mipventax-ffi staticlib ($PERFIL, iOS >= $IPHONEOS_DEPLOYMENT_TARGET) para los 3 targets de iOS..."
+for TARGET in aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios; do
+  cargo rustc -p mipventax-ffi --lib --crate-type staticlib --locked \
+    ${CARGO_FLAGS[@]+"${CARGO_FLAGS[@]}"} \
+    --target "$TARGET"
+done
 
 echo "==> Generando bindings Swift y encabezados C (UniFFI)..."
 rm -rf "$SALIDA"
