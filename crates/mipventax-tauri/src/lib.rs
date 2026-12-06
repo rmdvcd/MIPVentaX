@@ -11,6 +11,6 @@ pub mod estado;
 
 pub use comandos::configurar_builder;
 pub use estado::{
-    ErrorComando, EstadoApp, PayloadEntidad, PayloadLocalActivo, ResultadoComando,
-    EVENTO_LICENCIA, EVENTO_LOCAL_ACTIVO, EVENTO_RESPALDO, EVENTO_TURNO, EVENTO_VENTA,
+    ErrorComando, EstadoApp, PayloadEntidad, PayloadLocalActivo, ResultadoComando, EVENTO_LICENCIA,
+    EVENTO_LOCAL_ACTIVO, EVENTO_RESPALDO, EVENTO_TURNO, EVENTO_VENTA,
 };

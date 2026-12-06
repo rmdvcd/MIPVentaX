@@ -7,8 +7,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use mipventax_core::{
-    AppResult, Cantidad, Clock, Cup, EntidadId, FixedClock, Hex, Instante, LocalId,
-    MIPVentaXError, ModoUso, OperacionId, Rol, SystemClock, ZONA_HORARIA_CUBA,
+    AppResult, Cantidad, Clock, Cup, EntidadId, FixedClock, Hex, Instante, LocalId, MIPVentaXError,
+    ModoUso, OperacionId, Rol, SystemClock, ZONA_HORARIA_CUBA,
 };
 use mipventax_crypto::{llenar_aleatorio, ParametrosKdf};
 use mipventax_data::{BaseDatos, ClaveBaseDatos, LONGITUD_CLAVE_BD, VERSION_ESQUEMA_ACTUAL};
@@ -23,7 +23,9 @@ use mipventax_licencia::{
     extraer_codigo_desde_entrada, modo_desarrollo_disponible, DestinoRaiz, DeviceId,
     LicenseManager, LicenseState, MotivoRechazo, RegistroTrial, TrustDirectory,
 };
-use mipventax_multilocal::{Consolidado, ContextoDispositivo, LocalActivo, LocalManager, ResumenLocal};
+use mipventax_multilocal::{
+    Consolidado, ContextoDispositivo, LocalActivo, LocalManager, ResumenLocal,
+};
 use mipventax_respaldo::{
     exportar_base_datos, importar_base_datos_en_memoria, importar_en_archivo_sqlcipher,
     OpcionesExportacion, PoliticaContrasena, ResultadoRespaldo, TAMANO_CHUNK_POR_DEFECTO,
@@ -189,10 +191,16 @@ impl MIPVentaXCore {
                 None => RelojNucleo::Sistema(SystemClock),
             };
 
-            let (bd, ruta_bd) = match config.ruta_bd.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            let (bd, ruta_bd) = match config
+                .ruta_bd
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
                 Some(ruta_str) => {
                     let ruta = PathBuf::from(ruta_str);
-                    let db = BaseDatos::abrir_archivo_con_reloj(&ruta, &clave_bd, reloj.como_clock())?;
+                    let db =
+                        BaseDatos::abrir_archivo_con_reloj(&ruta, &clave_bd, reloj.como_clock())?;
                     (db, Some(ruta))
                 }
                 None => (
@@ -366,9 +374,11 @@ impl MIPVentaXCore {
         direccion: Option<String>,
     ) -> FfiResult<LocalDto> {
         self.con_estado(move |st| {
-            let loc = st
-                .gestor_locales()
-                .crear_local(&nombre, direccion.as_deref(), st.reloj.como_clock())?;
+            let loc = st.gestor_locales().crear_local(
+                &nombre,
+                direccion.as_deref(),
+                st.reloj.como_clock(),
+            )?;
             Ok(local_a_dto(&loc))
         })
         .await
@@ -383,11 +393,9 @@ impl MIPVentaXCore {
     ) -> FfiResult<LocalDto> {
         self.con_estado(move |st| {
             let id = LocalId::parsear(local_id)?;
-            let loc = st.gestor_locales().editar_local(
-                &id,
-                &nuevo_nombre,
-                nueva_direccion.as_deref(),
-            )?;
+            let loc =
+                st.gestor_locales()
+                    .editar_local(&id, &nuevo_nombre, nueva_direccion.as_deref())?;
             Ok(local_a_dto(&loc))
         })
         .await
@@ -699,13 +707,11 @@ impl MIPVentaXCore {
             let loc_id = LocalId::parsear(entrada.local_id)?;
             st.contexto.exigir_acceso_local(&loc_id)?;
             let turno_id = EntidadId::parsear(entrada.turno_id)?;
-            let existente = st
-                .bd
-                .turnos()
-                .obtener(&loc_id, &turno_id)?
-                .ok_or_else(|| MIPVentaXError::NoEncontrado {
+            let existente = st.bd.turnos().obtener(&loc_id, &turno_id)?.ok_or_else(|| {
+                MIPVentaXError::NoEncontrado {
                     entidad: "turno".to_owned(),
-                })?;
+                }
+            })?;
             let resumen = calcular_resumen_turno(&st.bd, &loc_id, &existente)?;
             let conteo = parsear_conteo(&entrada.billetes, entrada.monedas_centavos)?;
             let ahora = st.reloj.como_clock().ahora();
@@ -776,13 +782,13 @@ impl MIPVentaXCore {
                 let mut detalles = Vec::with_capacity(lineas.len());
                 for linea in &lineas {
                     let prod_id = EntidadId::parsear(linea.producto_id.clone())?;
-                    let prod = tx
-                        .productos()
-                        .obtener(&loc_id, &prod_id)?
-                        .ok_or_else(|| MIPVentaXError::NoEncontrado {
+                    let prod = tx.productos().obtener(&loc_id, &prod_id)?.ok_or_else(|| {
+                        MIPVentaXError::NoEncontrado {
                             entidad: "producto".to_owned(),
-                        })?;
-                    let cant = Cantidad::desde_milesimas(linea.cantidad_milesimas).exigir_positiva()?;
+                        }
+                    })?;
+                    let cant =
+                        Cantidad::desde_milesimas(linea.cantidad_milesimas).exigir_positiva()?;
                     let nueva_cant = prod.cantidad().restar(cant)?;
                     if nueva_cant.es_negativa() {
                         return Err(MIPVentaXError::StockInsuficiente {
@@ -924,7 +930,10 @@ impl MIPVentaXCore {
                 entrada.telefono.as_deref(),
                 &entrada.nombre_negocio,
                 entrada.logo_path.as_deref(),
-                entrada.tarjeta_pago_id.map(EntidadId::parsear).transpose()?,
+                entrada
+                    .tarjeta_pago_id
+                    .map(EntidadId::parsear)
+                    .transpose()?,
                 entrada
                     .telefono_pago_id
                     .map(EntidadId::parsear)
@@ -1176,14 +1185,8 @@ impl MIPVentaXCore {
                 version_app: VERSION_APP.to_owned(),
                 creado_en: st.reloj.como_clock().ahora(),
             };
-            let (bytes, res) = exportar_base_datos(
-                &st.bd,
-                st.contexto.rol(),
-                nombre,
-                &opciones,
-                None,
-                |_| {},
-            )?;
+            let (bytes, res) =
+                exportar_base_datos(&st.bd, st.contexto.rol(), nombre, &opciones, None, |_| {})?;
             let ruta_final = destino.with_file_name(&res.nombre_archivo);
             std::fs::write(&ruta_final, &bytes).map_err(|_| MIPVentaXError::AlmacenIo)?;
             Ok(respaldo_a_dto(&res))
@@ -1215,7 +1218,8 @@ impl MIPVentaXCore {
             std::fs::read(&ruta).map_err(|_| MIPVentaXError::AlmacenIo)
         })
         .await?;
-        self.importar_respaldo_bytes(bytes, nombre, contrasena).await
+        self.importar_respaldo_bytes(bytes, nombre, contrasena)
+            .await
     }
 
     // ────────────────────────── AUDITORÍA (`DB-17`) ──────────────────────────
@@ -1426,7 +1430,10 @@ fn precio_a_dto(h: &PrecioHistorico) -> PrecioHistoricoDto {
     }
 }
 
-fn parsear_conteo(billetes: &[DenominacionConteoDto], monedas_centavos: i64) -> AppResult<ConteoCaja> {
+fn parsear_conteo(
+    billetes: &[DenominacionConteoDto],
+    monedas_centavos: i64,
+) -> AppResult<ConteoCaja> {
     let mut mapa = BTreeMap::new();
     for item in billetes {
         let denom = match item.pesos {
@@ -1452,7 +1459,11 @@ fn parsear_conteo(billetes: &[DenominacionConteoDto], monedas_centavos: i64) -> 
     ConteoCaja::nuevo(mapa, Cup::desde_centavos(monedas_centavos))
 }
 
-fn calcular_resumen_turno(bd: &BaseDatos, loc_id: &LocalId, turno: &Turno) -> AppResult<ResumenTurno> {
+fn calcular_resumen_turno(
+    bd: &BaseDatos,
+    loc_id: &LocalId,
+    turno: &Turno,
+) -> AppResult<ResumenTurno> {
     let ventas = bd.ventas().listar_por_turno(loc_id, turno.id())?;
     let mut ventas_efectivo = Cup::CERO;
     let mut ventas_transferencia = Cup::CERO;

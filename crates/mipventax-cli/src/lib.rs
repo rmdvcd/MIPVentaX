@@ -301,10 +301,9 @@ pub fn ejecutar_vectors(dir_golden: &Path) -> Result<ResumenVectores, String> {
     let crypto_val = leer_json(&dir_golden.join("crypto.json"))?;
     if let Some(arr) = crypto_val["sha256"].as_array() {
         for caso in arr {
-            if let (Some(txt), Some(esp)) = (
-                caso["entrada_utf8"].as_str(),
-                caso["esperado_hex"].as_str(),
-            ) {
+            if let (Some(txt), Some(esp)) =
+                (caso["entrada_utf8"].as_str(), caso["esperado_hex"].as_str())
+            {
                 let got = hash_sha256(txt.as_bytes()).a_hex();
                 if got != esp {
                     return Err(format!("crypto.json SHA-256 fallo: {got} != {esp}"));
@@ -390,16 +389,18 @@ pub fn ejecutar_vectors(dir_golden: &Path) -> Result<ResumenVectores, String> {
         .as_str()
         .ok_or("falta plano_utf8")?
         .as_bytes();
-    let (cifrado, _) =
-        exportar_determinista(plano, &opciones, &sal, &nonce, None, |_| {}).map_err(|e| e.to_string())?;
-    let pref_len = usize::try_from(bkp_val["prefijo_canonico_len"].as_u64().unwrap_or(0)).unwrap_or(0);
+    let (cifrado, _) = exportar_determinista(plano, &opciones, &sal, &nonce, None, |_| {})
+        .map_err(|e| e.to_string())?;
+    let pref_len =
+        usize::try_from(bkp_val["prefijo_canonico_len"].as_u64().unwrap_or(0)).unwrap_or(0);
     let pref_esp = bkp_val["prefijo_canonico_hex"]
         .as_str()
         .ok_or("falta prefijo_canonico_hex")?;
     if Hex::codificar(&cifrado[..pref_len]) != pref_esp {
         return Err("respaldo.json: prefijo canónico no coincide byte a byte".to_owned());
     }
-    let total_esp = usize::try_from(bkp_val["longitud_total_cifrada"].as_u64().unwrap_or(0)).unwrap_or(0);
+    let total_esp =
+        usize::try_from(bkp_val["longitud_total_cifrada"].as_u64().unwrap_or(0)).unwrap_or(0);
     if cifrado.len() != total_esp {
         return Err(format!(
             "respaldo.json: longitud {} != {}",
@@ -455,7 +456,7 @@ pub fn ejecutar_sync_sim(escenario: &str) -> AppResult<ResumenSyncSim> {
         (loc_a.id(), &sec_a, b"venta-vedado-1".as_slice()), // duplicado tras reconexión WiFi
         (loc_a.id(), &sec_a, b"venta-vedado-2".as_slice()),
         (loc_b.id(), &sec_b, b"venta-playa-1".as_slice()),
-        (loc_b.id(), &sec_b, b"venta-playa-1".as_slice()),  // duplicado hotspot
+        (loc_b.id(), &sec_b, b"venta-playa-1".as_slice()), // duplicado hotspot
         (loc_a.id(), &sec_b, b"inyeccion-cruzada".as_slice()), // cruce ilegal B -> A
     ];
 

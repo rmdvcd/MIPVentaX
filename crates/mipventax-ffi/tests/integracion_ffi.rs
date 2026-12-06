@@ -203,7 +203,10 @@ async fn flujo_completo_pos_licencia_respaldo_y_simetria_de_rol() {
     assert_eq!(venta1.id, venta2.id);
     assert_eq!(venta1.total_centavos, 24_000);
     assert_eq!(
-        core.listar_productos(vedado.id.clone(), true).await.unwrap()[0].cantidad_milesimas,
+        core.listar_productos(vedado.id.clone(), true)
+            .await
+            .unwrap()[0]
+            .cantidad_milesimas,
         8_000
     );
 
@@ -244,7 +247,10 @@ async fn flujo_completo_pos_licencia_respaldo_y_simetria_de_rol() {
         .unwrap();
     assert_eq!(imp.cantidad_locales, 2);
     assert_eq!(
-        core.listar_productos(vedado.id.clone(), true).await.unwrap()[0].precio_venta_centavos,
+        core.listar_productos(vedado.id.clone(), true)
+            .await
+            .unwrap()[0]
+            .precio_venta_centavos,
         12_000
     );
 

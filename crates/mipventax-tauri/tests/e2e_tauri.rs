@@ -55,11 +55,10 @@ fn ipc_tauri_comandos_e2e() {
     assert_eq!(rol, RolDto::Principal);
 
     // 2. Comando async `cmd_info_nucleo`.
-    let info: InfoNucleoDto =
-        get_ipc_response(&webview, invocar_req("cmd_info_nucleo", json!({})))
-            .unwrap()
-            .deserialize()
-            .unwrap();
+    let info: InfoNucleoDto = get_ipc_response(&webview, invocar_req("cmd_info_nucleo", json!({})))
+        .unwrap()
+        .deserialize()
+        .unwrap();
     assert_eq!(info.version, "0.1.0");
     assert_eq!(info.zona_horaria, "America/Havana");
 
@@ -89,8 +88,11 @@ fn ipc_tauri_comandos_e2e() {
     get_ipc_response(&webview, invocar_req("cmd_cerrar", json!({}))).unwrap();
     get_ipc_response(&webview, invocar_req("cmd_cerrar", json!({}))).unwrap();
     let err_cerrado: ErrorComando = serde_json::from_value(
-        get_ipc_response(&webview, invocar_req("cmd_locales_listar", json!({ "soloActivos": true })))
-            .unwrap_err(),
+        get_ipc_response(
+            &webview,
+            invocar_req("cmd_locales_listar", json!({ "soloActivos": true })),
+        )
+        .unwrap_err(),
     )
     .unwrap();
     assert_eq!(err_cerrado.code, "MVX-FFI-001");
