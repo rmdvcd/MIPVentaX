@@ -1,3 +1,4 @@
+//! Pruebas de vectores golden para dinero `CUP`, redondeo *half-up* y `Cantidad` (`TST-04`).
 // test:TST-04, test:ARQ-06, test:RUST-01
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

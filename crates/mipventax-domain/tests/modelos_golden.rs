@@ -1,5 +1,6 @@
+//! Pruebas golden y de propiedades para modelos de `mipventax-domain` (`RUST-02`, `TST-01`).
 // test:RUST-02, test:TST-01, test:ARQ-06, test:ARQ-14, test:DB-01..18
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::too_many_lines)]
 
 use std::collections::BTreeMap;
 

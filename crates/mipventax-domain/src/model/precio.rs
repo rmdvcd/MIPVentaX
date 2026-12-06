@@ -16,7 +16,7 @@ pub struct PrecioHistorico {
 
 impl PrecioHistorico {
     /// Crea un precio histórico exigiendo `precio >= 0`.
-    pub const fn nuevo(
+    pub fn nuevo(
         id: EntidadId,
         local_id: LocalId,
         producto_id: EntidadId,
@@ -78,7 +78,7 @@ pub struct FichaCosto {
 
 impl FichaCosto {
     /// Crea una ficha de costo validando importe no negativo.
-    pub const fn nuevo(
+    pub fn nuevo(
         id: EntidadId,
         local_id: LocalId,
         producto_id: EntidadId,

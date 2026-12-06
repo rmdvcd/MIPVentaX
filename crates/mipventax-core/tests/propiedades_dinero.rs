@@ -1,3 +1,4 @@
+//! Pruebas basadas en propiedades (`proptest`) para dinero `CUP` y `Cantidad` (`TST-03`).
 // test:TST-03, test:ARQ-06, test:RUST-01
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 

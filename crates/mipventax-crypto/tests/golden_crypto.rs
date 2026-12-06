@@ -1,3 +1,4 @@
+//! Pruebas de vectores golden byte-exactos para primitivas criptográficas (`TST-04`, `RUST-04`).
 // test:TST-04, test:RUST-04
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
