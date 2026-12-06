@@ -219,9 +219,9 @@ impl Cup {
             }
         };
 
-        let entera_i128 =
+        let pesos_enteros =
             i128::try_from(entera_u128).map_err(|_| MIPVentaXError::DesbordamientoMonetario)?;
-        let total_mag = entera_i128
+        let total_mag = pesos_enteros
             .checked_mul(i128::from(CENTAVOS_POR_PESO))
             .and_then(|v| v.checked_add(centavos_dec))
             .ok_or(MIPVentaXError::DesbordamientoMonetario)?;
@@ -364,7 +364,7 @@ fn agrupar_miles(valor: u64) -> String {
     let len = digitos.len();
     let mut salida = String::with_capacity(len + len / 3);
     for (i, ch) in digitos.chars().enumerate() {
-        if i > 0 && (len - i) % 3 == 0 {
+        if i > 0 && (len - i).is_multiple_of(3) {
             salida.push(' ');
         }
         salida.push(ch);

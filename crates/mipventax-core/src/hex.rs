@@ -27,13 +27,13 @@ impl Hex {
     /// caracteres fuera de `[0-9a-fA-F]`.
     pub fn decodificar(texto: &str) -> AppResult<Vec<u8>> {
         let bytes = texto.as_bytes();
-        if bytes.len() % 2 != 0 {
+        if !bytes.len().is_multiple_of(2) {
             return Err(MIPVentaXError::HexInvalido);
         }
         let mut salida = Vec::with_capacity(bytes.len() / 2);
-        for par in bytes.chunks_exact(2) {
-            let alto = valor_nibble(par[0])?;
-            let bajo = valor_nibble(par[1])?;
+        for &[hi, lo] in bytes.as_chunks::<2>().0 {
+            let alto = valor_nibble(hi)?;
+            let bajo = valor_nibble(lo)?;
             salida.push((alto << 4) | bajo);
         }
         Ok(salida)

@@ -118,9 +118,9 @@ impl Cantidad {
         let entera_u128: u128 = entera
             .parse()
             .map_err(|_| MIPVentaXError::DesbordamientoMonetario)?;
-        let entera_i128 =
+        let unidades_enteras =
             i128::try_from(entera_u128).map_err(|_| MIPVentaXError::DesbordamientoMonetario)?;
-        let mag = entera_i128
+        let mag = unidades_enteras
             .checked_mul(i128::from(FACTOR_CANTIDAD))
             .and_then(|v| v.checked_add(milesimas_dec))
             .ok_or(MIPVentaXError::DesbordamientoMonetario)?;
