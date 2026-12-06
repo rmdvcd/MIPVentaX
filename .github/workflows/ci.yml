@@ -110,10 +110,13 @@ jobs:
       - name: Auditoría de dependencias cargo-deny (TST-10)
         run: |
           set -o pipefail
-          if ! cargo deny check --locked > /tmp/deny.log 2>&1; then
+          if ! cargo deny --locked check > /tmp/deny.log 2>&1; then
             cat /tmp/deny.log
-            grep -E '^(error|warning)' /tmp/deny.log | head -n 30 | while IFS= read -r line; do
+            grep -E '(error|warning)\[' /tmp/deny.log | head -n 30 | while IFS= read -r line; do
               echo "::error title=cargo-deny::$line"
+            done
+            tail -n 10 /tmp/deny.log | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error title=cargo-deny-tail::$line"
             done
             exit 1
           fi
