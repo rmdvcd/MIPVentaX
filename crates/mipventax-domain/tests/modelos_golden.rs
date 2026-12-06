@@ -104,7 +104,7 @@ fn producto_advierte_si_venta_menor_que_costo_sin_bloquear() {
     assert_eq!(p.cantidad(), Cantidad::de_entero(10).unwrap());
     assert!(p.esta_activo());
     assert_eq!(p.creado_en(), reloj.ahora());
-    assert!(!p.id().as_str().is_empty());
+    assert_ne!(p.id().as_str(), "");
     assert_eq!(p.margen_unitario().unwrap(), Cup::of_pesos(-20).unwrap());
 
     // Stock o precio negativo sí se bloquean.
@@ -207,7 +207,7 @@ fn insumos_servicios_y_receta_unica_con_costo() {
     assert_eq!(servicio.nombre(), "Envío a domicilio");
     assert_eq!(servicio.precio(), Cup::of_pesos(250).unwrap());
     assert!(servicio.esta_activo());
-    assert!(!servicio.id().as_str().is_empty());
+    assert_ne!(servicio.id().as_str(), "");
     assert_eq!(
         Servicio::nuevo(
             EntidadId::nuevo(),
@@ -236,7 +236,7 @@ fn insumos_servicios_y_receta_unica_con_costo() {
         Cantidad::parsear("0.010").unwrap(), // 10 g -> 3.00 CUP
     )
     .unwrap();
-    assert!(!e1.id().as_str().is_empty());
+    assert_ne!(e1.id().as_str(), "");
     assert_eq!(e1.local_id(), &local_id);
     assert_eq!(e1.producto_id(), &prod_id);
     assert_eq!(e1.insumo_id(), ins_cafe.id());
@@ -334,7 +334,7 @@ fn venta_efectivo_y_transferencia_inmutables() {
         Cup::of_pesos(70).unwrap(),
     )
     .unwrap();
-    assert!(!d1.producto_id().as_str().is_empty());
+    assert_ne!(d1.producto_id().as_str(), "");
     assert_eq!(d1.nombre(), "Pan con tortilla");
     assert_eq!(d1.categoria(), "Comida");
     assert_eq!(d1.cantidad(), Cantidad::de_entero(2).unwrap());
@@ -398,8 +398,8 @@ fn venta_efectivo_y_transferencia_inmutables() {
     )
     .unwrap();
 
-    assert!(!venta.id().as_str().is_empty());
-    assert!(!venta.operacion_id().as_str().is_empty());
+    assert_ne!(venta.id().as_str(), "");
+    assert_ne!(venta.operacion_id().as_str(), "");
     assert_eq!(venta.local_id(), &local_id);
     assert_eq!(venta.turno_id(), &turno_id);
     assert_eq!(venta.fecha(), reloj.ahora());
@@ -557,8 +557,8 @@ fn turno_conteo_billetes_cup_y_movimientos() {
         hora_cierre,
     )
     .unwrap();
-    assert!(!mov.id().as_str().is_empty());
-    assert!(!mov.operacion_id().as_str().is_empty());
+    assert_ne!(mov.id().as_str(), "");
+    assert_ne!(mov.operacion_id().as_str(), "");
     assert_eq!(mov.local_id(), &local_id);
     assert_eq!(mov.turno_id(), abierto.id());
     assert_eq!(mov.tipo(), TipoMovimientoCaja::Salida);
@@ -714,8 +714,8 @@ fn libro_mayor_stock_y_precios_y_auditoria() {
     )
     .unwrap();
 
-    assert!(!m1.id().as_str().is_empty());
-    assert!(!m1.operacion_id().as_str().is_empty());
+    assert_ne!(m1.id().as_str(), "");
+    assert_ne!(m1.operacion_id().as_str(), "");
     assert_eq!(m1.tipo(), TipoMovimientoStock::Recepcion);
     assert_eq!(m1.motivo(), Some("Factura #42"));
     assert_eq!(m1.dispositivo_id(), &disp);
@@ -734,7 +734,7 @@ fn libro_mayor_stock_y_precios_y_auditoria() {
         "{\"items\":1}",
     )
     .unwrap();
-    assert!(!gi.id().as_str().is_empty());
+    assert_ne!(gi.id().as_str(), "");
     assert_eq!(gi.local_id(), &local_a);
     assert_eq!(gi.fecha(), reloj.ahora());
     assert_eq!(gi.tipo(), TipoGestionInventario::Conteo);
@@ -748,7 +748,7 @@ fn libro_mayor_stock_y_precios_y_auditoria() {
         reloj.ahora(),
     )
     .unwrap();
-    assert!(!ph.id().as_str().is_empty());
+    assert_ne!(ph.id().as_str(), "");
     assert_eq!(ph.local_id(), &local_a);
     assert_eq!(ph.producto_id(), &prod);
     assert_eq!(ph.precio(), Cup::of_pesos(150).unwrap());
@@ -772,7 +772,7 @@ fn libro_mayor_stock_y_precios_y_auditoria() {
         reloj.ahora(),
     )
     .unwrap();
-    assert!(!fc.id().as_str().is_empty());
+    assert_ne!(fc.id().as_str(), "");
     assert_eq!(fc.local_id(), &local_a);
     assert_eq!(fc.producto_id(), &prod);
     assert_eq!(fc.costo_calculado(), Cup::of_pesos(75).unwrap());
@@ -800,7 +800,7 @@ fn libro_mayor_stock_y_precios_y_auditoria() {
         "Dueño",
     )
     .unwrap();
-    assert!(!aud.id().as_str().is_empty());
+    assert_ne!(aud.id().as_str(), "");
     assert_eq!(aud.entidad(), "venta");
     assert_eq!(aud.local_id(), &local_a);
     assert_eq!(aud.accion(), AccionAuditoria::Corregir);
@@ -808,7 +808,7 @@ fn libro_mayor_stock_y_precios_y_auditoria() {
     assert_eq!(aud.despues_json(), Some("{\"total\":120}"));
     assert_eq!(aud.fecha(), reloj.ahora());
     assert_eq!(aud.autor(), "Dueño");
-    assert!(!aud.entidad_id().as_str().is_empty());
+    assert_ne!(aud.entidad_id().as_str(), "");
 }
 
 #[test]
@@ -823,7 +823,7 @@ fn cliente_fijo_perfil_cuentas_cobro_y_enmascarado() {
         true,
     )
     .unwrap();
-    assert!(!cliente.id().as_str().is_empty());
+    assert_ne!(cliente.id().as_str(), "");
     assert_eq!(cliente.local_id(), &local_id);
     assert_eq!(cliente.nombre(), "Luis González");
     assert_eq!(cliente.ci(), "92051412345");
@@ -860,7 +860,7 @@ fn cliente_fijo_perfil_cuentas_cobro_y_enmascarado() {
         "BANDEC CUP",
     )
     .unwrap();
-    assert!(!tarjeta.id().as_str().is_empty());
+    assert_ne!(tarjeta.id().as_str(), "");
     assert_eq!(tarjeta.local_id(), &local_id);
     assert_eq!(tarjeta.numero(), "9204129988774321");
     assert_eq!(tarjeta.enmascarada(), "****-****-****-4321");
@@ -881,7 +881,7 @@ fn cliente_fijo_perfil_cuentas_cobro_y_enmascarado() {
         "Caja 1",
     )
     .unwrap();
-    assert!(!tel.id().as_str().is_empty());
+    assert_ne!(tel.id().as_str(), "");
     assert_eq!(tel.local_id(), &local_id);
     assert_eq!(tel.numero(), "+5352223344");
     assert_eq!(tel.etiqueta(), "Caja 1");
@@ -998,7 +998,7 @@ fn estadisticas_consolidado_y_sync() {
         "{\"tipo\":\"venta\"}",
     )
     .unwrap();
-    assert!(!cmd.id().as_str().is_empty());
+    assert_ne!(cmd.id().as_str(), "");
     assert_eq!(cmd.huella(), &huella);
     assert_eq!(cmd.local_id(), &local_id);
     assert_eq!(cmd.origen(), &disp);
@@ -1018,7 +1018,7 @@ fn estadisticas_consolidado_y_sync() {
         inicio,
     )
     .unwrap();
-    assert!(!vinc.id().as_str().is_empty());
+    assert_ne!(vinc.id().as_str(), "");
     assert_eq!(vinc.rol(), Rol::Secundaria);
     assert_eq!(vinc.local_id(), &local_id);
     assert_eq!(vinc.dispositivo_id(), &disp);

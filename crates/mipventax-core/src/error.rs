@@ -406,7 +406,7 @@ mod tests {
                 "código duplicado: {}",
                 dto.codigo
             );
-            assert!(!dto.mensaje.trim().is_empty());
+            assert_ne!(dto.mensaje.trim(), "");
         }
         assert_eq!(codigos.len(), muestras.len());
         assert!(MIPVentaXError::AlmacenIo.es_reintentable());

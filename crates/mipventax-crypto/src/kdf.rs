@@ -30,7 +30,7 @@ pub const PARALELISMO_MIN: u32 = 1;
 /// Paralelismo máximo aceptado para evitar agotamiento de recursos al importar respaldos ajenos.
 pub const PARALELISMO_MAX: u32 = 8;
 
-/// Memoria máxima aceptada en KiB (512 MiB) contra ataques DoS por cabecera manipulada.
+/// Memoria máxima aceptada en KiB (512 MiB) contra ataques `DoS` por cabecera manipulada.
 pub const MEMORIA_KIB_MAX: u32 = 524_288;
 
 /// Longitud mínima de la sal en bytes (128 bits).
