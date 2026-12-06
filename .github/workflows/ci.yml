@@ -9,7 +9,7 @@ on:
   pull_request:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -57,30 +57,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Asegurar libssl-dev y pkg-config para bundled-sqlcipher
-        run: |
-          dpkg -s libssl-dev pkg-config >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y -qq libssl-dev pkg-config)
       - name: Instalar toolchain fijado (rust-toolchain.toml)
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.100.1"
           components: rustfmt, clippy, llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
-      - name: Bootstrap temporal de Cargo.lock y cargo fmt (solo rama FAS-02)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/arena/7ccd5182-mipventax'
-        run: |
-          set -euo pipefail
-          rm -f Cargo.lock
-          cargo generate-lockfile
-          cargo fmt --all
-          if ! git diff --quiet; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add Cargo.lock crates/
-            git commit -m "chore(ci): regenerar Cargo.lock y aplicar cargo fmt [skip ci]"
-            git push origin HEAD:arena/7ccd5182-mipventax
-            echo "::notice title=bootstrap::Cargo.lock regenerado y formateado"
-          fi
       - name: Formato (cargo fmt)
         run: cargo fmt --all -- --check
       - name: Clippy estricto (-D warnings)

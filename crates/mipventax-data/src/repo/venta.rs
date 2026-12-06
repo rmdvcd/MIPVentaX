@@ -180,7 +180,7 @@ impl<'a> VentaRepo<'a> {
         Ok(salida)
     }
 
-    fn hidratar_venta(&self, fila: FilaVenta) -> AppResult<Venta> {
+    fn hidratar_venta(self, fila: FilaVenta) -> AppResult<Venta> {
         let (id, op_id, loc_id, turno_id, fecha_ms, metodo_sql, total_cts, tx_json, cli_id, vend) =
             fila;
         let metodo_pago = match metodo_sql.as_str() {
@@ -209,7 +209,7 @@ impl<'a> VentaRepo<'a> {
         )
     }
 
-    fn cargar_detalles(&self, local_id: &str, venta_id: &str) -> AppResult<Vec<DetalleVenta>> {
+    fn cargar_detalles(self, local_id: &str, venta_id: &str) -> AppResult<Vec<DetalleVenta>> {
         let mut stmt = self
             .conn
             .prepare(
@@ -235,13 +235,13 @@ impl<'a> VentaRepo<'a> {
             .map_err(|e| mapear_error(&e, "detalle_venta"))?;
         let mut salida = Vec::new();
         for item in filas {
-            let (prod_id, nom, cat, cant, p_base, p_unit, c_unit, sub_bd) =
+            let (prod_id, nom, categoria, cantidad_mil, p_base, p_unit, c_unit, sub_bd) =
                 item.map_err(|e| mapear_error(&e, "detalle_venta"))?;
             let linea = DetalleVenta::nuevo(
                 EntidadId::parsear(prod_id)?,
                 &nom,
-                &cat,
-                Cantidad::desde_milesimas(cant),
+                &categoria,
+                Cantidad::desde_milesimas(cantidad_mil),
                 Cup::desde_centavos(p_base),
                 Cup::desde_centavos(p_unit),
                 Cup::desde_centavos(c_unit),

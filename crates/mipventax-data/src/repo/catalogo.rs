@@ -234,16 +234,17 @@ fn extraer_fila_producto(fila: &Row<'_>) -> rusqlite::Result<FilaProducto> {
 }
 
 fn construir_producto(fila: FilaProducto) -> AppResult<Producto> {
-    let (id, local_id, cat, nom, barcode, costo, venta, cant, activo, creado_ms) = fila;
+    let (id, local_id, categoria, nom, barcode, costo, venta, cantidad_mil, activo, creado_ms) =
+        fila;
     let res = Producto::nuevo(
         EntidadId::parsear(id)?,
         LocalId::parsear(local_id)?,
-        &cat,
+        &categoria,
         &nom,
         barcode.as_deref(),
         Cup::desde_centavos(costo),
         Cup::desde_centavos(venta),
-        Cantidad::desde_milesimas(cant),
+        Cantidad::desde_milesimas(cantidad_mil),
         sql_a_bool(activo)?,
         Instante::desde_epoch_ms(creado_ms)?,
     )?;

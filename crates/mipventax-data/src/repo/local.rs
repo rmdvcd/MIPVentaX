@@ -108,7 +108,7 @@ impl<'a> LocalRepo<'a> {
         Ok(())
     }
 
-    fn exigir_otro_local_activo(&self, id: &LocalId) -> AppResult<()> {
+    fn exigir_otro_local_activo(self, id: &LocalId) -> AppResult<()> {
         let existe_y_activo: Option<i64> = self
             .conn
             .query_row(
@@ -135,7 +135,7 @@ impl<'a> LocalRepo<'a> {
         Ok(())
     }
 
-    fn listar_filtrado(&self, solo_activos: bool) -> AppResult<Vec<Local>> {
+    fn listar_filtrado(self, solo_activos: bool) -> AppResult<Vec<Local>> {
         let sql = if solo_activos {
             "SELECT id, nombre, direccion, activo, creado_en \
              FROM local WHERE activo = 1 ORDER BY nombre ASC, id ASC"
