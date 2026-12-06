@@ -140,12 +140,26 @@ impl ResumenTurno {
     }
 }
 
-/// Turno de caja asociado a un único local (`DB-08`, `LOC-07`).
+/// Estado operativo de un turno de caja (`DB-08`, `USR-08`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EstadoTurno {
+    /// Turno en curso aceptando ventas y movimientos.
+    Abierto,
+    /// Secundaria solicitó cierre offline; requiere confirmación del Principal (`USR-08`).
+    PendienteConfirmacionCierre,
+    /// Turno cerrado definitivamente.
+    Cerrado,
+}
+
+/// Turno de caja asociado a un único local (`DB-08`, `LOC-07`, `USR-08`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Turno {
     id: EntidadId,
     local_id: LocalId,
+    estado: EstadoTurno,
     abierto_en: Instante,
+    cierre_solicitado_en: Option<Instante>,
+    cierre_solicitado_por: Option<String>,
     cerrado_en: Option<Instante>,
     abierto_por: String,
     cerrado_por: Option<String>,
@@ -169,7 +183,10 @@ impl Turno {
         Ok(Self {
             id,
             local_id,
+            estado: EstadoTurno::Abierto,
             abierto_en,
+            cierre_solicitado_en: None,
+            cierre_solicitado_por: None,
             cerrado_en: None,
             abierto_por: texto_requerido(abierto_por, "abierto por", MAX_USUARIO)?,
             cerrado_por: None,
@@ -177,6 +194,110 @@ impl Turno {
             resumen: None,
             conteo: None,
         })
+    }
+
+    /// Reconstruye un turno validando coherencia desde persistencia (`RUST-03`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn reconstruir(
+        id: EntidadId,
+        local_id: LocalId,
+        estado: EstadoTurno,
+        abierto_en: Instante,
+        abierto_por: &str,
+        fondo_inicial: Cup,
+        cierre_solicitado_en: Option<Instante>,
+        cierre_solicitado_por: Option<&str>,
+        cerrado_en: Option<Instante>,
+        cerrado_por: Option<&str>,
+        resumen: Option<ResumenTurno>,
+        conteo: Option<ConteoCaja>,
+    ) -> AppResult<Self> {
+        let mut base = Self::abrir(id, local_id, abierto_en, abierto_por, fondo_inicial)?;
+        match estado {
+            EstadoTurno::Abierto => Ok(base),
+            EstadoTurno::PendienteConfirmacionCierre => {
+                let sol_en = cierre_solicitado_en.ok_or(MIPVentaXError::TurnoSinSolicitudCierre)?;
+                let sol_por =
+                    cierre_solicitado_por.ok_or(MIPVentaXError::TurnoSinSolicitudCierre)?;
+                let res = resumen.ok_or(MIPVentaXError::TurnoSinSolicitudCierre)?;
+                let cnt = conteo.ok_or(MIPVentaXError::TurnoSinSolicitudCierre)?;
+                base.solicitar_cierre_offline(sol_en, sol_por, res, cnt)
+            }
+            EstadoTurno::Cerrado => {
+                if let (Some(sol_en), Some(sol_por)) = (cierre_solicitado_en, cierre_solicitado_por)
+                {
+                    base.cierre_solicitado_en = Some(sol_en);
+                    base.cierre_solicitado_por = Some(texto_requerido(
+                        sol_por,
+                        "cierre solicitado por",
+                        MAX_USUARIO,
+                    )?);
+                }
+                let cer_en = cerrado_en.ok_or(MIPVentaXError::RangoFechasInvalido)?;
+                let cer_por = cerrado_por.ok_or_else(|| MIPVentaXError::CampoVacio {
+                    campo: "cerrado por".to_owned(),
+                })?;
+                let res = resumen.ok_or(MIPVentaXError::TotalInconsistente)?;
+                let cnt = conteo.ok_or(MIPVentaXError::TotalInconsistente)?;
+                base.cerrar(cer_en, cer_por, res, cnt)
+            }
+        }
+    }
+
+    /// Registra una solicitud de cierre offline desde una `Secundaria` (`USR-08`).
+    ///
+    /// El turno mantiene `cerrado_en == None` hasta que el dispositivo `Principal` confirme.
+    pub fn solicitar_cierre_offline(
+        &self,
+        solicitado_en: Instante,
+        solicitado_por: &str,
+        resumen: ResumenTurno,
+        conteo: ConteoCaja,
+    ) -> AppResult<Self> {
+        match self.estado {
+            EstadoTurno::Cerrado => return Err(MIPVentaXError::TurnoYaCerrado),
+            EstadoTurno::PendienteConfirmacionCierre => {
+                return Err(MIPVentaXError::TurnoPendienteConfirmacion);
+            }
+            EstadoTurno::Abierto => {}
+        }
+        if solicitado_en < self.abierto_en {
+            return Err(MIPVentaXError::RangoFechasInvalido);
+        }
+        let _ = conteo.total()?;
+        let _ = resumen.efectivo_esperado()?;
+        let mut pendiente = self.clone();
+        pendiente.estado = EstadoTurno::PendienteConfirmacionCierre;
+        pendiente.cierre_solicitado_en = Some(solicitado_en);
+        pendiente.cierre_solicitado_por = Some(texto_requerido(
+            solicitado_por,
+            "cierre solicitado por",
+            MAX_USUARIO,
+        )?);
+        pendiente.resumen = Some(resumen);
+        pendiente.conteo = Some(conteo);
+        Ok(pendiente)
+    }
+
+    /// Confirma desde el `Principal` una solicitud de cierre offline (`USR-08`).
+    pub fn confirmar_cierre(&self, cerrado_en: Instante, confirmado_por: &str) -> AppResult<Self> {
+        if self.estado != EstadoTurno::PendienteConfirmacionCierre {
+            return Err(MIPVentaXError::TurnoSinSolicitudCierre);
+        }
+        if let Some(sol_en) = self.cierre_solicitado_en {
+            if cerrado_en < sol_en {
+                return Err(MIPVentaXError::RangoFechasInvalido);
+            }
+        }
+        let mut cerrado = self.clone();
+        cerrado.estado = EstadoTurno::Cerrado;
+        cerrado.cerrado_en = Some(cerrado_en);
+        cerrado.cerrado_por = Some(texto_requerido(
+            confirmado_por,
+            "cerrado por",
+            MAX_USUARIO,
+        )?);
+        Ok(cerrado)
     }
 
     /// Cierra un turno abierto devolviendo una nueva instancia inmutable.
@@ -187,7 +308,7 @@ impl Turno {
         resumen: ResumenTurno,
         conteo: ConteoCaja,
     ) -> AppResult<Self> {
-        if self.cerrado_en.is_some() {
+        if self.estado == EstadoTurno::Cerrado {
             return Err(MIPVentaXError::TurnoYaCerrado);
         }
         if cerrado_en < self.abierto_en {
@@ -197,6 +318,7 @@ impl Turno {
         let _ = conteo.total()?;
         let _ = resumen.efectivo_esperado()?;
         let mut cerrado = self.clone();
+        cerrado.estado = EstadoTurno::Cerrado;
         cerrado.cerrado_en = Some(cerrado_en);
         cerrado.cerrado_por = Some(texto_requerido(cerrado_por, "cerrado por", MAX_USUARIO)?);
         cerrado.resumen = Some(resumen);
@@ -216,7 +338,13 @@ impl Turno {
         &self.local_id
     }
 
-    /// Indica si el turno continúa abierto.
+    /// Estado operativo actual (`Abierto`, `PendienteConfirmacionCierre` o `Cerrado`).
+    #[must_use]
+    pub const fn estado(&self) -> EstadoTurno {
+        self.estado
+    }
+
+    /// Indica si el turno continúa abierto (sin cierre definitivo).
     #[must_use]
     pub const fn esta_abierto(&self) -> bool {
         self.cerrado_en.is_none()
@@ -226,6 +354,18 @@ impl Turno {
     #[must_use]
     pub const fn abierto_en(&self) -> Instante {
         self.abierto_en
+    }
+
+    /// Instante UTC de solicitud de cierre offline (`USR-08`).
+    #[must_use]
+    pub const fn cierre_solicitado_en(&self) -> Option<Instante> {
+        self.cierre_solicitado_en
+    }
+
+    /// Usuario de secundaria que solicitó el cierre offline (`USR-08`).
+    #[must_use]
+    pub fn cierre_solicitado_por(&self) -> Option<&str> {
+        self.cierre_solicitado_por.as_deref()
     }
 
     /// Instante de cierre UTC si ya fue cerrado.

@@ -2,11 +2,12 @@
 //! Reloj inyectable y conversión determinista a la zona horaria `America/Havana`.
 //!
 //! Este módulo es el **único** punto autorizado para consultar el reloj del sistema.
+//! Usa `jiff` con base IANA embebida (`tzdb-bundle-always`) para funcionar 100 % offline
+//! en Desktop, Android e iOS sin exponer tipos de `jiff` en la API pública (`ARQ-02`).
 
 use std::sync::atomic::{AtomicI64, Ordering};
 
-use chrono::{DateTime, Datelike, Timelike, Utc};
-use chrono_tz::America::Havana;
+use jiff::{tz::TimeZone, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{AppResult, MIPVentaXError};
@@ -42,9 +43,9 @@ pub struct FechaHoraHavana {
 }
 
 impl Instante {
-    /// Construye un instante validando que sea representable por `chrono`.
+    /// Construye un instante validando que sea representable por el motor de tiempo.
     pub fn desde_epoch_ms(ms: i64) -> AppResult<Self> {
-        DateTime::<Utc>::from_timestamp_millis(ms).ok_or(MIPVentaXError::RelojInvalido)?;
+        let _ = Timestamp::from_millisecond(ms).map_err(|_| MIPVentaXError::RelojInvalido)?;
         Ok(Self(ms))
     }
 
@@ -80,17 +81,18 @@ impl Instante {
 
     /// Convierte el instante a fecha y hora local de `America/Havana`.
     pub fn en_havana(self) -> AppResult<FechaHoraHavana> {
-        let utc =
-            DateTime::<Utc>::from_timestamp_millis(self.0).ok_or(MIPVentaXError::RelojInvalido)?;
-        let local = utc.with_timezone(&Havana);
-        let offset_utc = chrono::Offset::fix(local.offset()).local_minus_utc();
+        let ts = Timestamp::from_millisecond(self.0).map_err(|_| MIPVentaXError::RelojInvalido)?;
+        let local = ts
+            .in_tz(ZONA_HORARIA_CUBA)
+            .map_err(|_| MIPVentaXError::RelojInvalido)?;
+        let offset_utc = local.offset().seconds();
         Ok(FechaHoraHavana {
-            anio: local.year(),
-            mes: local.month(),
-            dia: local.day(),
-            hora: local.hour(),
-            minuto: local.minute(),
-            segundo: local.second(),
+            anio: i32::from(local.year()),
+            mes: u32::try_from(local.month()).map_err(|_| MIPVentaXError::RelojInvalido)?,
+            dia: u32::try_from(local.day()).map_err(|_| MIPVentaXError::RelojInvalido)?,
+            hora: u32::try_from(local.hour()).map_err(|_| MIPVentaXError::RelojInvalido)?,
+            minuto: u32::try_from(local.minute()).map_err(|_| MIPVentaXError::RelojInvalido)?,
+            segundo: u32::try_from(local.second()).map_err(|_| MIPVentaXError::RelojInvalido)?,
             horario_verano: offset_utc == -4 * 3600,
         })
     }
@@ -103,9 +105,19 @@ impl Instante {
 
     /// Formatea en RFC 3339 UTC (`YYYY-MM-DDTHH:MM:SS.sssZ`).
     pub fn a_iso_utc(self) -> AppResult<String> {
-        let utc =
-            DateTime::<Utc>::from_timestamp_millis(self.0).ok_or(MIPVentaXError::RelojInvalido)?;
-        Ok(utc.to_rfc3339_opts(chrono::SecondsFormat::Millis, true))
+        let ts = Timestamp::from_millisecond(self.0).map_err(|_| MIPVentaXError::RelojInvalido)?;
+        let utc = ts.to_zoned_datetime(TimeZone::UTC);
+        let milis = self.0.rem_euclid(1_000);
+        Ok(format!(
+            "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}.{:03}Z",
+            utc.year(),
+            utc.month(),
+            utc.day(),
+            utc.hour(),
+            utc.minute(),
+            utc.second(),
+            milis
+        ))
     }
 }
 
@@ -121,7 +133,7 @@ pub struct SystemClock;
 
 impl Clock for SystemClock {
     fn ahora(&self) -> Instante {
-        Instante(Utc::now().timestamp_millis())
+        Instante(Timestamp::now().as_millisecond())
     }
 }
 
@@ -197,6 +209,8 @@ mod tests {
             (2026, 1, 15, 12)
         );
         assert!(!fh_inv.horario_verano);
+        assert_eq!(invierno.fecha_iso_havana().unwrap(), "2026-01-15");
+        assert_eq!(invierno.a_iso_utc().unwrap(), "2026-01-15T17:00:00.000Z");
 
         // 2026-07-15T16:00:00Z -> 12:00:00 CDT (UTC-4)
         let verano = Instante::desde_epoch_ms(1_784_131_200_000).unwrap();
