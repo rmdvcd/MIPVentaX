@@ -23,7 +23,6 @@ pub fn codificar_b64u(datos: &[u8]) -> String {
         salida.push(char::from(ALFABETO_B64U[(n & 0x3F) as usize]));
     }
     match resto {
-        [] => {}
         [b0] => {
             let n = u32::from(*b0) << 16;
             salida.push(char::from(ALFABETO_B64U[((n >> 18) & 0x3F) as usize]));

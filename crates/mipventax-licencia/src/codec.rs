@@ -72,9 +72,10 @@ impl PayloadLicencia {
             }
         }
         match (self.tipo, self.vence_en) {
-            (TipoLicencia::Perpetua, Some(_)) => Err(MIPVentaXError::LicenciaFormatoInvalido),
             (TipoLicencia::Perpetua, None) => Ok(()),
-            (_, None) => Err(MIPVentaXError::LicenciaFormatoInvalido),
+            (TipoLicencia::Perpetua, Some(_)) | (_, None) => {
+                Err(MIPVentaXError::LicenciaFormatoInvalido)
+            }
             (_, Some(vence)) if vence <= self.emitida_en => {
                 Err(MIPVentaXError::LicenciaFormatoInvalido)
             }
