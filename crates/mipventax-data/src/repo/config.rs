@@ -72,4 +72,20 @@ impl<'a> ConfigRepo<'a> {
             .map(LocalId::parsear)
             .transpose()
     }
+
+    /// Lista todas las entradas clave-valor ordenadas alfabéticamente (`BKP-06`, `BKP-10`).
+    pub fn listar_todas(&self) -> AppResult<Vec<(String, String)>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT clave, valor FROM configuracion ORDER BY clave ASC")
+            .map_err(|e| mapear_error(&e, "configuracion"))?;
+        let filas = stmt
+            .query_map([], |f| Ok((f.get::<_, String>(0)?, f.get::<_, String>(1)?)))
+            .map_err(|e| mapear_error(&e, "configuracion"))?;
+        let mut salida = Vec::new();
+        for item in filas {
+            salida.push(item.map_err(|e| mapear_error(&e, "configuracion"))?);
+        }
+        Ok(salida)
+    }
 }

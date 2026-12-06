@@ -249,6 +249,33 @@ impl BaseDatos {
     pub const fn config(&self) -> ConfigRepo<'_> {
         ConfigRepo::nuevo(&self.conn)
     }
+
+    /// Verifica `PRAGMA foreign_key_check` y `PRAGMA integrity_check` (`BKP-06`, `DB-21`).
+    pub fn verificar_integridad(&self) -> AppResult<()> {
+        let mut fk_stmt = self
+            .conn
+            .prepare("PRAGMA foreign_key_check")
+            .map_err(|e| mapear_error(&e, "foreign_key_check"))?;
+        let tiene_fk_rota = fk_stmt
+            .exists([])
+            .map_err(|e| mapear_error(&e, "foreign_key_check"))?;
+        if tiene_fk_rota {
+            return Err(MIPVentaXError::RespaldoCorrupto);
+        }
+        let estado: String = self
+            .conn
+            .pragma_query_value(None, "integrity_check", |f| f.get(0))
+            .map_err(|e| mapear_error(&e, "integrity_check"))?;
+        if estado != "ok" {
+            return Err(MIPVentaXError::RespaldoCorrupto);
+        }
+        Ok(())
+    }
+
+    /// Reemplaza atómicamente la conexión actual por otra ya validada (usado por `BKP-06`).
+    pub fn reemplazar_desde(&mut self, nueva: Self) {
+        self.conn = nueva.conn;
+    }
 }
 
 impl std::fmt::Debug for BaseDatos {

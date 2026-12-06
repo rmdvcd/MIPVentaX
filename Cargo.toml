@@ -1,5 +1,5 @@
 # ARQ-01, DIS-04, DIS-06, REG-02, REG-10, REG-11
-# Workspace de MIPVentaX — FAS-01 (cimientos: core, crypto, domain).
+# Workspace de MIPVentaX — Núcleo Rust (`FAS-01..05`).
 
 [workspace]
 resolver = "2"
@@ -8,6 +8,9 @@ members = [
     "crates/mipventax-crypto",
     "crates/mipventax-domain",
     "crates/mipventax-data",
+    "crates/mipventax-licencia",
+    "crates/mipventax-respaldo",
+    "crates/mipventax-multilocal",
 ]
 
 [workspace.package]
@@ -21,6 +24,10 @@ publish = false
 mipventax-core = { path = "crates/mipventax-core" }
 mipventax-crypto = { path = "crates/mipventax-crypto" }
 mipventax-domain = { path = "crates/mipventax-domain" }
+mipventax-data = { path = "crates/mipventax-data" }
+mipventax-licencia = { path = "crates/mipventax-licencia" }
+mipventax-respaldo = { path = "crates/mipventax-respaldo" }
+mipventax-multilocal = { path = "crates/mipventax-multilocal" }
 
 argon2 = { version = "0.5.3", default-features = false, features = ["alloc", "std"] }
 chacha20poly1305 = { version = "0.10.1", default-features = false, features = ["alloc"] }

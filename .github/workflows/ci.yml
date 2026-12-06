@@ -1,4 +1,4 @@
-# DIS-05 — Integración continua de MIPVentaX (fmt, clippy, test, proptest 10^6, cobertura, i18n/tokens, seguridad).
+# DIS-05 — Integración continua de MIPVentaX (fmt, clippy, test, proptest 10^6, cobertura, i18n/tokens, iOS/macOS, seguridad).
 name: CI
 
 on:
@@ -7,6 +7,7 @@ on:
       - main
       - "arena/**"
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -34,7 +35,7 @@ jobs:
         run: python3 tools/generar_i18n.py --verificar
       - name: Verificar tokens y contraste WCAG AA (ARQ-10 / UI-13)
         run: python3 tools/generar_tokens.py --verificar
-      - name: Verificar guardarraíles de arquitectura y seguridad (REG-01..10 / SEC-07)
+      - name: Verificar guardarraíles de arquitectura y seguridad (REG-01..15 / SEC-07)
         run: python3 tools/verificar_arquitectura.py
       - name: Ejecutar tests unitarios de herramientas
         run: python3 -m unittest discover -s tools -p 'test_*.py' -v
@@ -53,7 +54,7 @@ jobs:
           fi
 
   rust:
-    name: Núcleo Rust (fmt · clippy · tests · proptest 10⁶ · cobertura)
+    name: Núcleo Rust Linux (fmt · clippy · tests · release · proptest 10⁶ · cobertura · deny)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -68,27 +69,46 @@ jobs:
       - name: Clippy estricto (-D warnings)
         run: |
           set -o pipefail
-          if ! cargo clippy --workspace --all-targets --locked --message-format=short -- -D warnings > /tmp/clippy.log 2>&1; then
+          if ! cargo clippy --workspace --all-targets --locked --keep-going --message-format=short -- -D warnings > /tmp/clippy.log 2>&1; then
             cat /tmp/clippy.log
-            grep -E '^(crates/|error)' /tmp/clippy.log | head -n 10 | while IFS= read -r line; do
+            grep -E '^(crates/|error)' /tmp/clippy.log | grep -v 'could not compile' | head -n 40 | awk '
+              { buf = (buf == "" ? $0 : buf " || " $0); if (NR % 5 == 0) { print buf; buf = "" } }
+              END { if (buf != "") print buf }
+            ' | head -n 8 | while IFS= read -r line; do
               echo "::error title=clippy::$line"
             done
             exit 1
           fi
           echo "::notice title=clippy::0 warnings en todo el workspace (--locked)"
-      - name: Tests unitarios, integración y vectores golden (TST-01 / TST-02 / TST-04 / TST-11)
+      - name: Tests unitarios, integración y vectores golden (TST-01 / TST-02 / TST-04 / TST-11 / TST-14)
         run: |
           set -o pipefail
           if ! cargo test --workspace --locked > /tmp/test.log 2>&1; then
             cat /tmp/test.log
-            grep -E '(FAILED|panicked|^error)' /tmp/test.log | head -n 10 | while IFS= read -r line; do
+            grep -E '(FAILED|panicked|^error)' /tmp/test.log | head -n 24 | awk '
+              { buf = (buf == "" ? $0 : buf " || " $0); if (NR % 3 == 0) { print buf; buf = "" } }
+              END { if (buf != "") print buf }
+            ' | head -n 8 | while IFS= read -r line; do
               echo "::error title=test::$line"
             done
             exit 1
           fi
           cat /tmp/test.log
-          resumen=$(grep 'test result:' /tmp/test.log | tr '\n' ' | ')
-          echo "::notice title=cargo-test::$resumen"
+          total_ok=$(grep 'test result:' /tmp/test.log | awk '{s+=$4} END {print s+0}')
+          total_ign=$(grep 'test result:' /tmp/test.log | awk '{s+=$8} END {print s+0}')
+          echo "::notice title=cargo-test::total ${total_ok} passed, 0 failed, ${total_ign} ignored"
+      - name: Verificar licencia en release sin ModoDesarrollo (LIC-16)
+        run: |
+          set -o pipefail
+          if ! cargo test --release -p mipventax-licencia --locked > /tmp/lic-rel.log 2>&1; then
+            cat /tmp/lic-rel.log
+            grep -E '(FAILED|panicked|^error)' /tmp/lic-rel.log | head -n 8 | while IFS= read -r line; do
+              echo "::error title=licencia-release::$line"
+            done
+            exit 1
+          fi
+          resumen=$(grep 'test result:' /tmp/lic-rel.log | tr '\n' ' | ')
+          echo "::notice title=licencia-release::$resumen"
       - name: Propiedades 10⁶ casos en release (ARQ-06 / TST-03)
         run: |
           set -o pipefail
@@ -100,17 +120,19 @@ jobs:
         uses: taiki-e/install-action@v2
         with:
           tool: cargo-llvm-cov,cargo-deny
-      - name: Cobertura >= 85 % en mipventax-domain y resumen de mipventax-data (TST-01)
+      - name: Cobertura >= 85 % en mipventax-domain y resumen por crate (TST-01)
         run: |
           set -o pipefail
-          cargo llvm-cov -p mipventax-domain --locked --summary-only --fail-under-lines 85 > /tmp/cov.log 2>&1
-          cat /tmp/cov.log
-          total=$(grep '^TOTAL' /tmp/cov.log | head -n 1)
-          echo "::notice title=cobertura-domain::$total"
-          cargo llvm-cov -p mipventax-data --locked --summary-only > /tmp/cov-data.log 2>&1
-          cat /tmp/cov-data.log
-          total_data=$(grep '^TOTAL' /tmp/cov-data.log | head -n 1)
-          echo "::notice title=cobertura-data::$total_data"
+          cargo llvm-cov -p mipventax-domain --locked --summary-only --fail-under-lines 85 > /tmp/cov-dom.log 2>&1
+          dom=$(grep '^TOTAL' /tmp/cov-dom.log | awk '{print $10}')
+          res="domain=${dom}"
+          for crate in mipventax-data mipventax-licencia mipventax-respaldo mipventax-multilocal; do
+            cargo llvm-cov -p "$crate" --locked --summary-only > "/tmp/cov-${crate}.log" 2>&1
+            pct=$(grep '^TOTAL' "/tmp/cov-${crate}.log" | awk '{print $10}')
+            short="${crate#mipventax-}"
+            res="${res} | ${short}=${pct}"
+          done
+          echo "::notice title=cobertura-lineas::${res}"
       - name: Auditoría de dependencias cargo-deny (TST-10)
         run: |
           set -o pipefail
@@ -119,14 +141,70 @@ jobs:
             grep -E '^(error\[|\s*┌─|\s*│)' /tmp/deny.log | head -n 8 | while IFS= read -r line; do
               echo "::error title=cargo-deny::$line"
             done
-            tail -n 2 /tmp/deny.log | while IFS= read -r line; do
-              [ -n "$line" ] && echo "::error title=cargo-deny-tail::$line"
-            done
             exit 1
           fi
           cat /tmp/deny.log
           resumen=$(tail -n 6 /tmp/deny.log | tr '\n' ' ')
           echo "::notice title=cargo-deny::$resumen"
+
+  ios-macos:
+    name: iOS y macOS (Swift/Strings · tests Apple Silicon · cross-build iOS arm64 + sim)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validar recursos generados de iOS (Localizable.strings y SwiftUI theme)
+        run: |
+          set -euo pipefail
+          plutil -lint generated/ios/es-CU.lproj/Localizable.strings
+          IOS_SIM_SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
+          swiftc -typecheck -sdk "$IOS_SIM_SDK" -target arm64-apple-ios16.0-simulator generated/ios/theme/MIPVentaXTheme.swift
+          echo "::notice title=ios-recursos::plutil y swiftc -typecheck (iphonesimulator arm64) OK"
+      - name: Instalar toolchain Rust 1.100.1 + targets iOS
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          targets: aarch64-apple-ios,aarch64-apple-ios-sim
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ios-macos
+      - name: Ejecutar tests del workspace en macOS Apple Silicon (SQLCipher + licencia + respaldo + multi-local)
+        run: |
+          set -o pipefail
+          if ! cargo test --workspace --locked > /tmp/macos-test.log 2>&1; then
+            cat /tmp/macos-test.log
+            grep -E '(FAILED|panicked|^error)' /tmp/macos-test.log | head -n 8 | while IFS= read -r line; do
+              echo "::error title=macos-test::$line"
+            done
+            exit 1
+          fi
+          total_ok=$(grep 'test result:' /tmp/macos-test.log | awk '{s+=$4} END {print s+0}')
+          total_ign=$(grep 'test result:' /tmp/macos-test.log | awk '{s+=$8} END {print s+0}')
+          echo "::notice title=macos-test::aarch64-apple-darwin ${total_ok} passed, 0 failed, ${total_ign} ignored"
+      - name: Compilación cruzada para iOS dispositivo (aarch64-apple-ios) incl. SQLCipher
+        run: |
+          set -o pipefail
+          if ! cargo build --workspace --lib --target aarch64-apple-ios --locked > /tmp/ios-dev.log 2>&1; then
+            cat /tmp/ios-dev.log
+            grep -E '(^error|fatal error|failed to run custom build)' /tmp/ios-dev.log | head -n 8 | while IFS= read -r line; do
+              echo "::error title=ios-device::$line"
+            done
+            exit 1
+          fi
+          echo "::notice title=ios-device::cargo build --workspace --lib --target aarch64-apple-ios OK"
+      - name: Compilación cruzada para Simulador iOS (aarch64-apple-ios-sim) incl. SQLCipher
+        run: |
+          set -o pipefail
+          if ! cargo build --workspace --lib --target aarch64-apple-ios-sim --locked > /tmp/ios-sim.log 2>&1; then
+            cat /tmp/ios-sim.log
+            grep -E '(^error|fatal error|failed to run custom build)' /tmp/ios-sim.log | head -n 8 | while IFS= read -r line; do
+              echo "::error title=ios-sim::$line"
+            done
+            exit 1
+          fi
+          echo "::notice title=ios-sim::cargo build --workspace --lib --target aarch64-apple-ios-sim OK"
+      - name: Tests Swift del paquete iOS (FAS-09+)
+        if: hashFiles('ios/Package.swift') != ''
+        run: swift test --package-path ios
 
   ktlint:
     name: Android ktlint (FAS-08+)
