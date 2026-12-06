@@ -1,0 +1,162 @@
+/* ARQ-10: Generado automáticamente desde shared/design/tokens.json. No editar a mano. */
+:root {
+  --mvx-fuente-base: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  --mvx-fuente-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --mvx-numerales: tabular-nums;
+  --mvx-color-fondo: #F4F6F5;
+  --mvx-color-superficie: #FBFCFB;
+  --mvx-color-superficie-elevada: #FFFFFF;
+  --mvx-color-superficie-sutil: #E6ECE9;
+  --mvx-color-borde: #74827C;
+  --mvx-color-borde-sutil: #C9D3CE;
+  --mvx-color-borde-foco: #0F6E5C;
+  --mvx-color-texto-primario: #121A17;
+  --mvx-color-texto-secundario: #3D4C46;
+  --mvx-color-texto-apagado: #50605A;
+  --mvx-color-acento: #0F6E5C;
+  --mvx-color-acento-hover: #0B5648;
+  --mvx-color-sobre-acento: #FBFCFB;
+  --mvx-color-acento-contenedor: #D7F0E9;
+  --mvx-color-sobre-acento-contenedor: #0A4A3E;
+  --mvx-color-exito: #146C43;
+  --mvx-color-exito-fondo: #DCF4E7;
+  --mvx-color-advertencia: #8A4F00;
+  --mvx-color-advertencia-fondo: #FDF0D5;
+  --mvx-color-error: #B42318;
+  --mvx-color-error-fondo: #FDE8E6;
+  --mvx-color-info: #0B5ED7;
+  --mvx-color-info-fondo: #E0ECFF;
+  --mvx-color-offline: #7A4600;
+  --mvx-color-offline-fondo: #FBEBD0;
+  --mvx-texto-monto-hero-tamano: 2.2500rem;
+  --mvx-texto-monto-hero-linea: 2.6250rem;
+  --mvx-texto-monto-hero-peso: 700;
+  --mvx-texto-monto-hero-tracking: -0.03em;
+  --mvx-texto-h1-tamano: 2.0000rem;
+  --mvx-texto-h1-linea: 2.3750rem;
+  --mvx-texto-h1-peso: 700;
+  --mvx-texto-h1-tracking: -0.025em;
+  --mvx-texto-h2-tamano: 1.5000rem;
+  --mvx-texto-h2-linea: 1.8750rem;
+  --mvx-texto-h2-peso: 600;
+  --mvx-texto-h2-tracking: -0.02em;
+  --mvx-texto-h3-tamano: 1.2500rem;
+  --mvx-texto-h3-linea: 1.6250rem;
+  --mvx-texto-h3-peso: 600;
+  --mvx-texto-h3-tracking: -0.015em;
+  --mvx-texto-titulo-tamano: 1.1250rem;
+  --mvx-texto-titulo-linea: 1.5000rem;
+  --mvx-texto-titulo-peso: 600;
+  --mvx-texto-titulo-tracking: -0.01em;
+  --mvx-texto-cuerpo-tamano: 1.0000rem;
+  --mvx-texto-cuerpo-linea: 1.5000rem;
+  --mvx-texto-cuerpo-peso: 400;
+  --mvx-texto-cuerpo-tracking: 0.0em;
+  --mvx-texto-cuerpo-pequeno-tamano: 0.8750rem;
+  --mvx-texto-cuerpo-pequeno-linea: 1.2500rem;
+  --mvx-texto-cuerpo-pequeno-peso: 400;
+  --mvx-texto-cuerpo-pequeno-tracking: 0.0em;
+  --mvx-texto-etiqueta-tamano: 0.8125rem;
+  --mvx-texto-etiqueta-linea: 1.1250rem;
+  --mvx-texto-etiqueta-peso: 500;
+  --mvx-texto-etiqueta-tracking: 0.0em;
+  --mvx-texto-pie-tamano: 0.7500rem;
+  --mvx-texto-pie-linea: 1.0000rem;
+  --mvx-texto-pie-peso: 500;
+  --mvx-texto-pie-tracking: 0.01em;
+  --mvx-espacio-xxs: 4px;
+  --mvx-espacio-xs: 8px;
+  --mvx-espacio-sm: 12px;
+  --mvx-espacio-md: 16px;
+  --mvx-espacio-ml: 20px;
+  --mvx-espacio-lg: 24px;
+  --mvx-espacio-xl: 32px;
+  --mvx-espacio-xxl: 40px;
+  --mvx-espacio-xxxl: 48px;
+  --mvx-espacio-seccion: 64px;
+  --mvx-radio-xs: 6px;
+  --mvx-radio-sm: 8px;
+  --mvx-radio-md: 12px;
+  --mvx-radio-lg: 16px;
+  --mvx-radio-xl: 24px;
+  --mvx-radio-pildora: 9999px;
+  --mvx-tactil-min: 44px;
+  --mvx-tarjeta-pos-min: 112px;
+  --mvx-mov-toque: 0ms;
+  --mvx-mov-micro: 150ms;
+  --mvx-mov-contenido: 240ms;
+  --mvx-mov-pantalla: 320ms;
+  --mvx-toast-duracion: 5000ms;
+  --mvx-foco-ancho: 2px;
+  --mvx-foco-offset: 2px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema='claro']) {
+    --mvx-color-fondo: #0D1513;
+    --mvx-color-superficie: #14201D;
+    --mvx-color-superficie-elevada: #1C2C28;
+    --mvx-color-superficie-sutil: #233631;
+    --mvx-color-borde: #678079;
+    --mvx-color-borde-sutil: #2D423C;
+    --mvx-color-borde-foco: #4DD0B4;
+    --mvx-color-texto-primario: #E6EEEC;
+    --mvx-color-texto-secundario: #AEC0BA;
+    --mvx-color-texto-apagado: #8EA49C;
+    --mvx-color-acento: #4DD0B4;
+    --mvx-color-acento-hover: #6ADDC5;
+    --mvx-color-sobre-acento: #08241E;
+    --mvx-color-acento-contenedor: #133F36;
+    --mvx-color-sobre-acento-contenedor: #B8F2E4;
+    --mvx-color-exito: #5ED19A;
+    --mvx-color-exito-fondo: #123526;
+    --mvx-color-advertencia: #F0B44C;
+    --mvx-color-advertencia-fondo: #38280D;
+    --mvx-color-error: #FF8A80;
+    --mvx-color-error-fondo: #3E1816;
+    --mvx-color-info: #74B9FF;
+    --mvx-color-info-fondo: #122B4A;
+    --mvx-color-offline: #E6AE4C;
+    --mvx-color-offline-fondo: #33240C;
+  }
+}
+
+:root[data-tema='oscuro'] {
+  --mvx-color-fondo: #0D1513;
+  --mvx-color-superficie: #14201D;
+  --mvx-color-superficie-elevada: #1C2C28;
+  --mvx-color-superficie-sutil: #233631;
+  --mvx-color-borde: #678079;
+  --mvx-color-borde-sutil: #2D423C;
+  --mvx-color-borde-foco: #4DD0B4;
+  --mvx-color-texto-primario: #E6EEEC;
+  --mvx-color-texto-secundario: #AEC0BA;
+  --mvx-color-texto-apagado: #8EA49C;
+  --mvx-color-acento: #4DD0B4;
+  --mvx-color-acento-hover: #6ADDC5;
+  --mvx-color-sobre-acento: #08241E;
+  --mvx-color-acento-contenedor: #133F36;
+  --mvx-color-sobre-acento-contenedor: #B8F2E4;
+  --mvx-color-exito: #5ED19A;
+  --mvx-color-exito-fondo: #123526;
+  --mvx-color-advertencia: #F0B44C;
+  --mvx-color-advertencia-fondo: #38280D;
+  --mvx-color-error: #FF8A80;
+  --mvx-color-error-fondo: #3E1816;
+  --mvx-color-info: #74B9FF;
+  --mvx-color-info-fondo: #122B4A;
+  --mvx-color-offline: #E6AE4C;
+  --mvx-color-offline-fondo: #33240C;
+}
+
+.mvx-numeral {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --mvx-mov-micro: 0ms;
+    --mvx-mov-contenido: 0ms;
+    --mvx-mov-pantalla: 0ms;
+  }
+}

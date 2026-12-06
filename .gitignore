@@ -1,0 +1,29 @@
+# Artefactos de compilación Rust
+/target/
+**/*.rs.bk
+*.profraw
+*.profdata
+lcov.info
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Sistema operativo y editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Secretos y bases de datos locales de prueba (SEC-01, SEC-07)
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.mipventax
+*.key
+*.pem
+.env
+.env.*

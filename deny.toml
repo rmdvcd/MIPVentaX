@@ -1,0 +1,40 @@
+# TST-10 — Política de auditoría de dependencias con cargo-deny.
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+db-path = "~/.cargo/advisory-db"
+db-urls = ["https://github.com/rustsec/advisory-db"]
+ignore = [
+    { id = "RUSTSEC-2026-0620", reason = "No aplicable en compilación estable 1.100.1 (curve25519-dalek 4.1.3 solo habilita el backend AVX-512 afectado bajo rustc nightly; mitigación oficial de RustSec: compilar en stable). Actualizar a ed25519-dalek 3.0.0 (curve25519-dalek >= 5.1.0) al regenerar Cargo.lock en FAS-02." },
+    { id = "RUSTSEC-2026-0543", reason = "Informativo (unmaintained desde 2026-09-14, 0 CVEs): chrono encapsulado únicamente en crates/mipventax-core/src/reloj.rs; migrar a jiff 1.1.x al abrir FAS-02." },
+    { id = "RUSTSEC-2026-0555", reason = "Informativo (unmaintained desde 2026-09-14, 0 CVEs): chrono-tz encapsulado únicamente en crates/mipventax-core/src/reloj.rs; migrar a jiff 1.1.x al abrir FAS-02." },
+]
+
+[licenses]
+version = 2
+private = { ignore = true }
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Zlib",
+]
+confidence-threshold = 0.8
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Permite dependencias internas del workspace referenciadas por `path` sin `version` (publish = false).
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

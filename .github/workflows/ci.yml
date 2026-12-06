@@ -1,0 +1,145 @@
+# DIS-05 — Integración continua de MIPVentaX (fmt, clippy, test, proptest 10^6, cobertura, i18n/tokens, seguridad).
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - "arena/**"
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  generadores-y-arquitectura:
+    name: Generadores (i18n/tokens) y reglas estáticas
+    runs-on: ubuntu-latest
+    outputs:
+      tiene_android: ${{ steps.detectar.outputs.tiene_android }}
+      tiene_ios: ${{ steps.detectar.outputs.tiene_ios }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Verificar catálogo i18n es-CU (ARQ-09)
+        run: python3 tools/generar_i18n.py --verificar
+      - name: Verificar tokens y contraste WCAG AA (ARQ-10 / UI-13)
+        run: python3 tools/generar_tokens.py --verificar
+      - name: Verificar guardarraíles de arquitectura y seguridad (REG-01..10 / SEC-07)
+        run: python3 tools/verificar_arquitectura.py
+      - name: Ejecutar tests unitarios de herramientas
+        run: python3 -m unittest discover -s tools -p 'test_*.py' -v
+      - name: Detectar plataformas móviles presentes
+        id: detectar
+        run: |
+          if [ -d android ] && [ -f android/gradlew ]; then
+            echo "tiene_android=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tiene_android=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -d ios ] && [ -f ios/Package.swift ]; then
+            echo "tiene_ios=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tiene_ios=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  rust:
+    name: Núcleo Rust (fmt · clippy · tests · proptest 10⁶ · cobertura)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar toolchain fijado (rust-toolchain.toml)
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          components: rustfmt, clippy, llvm-tools-preview
+      - uses: Swatinem/rust-cache@v2
+      - name: Formato (cargo fmt)
+        run: cargo fmt --all -- --check
+      - name: Clippy estricto (-D warnings)
+        run: |
+          set -o pipefail
+          if ! cargo clippy --workspace --all-targets --locked --message-format=short -- -D warnings > /tmp/clippy.log 2>&1; then
+            cat /tmp/clippy.log
+            grep -E '^crates/' /tmp/clippy.log | head -n 40 | while IFS= read -r line; do
+              echo "::error title=clippy::$line"
+            done
+            exit 1
+          fi
+          echo "::notice title=clippy::0 warnings en todo el workspace (--locked)"
+      - name: Tests unitarios, integración y vectores golden (TST-01 / TST-04)
+        run: |
+          set -o pipefail
+          if ! cargo test --workspace --locked > /tmp/test.log 2>&1; then
+            cat /tmp/test.log
+            grep -E '(FAILED|panicked|error)' /tmp/test.log | head -n 30 | while IFS= read -r line; do
+              echo "::error title=test::$line"
+            done
+            exit 1
+          fi
+          cat /tmp/test.log
+          resumen=$(grep 'test result:' /tmp/test.log | tr '\n' ' | ')
+          echo "::notice title=cargo-test::$resumen"
+      - name: Propiedades 10⁶ casos en release (ARQ-06 / TST-03)
+        run: |
+          set -o pipefail
+          cargo test --release -p mipventax-core --test propiedades_dinero --locked -- --ignored --nocapture > /tmp/prop.log 2>&1
+          cat /tmp/prop.log
+          resumen=$(grep 'test result:' /tmp/prop.log | tr '\n' ' | ')
+          echo "::notice title=proptest-1e6::$resumen"
+      - name: Instalar cargo-llvm-cov y cargo-deny
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov,cargo-deny
+      - name: Cobertura >= 85 % en mipventax-domain (TST-01)
+        run: |
+          set -o pipefail
+          cargo llvm-cov -p mipventax-domain --locked --summary-only --fail-under-lines 85 > /tmp/cov.log 2>&1
+          cat /tmp/cov.log
+          total=$(grep '^TOTAL' /tmp/cov.log | head -n 1)
+          echo "::notice title=cobertura-domain::$total"
+      - name: Auditoría de dependencias cargo-deny (TST-10)
+        run: |
+          set -o pipefail
+          if ! cargo deny --locked check > /tmp/deny.log 2>&1; then
+            cat /tmp/deny.log
+            grep -E '^error\[' /tmp/deny.log | head -n 30 | while IFS= read -r line; do
+              echo "::error title=cargo-deny::$line"
+            done
+            tail -n 6 /tmp/deny.log | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error title=cargo-deny-tail::$line"
+            done
+            exit 1
+          fi
+          cat /tmp/deny.log
+          resumen=$(tail -n 6 /tmp/deny.log | tr '\n' ' ')
+          echo "::notice title=cargo-deny::$resumen"
+
+  ktlint:
+    name: Android ktlint (FAS-08+)
+    needs: generadores-y-arquitectura
+    if: needs.generadores-y-arquitectura.outputs.tiene_android == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ejecutar ktlint
+        run: ./android/gradlew -p android ktlintCheck
+
+  swiftlint:
+    name: iOS swiftlint (FAS-09+)
+    needs: generadores-y-arquitectura
+    if: needs.generadores-y-arquitectura.outputs.tiene_ios == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ejecutar swiftlint
+        run: swiftlint lint --strict ios/
