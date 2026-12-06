@@ -7,7 +7,7 @@ set -euo pipefail
 RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
 PERFIL="${1:-debug}"
 SALIDA="${2:-$RAIZ/target/ios-xcframework}"
-CONFIG="$RAIZ/crates/mipventax-ffi/uniffi.toml"
+CONFIG="$RAIZ/crates/mipventax-ffi/uniffi-global.toml"
 
 CARGO_FLAGS=()
 SUBDIR="debug"

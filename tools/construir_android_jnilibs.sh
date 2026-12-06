@@ -7,7 +7,7 @@ RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
 JNI_OUT="${1:-$RAIZ/android/app/src/main/jniLibs}"
 KT_OUT="${2:-$RAIZ/android/app/src/main/java}"
 PERFIL="${3:-debug}"
-CONFIG="$RAIZ/crates/mipventax-ffi/uniffi.toml"
+CONFIG="$RAIZ/crates/mipventax-ffi/uniffi-global.toml"
 
 if ! command -v cargo-ndk >/dev/null 2>&1; then
   echo "ERROR: falta cargo-ndk. Instala con: cargo install --locked cargo-ndk" >&2

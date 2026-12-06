@@ -112,10 +112,15 @@ jobs:
             echo ""
             exit 1
           fi
-          test -f target/ffi-bindings/swift/MIPVentaX.swift
-          test -f target/ffi-bindings/swift/MIPVentaXFFI.h
+          if [ ! -f target/ffi-bindings/swift/MIPVentaX.swift ] || [ ! -f target/ffi-bindings/swift/MIPVentaXFFI.h ]; then
+            echo "::error title=bindgen-files::Swift faltante. Archivos: $(find target/ffi-bindings -type f | tr '\n' ' ')"
+            exit 1
+          fi
           KT_FILE=$(find target/ffi-bindings/kotlin -name '*.kt' | head -n 1)
-          test -n "$KT_FILE"
+          if [ -z "$KT_FILE" ]; then
+            echo "::error title=bindgen-files::Kotlin faltante. Archivos: $(find target/ffi-bindings -type f | tr '\n' ' ')"
+            exit 1
+          fi
           # Compilar y ejecutar PruebaFFI.kt contra libmipventax_ffi.so (JNA + coroutines JVM)
           if command -v kotlinc >/dev/null 2>&1; then
             mkdir -p /tmp/kt-deps

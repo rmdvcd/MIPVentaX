@@ -4,7 +4,7 @@ set -euo pipefail
 
 RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
 SALIDA_BASE="${1:-$RAIZ/target/ffi-bindings}"
-CONFIG="$RAIZ/crates/mipventax-ffi/uniffi.toml"
+CONFIG="$RAIZ/crates/mipventax-ffi/uniffi-global.toml"
 
 cargo build -p mipventax-ffi --locked
 
