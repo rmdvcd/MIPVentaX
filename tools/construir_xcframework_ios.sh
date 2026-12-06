@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# FFI-07 — Construye `MIPVentaXFFI.xcframework` para iOS (`aarch64-apple-ios`,
+# `aarch64-apple-ios-sim` y `x86_64-apple-ios`) con headers y modulemap de UniFFI.
+# Ejecutar en macOS con Xcode instalado (o en GitHub Actions `macos-latest`).
+set -euo pipefail
+
+RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
+PERFIL="${1:-debug}"
+SALIDA="${2:-$RAIZ/target/ios-xcframework}"
+CONFIG="$RAIZ/crates/mipventax-ffi/uniffi.toml"
+
+CARGO_FLAGS=()
+SUBDIR="debug"
+if [ "$PERFIL" = "release" ]; then
+  CARGO_FLAGS+=(--release)
+  SUBDIR="release"
+fi
+
+echo "==> Compilando mipventax-ffi ($PERFIL) para los 3 targets de iOS..."
+cargo build -p mipventax-ffi --lib --locked "${CARGO_FLAGS[@]}" \
+  --target aarch64-apple-ios \
+  --target aarch64-apple-ios-sim \
+  --target x86_64-apple-ios
+
+echo "==> Generando bindings Swift y encabezados C (UniFFI)..."
+rm -rf "$SALIDA"
+mkdir -p "$SALIDA/swift" "$SALIDA/headers" "$SALIDA/sim-universal"
+
+cargo run -p mipventax-ffi --features bindgen-cli --bin uniffi-bindgen --locked -- \
+  generate --library "$RAIZ/target/aarch64-apple-ios/$SUBDIR/libmipventax_ffi.a" \
+  --language swift \
+  --config "$CONFIG" \
+  --out-dir "$SALIDA/swift"
+
+cp "$SALIDA/swift/"*.h "$SALIDA/headers/"
+cp "$SALIDA/swift/"*.modulemap "$SALIDA/headers/module.modulemap"
+
+echo "==> Creando librería universal de simulador (arm64 + x86_64) con lipo..."
+lipo -create \
+  "$RAIZ/target/aarch64-apple-ios-sim/$SUBDIR/libmipventax_ffi.a" \
+  "$RAIZ/target/x86_64-apple-ios/$SUBDIR/libmipventax_ffi.a" \
+  -output "$SALIDA/sim-universal/libmipventax_ffi.a"
+
+echo "==> Empaquetando MIPVentaXFFI.xcframework..."
+xcodebuild -create-xcframework \
+  -library "$RAIZ/target/aarch64-apple-ios/$SUBDIR/libmipventax_ffi.a" \
+  -headers "$SALIDA/headers" \
+  -library "$SALIDA/sim-universal/libmipventax_ffi.a" \
+  -headers "$SALIDA/headers" \
+  -output "$SALIDA/MIPVentaXFFI.xcframework"
+
+echo "OK FFI-07: generado $SALIDA/MIPVentaXFFI.xcframework"
+find "$SALIDA/MIPVentaXFFI.xcframework" -maxdepth 2

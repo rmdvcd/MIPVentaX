@@ -72,7 +72,7 @@ def verificar_repositorio(raiz: Path) -> list[str]:
                     en_bloque_test = True
                 codigo = quitar_comentarios_linea_rust(linea)
 
-                # ARQ-06 / REG-02: cero f32/f64 en los crates del núcleo (producción).
+                # ARQ-06 / REG-02: cero f32/f64 en los crates del núcleo y fachada (producción).
                 if not en_bloque_test and (
                     rel.startswith("crates/mipventax-core/")
                     or rel.startswith("crates/mipventax-domain/")
@@ -80,11 +80,41 @@ def verificar_repositorio(raiz: Path) -> list[str]:
                     or rel.startswith("crates/mipventax-licencia/")
                     or rel.startswith("crates/mipventax-respaldo/")
                     or rel.startswith("crates/mipventax-multilocal/")
+                    or rel.startswith("crates/mipventax-ffi/")
+                    or rel.startswith("crates/mipventax-tauri/")
+                    or rel.startswith("crates/mipventax-cli/")
                 ):
                     if PATRON_FLOAT_RUST.search(codigo):
                         errores.append(
                             f"[ARQ-06/REG-02] Punto flotante prohibido en {rel}:{num}: {linea.strip()}"
                         )
+
+                # FFI-09 / SEC-10: cero bloques `unsafe` escritos a mano en la fachada FFI/Tauri/CLI.
+                if (
+                    not en_bloque_test
+                    and (
+                        rel.startswith("crates/mipventax-ffi/src/")
+                        or rel.startswith("crates/mipventax-tauri/src/")
+                        or rel.startswith("crates/mipventax-cli/src/")
+                    )
+                    and re.search(r"\bunsafe\b", codigo)
+                ):
+                    errores.append(
+                        f"[FFI-09] Código unsafe manual prohibido en {rel}:{num}: {linea.strip()}"
+                    )
+
+                # ARQ-02 / ARQ-11: `mipventax-tauri` es fachada delgada; solo llama a `mipventax-ffi`.
+                if (
+                    not en_bloque_test
+                    and rel.startswith("crates/mipventax-tauri/src/")
+                    and re.search(
+                        r"\b(rusqlite|ed25519_dalek|chacha20poly1305|mipventax_data)\b",
+                        codigo,
+                    )
+                ):
+                    errores.append(
+                        f"[ARQ-02] mipventax-tauri no puede depender directamente de internals ({rel}:{num}): {linea.strip()}"
+                    )
 
                 # LIC-02 / REG-07 / SEC-03: `mipventax-licencia` SOLO verifica; nunca firma.
                 if (

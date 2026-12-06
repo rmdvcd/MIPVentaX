@@ -3,7 +3,7 @@
 > **Propósito:** este documento está redactado para que un agente de IA (por ejemplo Claude Code, Codex, Cursor, Windsurf, Cline, GitHub Copilot o similar) ejecutándose en tu computadora instale las dependencias necesarias, verifique todo el repositorio `MIPVentaX` paso a paso, lance y revise las pruebas de **iOS** en **GitHub Actions (`macos-latest`)**, y devuelva un informe estructurado de resultados.
 >
 > **Fecha de actualización:** 2026-12-06 · **Versión del producto (`VERSION`):** `0.1.0` · **Rust fijado (`rust-toolchain.toml`):** `1.100.1`
-> **Fases completadas en el núcleo Rust:** `FAS-01` (cimientos), `FAS-02` (persistencia `SQLCipher`), `FAS-03` (licencia *solo verificación*), `FAS-04` (respaldo `.mipventax`), `FAS-05` (multi-local).
+> **Fases completadas en el núcleo Rust:** `FAS-01` (cimientos), `FAS-02` (persistencia `SQLCipher`), `FAS-03` (licencia *solo verificación*), `FAS-04` (respaldo `.mipventax`), `FAS-05` (multi-local), **`FAS-06` (fachada única `mipventax-ffi` UniFFI + `mipventax-tauri` + `mipventax-cli`)**.
 
 ---
 
@@ -73,8 +73,9 @@ cargo --version
 
 #### En Ubuntu / Debian Linux
 ```bash
+# Ubuntu / Debian Linux — incluye GTK3/WebKitGTK requerido por `mipventax-tauri` (Tauri 2)
 sudo apt-get update
-sudo apt-get install -y build-essential pkg-config curl git python3 gh
+sudo apt-get install -y build-essential pkg-config curl git python3 gh libgtk-3-dev libwebkit2gtk-4.1-dev librsvg2-dev patchelf
 
 # Rustup (si falta)
 if ! command -v rustup >/dev/null 2>&1; then
@@ -181,6 +182,16 @@ cargo test -p mipventax-respaldo --locked -- --nocapture
 
 # FAS-05 — Multi-local (3 locales, LocalActivo, consolidado = suma, permisos secundaria, sync)
 cargo test -p mipventax-multilocal --locked -- --nocapture
+
+# FAS-06 — Fachada única UniFFI, comandos Tauri 2 (IPC MockRuntime) y CLI de desarrollo
+cargo test -p mipventax-ffi -p mipventax-tauri -p mipventax-cli --locked -- --nocapture
+
+# FAS-06 — Subcomandos CLI de desarrollo (`vectors` y `sync-sim`)
+cargo run -p mipventax-cli --locked -- vectors --dir tests/golden
+cargo run -p mipventax-cli --locked -- sync-sim --escenario hotspot-reconexion
+
+# FAS-06 — Generar bindings UniFFI reales (Swift + Kotlin) en `target/ffi-bindings/`
+bash tools/generar_bindings_ffi.sh
 ```
 **Criterio de éxito:** `0 failed` en todos los binarios de test.
 
@@ -203,6 +214,8 @@ cargo llvm-cov -p mipventax-data --locked --summary-only
 cargo llvm-cov -p mipventax-licencia --locked --summary-only
 cargo llvm-cov -p mipventax-respaldo --locked --summary-only
 cargo llvm-cov -p mipventax-multilocal --locked --summary-only
+cargo llvm-cov -p mipventax-ffi --locked --summary-only
+cargo llvm-cov -p mipventax-tauri --locked --summary-only
 ```
 **Criterio de éxito:** `mipventax-domain >= 85 %` líneas (referencia actual: `~99.3 %`).
 
@@ -251,11 +264,14 @@ Si tu PC usa **Windows o Linux**, las compilaciones y pruebas de **iOS** se ejec
 
 1. `plutil -lint generated/ios/es-CU.lproj/Localizable.strings` (validez de cadenas `es-CU` para iOS).
 2. `swiftc -typecheck` de `generated/ios/theme/MIPVentaXTheme.swift` contra el SDK real `iphonesimulator` (`arm64-apple-ios16.0-simulator`).
-3. `cargo test --workspace --locked` nativo en Apple Silicon (`aarch64-apple-darwin`), incluyendo `SQLCipher`, licencia, respaldo y multi-local.
-4. Compilación cruzada real de **todos** los crates Rust (incluyendo el código C de `SQLCipher 4.20.0`) para:
+3. `cargo test --workspace --locked` nativo en Apple Silicon (`aarch64-apple-darwin`), incluyendo `SQLCipher`, licencia, respaldo, multi-local, `mipventax-ffi`, `mipventax-tauri` y `mipventax-cli`.
+4. Generación de *bindings* reales **UniFFI** (`tools/generar_bindings_ffi.sh`) y **compilación + ejecución real en Swift** de `tests/ffi/swift/PruebaFFI.swift` contra `libmipventax_ffi.dylib` (`TST-05`, `FFI-02`, `FFI-03`, `FFI-05`, `FFI-09`, `SEC-10`).
+5. Empaquetado real de **`MIPVentaXFFI.xcframework`** (`tools/construir_xcframework_ios.sh`, `FFI-07`) con las 3 arquitecturas iOS (incluyendo `SQLCipher 4.20.0`):
    - `aarch64-apple-ios` (iPhone físico `arm64`)
    - `aarch64-apple-ios-sim` (Simulador iOS en Apple Silicon)
-5. Cuando exista `ios/Package.swift` (`FAS-09+`): `swiftlint lint --strict ios/` y `swift test` / `xcodebuild`.
+   - `x86_64-apple-ios` (Simulador iOS Intel, fusionado con `lipo`)
+   - Más `swiftc -typecheck` del `MIPVentaX.swift` generado contra el SDK `iphonesimulator`.
+6. Cuando exista `ios/Package.swift` (`FAS-09+`): `swiftlint lint --strict ios/` y `swift test` / `xcodebuild`.
 
 ### Comandos para que la IA verifique iOS vía `gh`
 ```bash

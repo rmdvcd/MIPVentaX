@@ -1,5 +1,5 @@
 # ARQ-01, DIS-04, DIS-06, REG-02, REG-10, REG-11
-# Workspace de MIPVentaX — Núcleo Rust (`FAS-01..05`).
+# Workspace de MIPVentaX — Núcleo Rust (`FAS-01..06`).
 
 [workspace]
 resolver = "2"
@@ -11,6 +11,9 @@ members = [
     "crates/mipventax-licencia",
     "crates/mipventax-respaldo",
     "crates/mipventax-multilocal",
+    "crates/mipventax-ffi",
+    "crates/mipventax-tauri",
+    "crates/mipventax-cli",
 ]
 
 [workspace.package]
@@ -28,9 +31,11 @@ mipventax-data = { path = "crates/mipventax-data" }
 mipventax-licencia = { path = "crates/mipventax-licencia" }
 mipventax-respaldo = { path = "crates/mipventax-respaldo" }
 mipventax-multilocal = { path = "crates/mipventax-multilocal" }
+mipventax-ffi = { path = "crates/mipventax-ffi" }
 
 argon2 = { version = "0.5.3", default-features = false, features = ["alloc", "std"] }
 chacha20poly1305 = { version = "0.10.1", default-features = false, features = ["alloc"] }
+clap = { version = "4.6.10", default-features = false, features = ["std", "derive", "env", "help", "usage", "error-context"] }
 ed25519-dalek = { version = "3.0.0", default-features = false, features = ["fast", "zeroize"] }
 getrandom = "0.2.15"
 jiff = { version = "1.1.0", default-features = false, features = ["std", "tzdb-bundle-always"] }
@@ -39,7 +44,10 @@ serde = { version = "1.0.219", features = ["derive"] }
 serde_json = "1.0.140"
 sha2 = "0.10.8"
 subtle = "2.6.1"
+tauri = { version = "2.13.0", default-features = false }
 thiserror = "2.0.12"
+tokio = { version = "1.54.1", default-features = false, features = ["rt", "rt-multi-thread", "sync", "macros"] }
+uniffi = { version = "0.33.0", default-features = false, features = ["tokio", "macro-scaffolding"] }
 uuid = { version = "1.16.0", features = ["v4", "serde"] }
 zeroize = { version = "1.8.1", features = ["derive"] }
 

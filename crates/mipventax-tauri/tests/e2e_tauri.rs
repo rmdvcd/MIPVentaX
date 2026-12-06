@@ -1,0 +1,97 @@
+//! Prueba E2E de despacho IPC real de comandos `#[tauri::command]` (`RUST-10`, `FFI-08`).
+// test:RUST-10, test:ARQ-02, test:ARQ-11, test:FFI-08, test:SEC-10
+#![allow(clippy::unwrap_used, clippy::expect_used)]
+
+use mipventax_ffi::{
+    generar_clave_bd_hex, ConfigCoreDto, InfoNucleoDto, LocalDto, MIPVentaXCore, ModoUsoDto, RolDto,
+};
+use mipventax_tauri::{configurar_builder, ErrorComando, EstadoApp};
+use serde_json::json;
+use tauri::ipc::{CallbackFn, InvokeBody};
+use tauri::test::{get_ipc_response, mock_builder, mock_context, noop_assets, INVOKE_KEY};
+use tauri::webview::InvokeRequest;
+
+fn invocar_req(cmd: &str, body: serde_json::Value) -> InvokeRequest {
+    InvokeRequest {
+        cmd: cmd.to_owned(),
+        callback: CallbackFn(0),
+        error: CallbackFn(1),
+        url: "http://tauri.localhost".parse().unwrap(),
+        body: InvokeBody::Json(body),
+        headers: tauri::http::HeaderMap::default(),
+        invoke_key: INVOKE_KEY.to_owned(),
+    }
+}
+
+/// `test:RUST-10`, `test:FFI-08` — invoca comandos reales vía IPC de Tauri (`MockRuntime`),
+/// incluyendo éxito `async`, creación de local, error serializado `MVX-*` y `panic safety`.
+#[test]
+fn ipc_tauri_comandos_e2e() {
+    let clave = generar_clave_bd_hex().unwrap();
+    let core = MIPVentaXCore::new(ConfigCoreDto {
+        ruta_bd: None,
+        clave_bd_hex: clave,
+        rol: RolDto::Principal,
+        modo_uso: ModoUsoDto::MonoUsuario,
+        local_asignado_id: None,
+        device_id: "desktop-test-01".to_owned(),
+        directorio_trust_json: None,
+        epoch_ms_fijo: Some(1_796_572_800_000),
+    })
+    .unwrap();
+
+    let app = configurar_builder(mock_builder(), EstadoApp::nuevo(core))
+        .build(mock_context(noop_assets()))
+        .unwrap();
+    let webview = tauri::WebviewWindowBuilder::new(&app, "main", tauri::WebviewUrl::default())
+        .build()
+        .unwrap();
+
+    // 1. Comando síncrono `cmd_rol`.
+    let rol: RolDto = get_ipc_response(&webview, invocar_req("cmd_rol", json!({})))
+        .unwrap()
+        .deserialize()
+        .unwrap();
+    assert_eq!(rol, RolDto::Principal);
+
+    // 2. Comando async `cmd_info_nucleo`.
+    let info: InfoNucleoDto =
+        get_ipc_response(&webview, invocar_req("cmd_info_nucleo", json!({})))
+            .unwrap()
+            .deserialize()
+            .unwrap();
+    assert_eq!(info.version, "0.1.0");
+    assert_eq!(info.zona_horaria, "America/Havana");
+
+    // 3. Comando async `cmd_local_crear`.
+    let local: LocalDto = get_ipc_response(
+        &webview,
+        invocar_req(
+            "cmd_local_crear",
+            json!({ "nombre": "Miramar", "direccion": "3ra Ave" }),
+        ),
+    )
+    .unwrap()
+    .deserialize()
+    .unwrap();
+    assert_eq!(local.nombre, "Miramar");
+
+    // 4. Panic safety serializado como `ErrorComando { code: "MVX-FFI-002" }` sin tumbar Tauri.
+    let err_val = get_ipc_response(
+        &webview,
+        invocar_req("cmd_verificar_panic_safety", json!({ "detonar": true })),
+    )
+    .unwrap_err();
+    let err_cmd: ErrorComando = serde_json::from_value(err_val).unwrap();
+    assert_eq!(err_cmd.code, "MVX-FFI-002");
+
+    // 5. Doble cierre idempotente y error MVX-FFI-001 posterior.
+    get_ipc_response(&webview, invocar_req("cmd_cerrar", json!({}))).unwrap();
+    get_ipc_response(&webview, invocar_req("cmd_cerrar", json!({}))).unwrap();
+    let err_cerrado: ErrorComando = serde_json::from_value(
+        get_ipc_response(&webview, invocar_req("cmd_locales_listar", json!({ "soloActivos": true })))
+            .unwrap_err(),
+    )
+    .unwrap();
+    assert_eq!(err_cerrado.code, "MVX-FFI-001");
+}

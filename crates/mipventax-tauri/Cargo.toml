@@ -1,0 +1,22 @@
+# RUST-10, ARQ-02, ARQ-11, FFI-08
+[package]
+name = "mipventax-tauri"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Fachada delgada de comandos Tauri 2, gestión de estado y eventos sobre mipventax-ffi."
+
+[dependencies]
+mipventax-ffi = { workspace = true }
+serde = { workspace = true }
+tauri = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+tauri = { workspace = true, features = ["test"] }
+tokio = { workspace = true }
+
+[lints]
+workspace = true
