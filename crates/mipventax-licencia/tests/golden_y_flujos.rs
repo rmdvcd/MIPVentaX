@@ -146,11 +146,16 @@ fn codec_gl_round_trip_tamper_y_extraccion_usuario() {
 
     // LicenciaCorta GLS1 round-trip + extracción desde texto.
     let corta = LicenciaCorta::desde_codigo(cod.clone()).unwrap();
-    let gls1 = corta.codificar().unwrap();
-    assert!(gls1.starts_with("GLS1-"));
-    assert_eq!(LicenciaCorta::decodificar(&gls1).unwrap().en_codigo(), cod);
+    let codigo_corto = corta.codificar().unwrap();
+    assert!(codigo_corto.starts_with("GLS1-"));
     assert_eq!(
-        extraer_codigo_desde_entrada(&format!("Tu código: {gls1}")).unwrap(),
+        LicenciaCorta::decodificar(&codigo_corto)
+            .unwrap()
+            .en_codigo(),
+        cod
+    );
+    assert_eq!(
+        extraer_codigo_desde_entrada(&format!("Tu código: {codigo_corto}")).unwrap(),
         cod
     );
 
@@ -183,8 +188,8 @@ fn codec_gl_round_trip_tamper_y_extraccion_usuario() {
         &nonce,
     )
     .unwrap();
-    let glr1 = sol.codificar().unwrap();
-    let dec = SolicitudCifrada::decodificar(&glr1).unwrap();
+    let codigo_solicitud = sol.codificar().unwrap();
+    let dec = SolicitudCifrada::decodificar(&codigo_solicitud).unwrap();
     assert_eq!(dec.abrir(&clave).unwrap(), datos);
 
     // Alterar tipo_solicitado (en AAD) falla al abrir.
