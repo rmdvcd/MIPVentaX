@@ -72,16 +72,29 @@ def verificar_repositorio(raiz: Path) -> list[str]:
                     en_bloque_test = True
                 codigo = quitar_comentarios_linea_rust(linea)
 
-                # ARQ-06 / REG-02: cero f32/f64 en core, domain y data (producción).
+                # ARQ-06 / REG-02: cero f32/f64 en los crates del núcleo (producción).
                 if not en_bloque_test and (
                     rel.startswith("crates/mipventax-core/")
                     or rel.startswith("crates/mipventax-domain/")
                     or rel.startswith("crates/mipventax-data/")
+                    or rel.startswith("crates/mipventax-licencia/")
+                    or rel.startswith("crates/mipventax-respaldo/")
+                    or rel.startswith("crates/mipventax-multilocal/")
                 ):
                     if PATRON_FLOAT_RUST.search(codigo):
                         errores.append(
                             f"[ARQ-06/REG-02] Punto flotante prohibido en {rel}:{num}: {linea.strip()}"
                         )
+
+                # LIC-02 / REG-07 / SEC-03: `mipventax-licencia` SOLO verifica; nunca firma.
+                if (
+                    not en_bloque_test
+                    and rel.startswith("crates/mipventax-licencia/src/")
+                    and re.search(r"\b(ClaveSecretaEd25519|Signer::sign|SigningKey)\b", codigo)
+                ):
+                    errores.append(
+                        f"[LIC-02/REG-07] Primitiva de firma prohibida en mipventax-licencia ({rel}:{num}): {linea.strip()}"
+                    )
 
                 # ARQ-15: prohibido CREATE TABLE ad-hoc en repositorios fuera de migraciones.
                 if (

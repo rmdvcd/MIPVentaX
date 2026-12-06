@@ -1,0 +1,78 @@
+// BKP-08, SEC-09, RUST-06
+//! `RespaldoPrevio` automático antes de instalar una actualización de `MIPVentaX`.
+
+use std::path::{Path, PathBuf};
+
+use mipventax_core::{AppResult, Clock, MIPVentaXError, Rol};
+use mipventax_crypto::ParametrosKdf;
+use mipventax_data::{BaseDatos, ClaveBaseDatos};
+
+use crate::formato::{OpcionesExportacion, PoliticaContrasena, TAMANO_CHUNK_POR_DEFECTO};
+use crate::instantanea::{
+    exportar_base_datos, importar_en_archivo_sqlcipher, ResultadoRespaldo,
+};
+
+/// Manejador del respaldo automático previo a una actualización (`BKP-08`, `SEC-09`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RespaldoPrevio {
+    /// Ruta en disco del archivo `.mipventax` generado antes de actualizar.
+    pub ruta_archivo: PathBuf,
+    /// Metadatos del respaldo creado.
+    pub resultado: ResultadoRespaldo,
+}
+
+impl RespaldoPrevio {
+    /// Crea un respaldo cifrado automático en `directorio_respaldos` antes de actualizar.
+    pub fn crear_antes_de_actualizar(
+        bd: &BaseDatos,
+        directorio_respaldos: &Path,
+        version_actual: &str,
+        contrasena_respaldo: &str,
+        parametros_kdf: ParametrosKdf,
+        reloj: &dyn Clock,
+    ) -> AppResult<Self> {
+        std::fs::create_dir_all(directorio_respaldos).map_err(|_| MIPVentaXError::AlmacenIo)?;
+        let ahora = reloj.ahora();
+        let fecha = ahora.fecha_iso_havana()?;
+        let nombre = format!(
+            "respaldo-previo-v{version_actual}-{fecha}-{}.mipventax",
+            ahora.epoch_ms()
+        );
+        let opciones = OpcionesExportacion {
+            politica: PoliticaContrasena::con_contrasena(contrasena_respaldo),
+            parametros_kdf,
+            tamano_chunk: TAMANO_CHUNK_POR_DEFECTO,
+            version_app: version_actual.to_owned(),
+            creado_en: ahora,
+        };
+        let (bytes, resultado) =
+            exportar_base_datos(bd, Rol::Principal, &nombre, &opciones, None, |_| {})?;
+        let ruta_archivo = directorio_respaldos.join(&resultado.nombre_archivo);
+        std::fs::write(&ruta_archivo, &bytes).map_err(|_| MIPVentaXError::AlmacenIo)?;
+        Ok(Self {
+            ruta_archivo,
+            resultado,
+        })
+    }
+
+    /// Restaura la base de datos en `ruta_bd` si la actualización falló (`BKP-08`, `SEC-09`).
+    pub fn restaurar_si_fallo(
+        &self,
+        ruta_bd: &Path,
+        clave_bd: &ClaveBaseDatos,
+        contrasena_respaldo: &str,
+        reloj: &dyn Clock,
+    ) -> AppResult<ResultadoRespaldo> {
+        let bytes = std::fs::read(&self.ruta_archivo).map_err(|_| MIPVentaXError::AlmacenIo)?;
+        importar_en_archivo_sqlcipher(
+            ruta_bd,
+            clave_bd,
+            &bytes,
+            &self.resultado.nombre_archivo,
+            Some(contrasena_respaldo),
+            reloj,
+            None,
+            |_| {},
+        )
+    }
+}

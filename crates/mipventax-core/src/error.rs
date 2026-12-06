@@ -278,6 +278,71 @@ pub enum MIPVentaXError {
     #[error("No se pudo completar la operación en la base de datos local. Inténtalo nuevamente.")]
     BaseDatosError,
 
+    /// Formato de código, enlace o documento de licencia inválido (`LIC-06`, `LIC-15`).
+    #[error("El código de licencia no tiene un formato válido. Revísalo e inténtalo de nuevo.")]
+    LicenciaFormatoInvalido,
+
+    /// Firma `Ed25519` de licencia o lista de revocaciones inválida (`LIC-02`, `SEC-03`).
+    #[error("La licencia no pudo verificarse. Su firma criptográfica no es válida.")]
+    LicenciaFirmaInvalida,
+
+    /// Licencia o emisor revocado en el directorio de confianza (`LIC-07`).
+    #[error("Esta licencia fue revocada y ya no es válida en este dispositivo.")]
+    LicenciaRevocada,
+
+    /// Licencia vinculada a otro `DeviceId` (`LIC-08`).
+    #[error("Esta licencia pertenece a otro dispositivo. Solicita una transferencia si cambiaste de equipo.")]
+    LicenciaOtroDispositivo,
+
+    /// Licencia o período de prueba vencido (`LIC-03`, `LIC-11`).
+    #[error("Tu licencia venció. Activa una nueva para continuar operando.")]
+    LicenciaExpirada,
+
+    /// Clave emisora desconocida o fuera del `TrustDirectory` (`LIC-07`).
+    #[error("El emisor de esta licencia no figura en el directorio de confianza de la aplicación.")]
+    LicenciaEmisorNoConfiable,
+
+    /// Solicitud de licencia fuera de la ventana de frescura (`LIC-07`).
+    #[error("La solicitud de licencia caducó. Genera una solicitud nueva.")]
+    LicenciaSolicitudCaducada,
+
+    /// `SubToken` de secundaria ausente, mal formado, vencido o revocado (`LIC-09`).
+    #[error("El permiso de este dispositivo secundario no es válido o venció. Vuelve a vincularlo con el principal.")]
+    SubTokenInvalido,
+
+    /// Archivo de respaldo no es un `.mipventax` válido (`BKP-01`, `BKP-09`).
+    #[error("El archivo seleccionado no es un respaldo válido de MIPVentaX (.mipventax).")]
+    RespaldoFormatoInvalido,
+
+    /// Versión de formato `.mipventax` no soportada (`BKP-01`).
+    #[error("La versión del respaldo (v{encontrada}) no es compatible con esta aplicación (v{soportada}).")]
+    RespaldoVersionNoSoportada {
+        /// Versión leída de la cabecera.
+        encontrada: u16,
+        /// Versión máxima soportada.
+        soportada: u16,
+    },
+
+    /// Se intentó exportar sin contraseña cuando es obligatoria por defecto (`BKP-04`, `REG-05`).
+    #[error("Debes indicar una contraseña para proteger el respaldo.")]
+    RespaldoContrasenaRequerida,
+
+    /// Contraseña incorrecta o clave incapaz de autenticar el respaldo (`BKP-06`, `SEC-02`).
+    #[error("Contraseña incorrecta o respaldo dañado. Tus datos actuales no se modificaron.")]
+    RespaldoContrasenaIncorrecta,
+
+    /// Respaldo truncado, alterado o inconsistente (`BKP-02`, `BKP-06`).
+    #[error("El archivo de respaldo está incompleto o alterado. Tus datos actuales no se modificaron.")]
+    RespaldoCorrupto,
+
+    /// Operación de respaldo cancelada por el usuario (`BKP-05`).
+    #[error("La operación de respaldo fue cancelada.")]
+    RespaldoCancelado,
+
+    /// Secundaria intentando acceder o cambiar a un local que no tiene asignado (`LOC-05`, `USR-06`).
+    #[error("Este dispositivo secundario solo puede operar en su local asignado.")]
+    LocalNoAsignado,
+
     /// Error interno capturado sin tumbar la aplicación (`FFI-09`, `REG-11`).
     #[error(
         "Ocurrió un fallo inesperado. Tus datos locales están protegidos; inténtalo nuevamente."
@@ -334,6 +399,21 @@ impl MIPVentaXError {
             Self::BaseDatosMigracion { .. } => "MVX-DB-006",
             Self::BaseDatosVersionFutura { .. } => "MVX-DB-007",
             Self::BaseDatosError => "MVX-DB-008",
+            Self::LicenciaFormatoInvalido => "MVX-LIC-001",
+            Self::LicenciaFirmaInvalida => "MVX-LIC-002",
+            Self::LicenciaRevocada => "MVX-LIC-003",
+            Self::LicenciaOtroDispositivo => "MVX-LIC-004",
+            Self::LicenciaExpirada => "MVX-LIC-005",
+            Self::LicenciaEmisorNoConfiable => "MVX-LIC-006",
+            Self::LicenciaSolicitudCaducada => "MVX-LIC-007",
+            Self::SubTokenInvalido => "MVX-LIC-008",
+            Self::RespaldoFormatoInvalido => "MVX-BKP-001",
+            Self::RespaldoVersionNoSoportada { .. } => "MVX-BKP-002",
+            Self::RespaldoContrasenaRequerida => "MVX-BKP-003",
+            Self::RespaldoContrasenaIncorrecta => "MVX-BKP-004",
+            Self::RespaldoCorrupto => "MVX-BKP-005",
+            Self::RespaldoCancelado => "MVX-BKP-006",
+            Self::LocalNoAsignado => "MVX-LOC-004",
             Self::Interno => "MVX-INF-999",
         }
     }
@@ -353,7 +433,12 @@ impl MIPVentaXError {
             | Self::CampoDemasiadoLargo { .. }
             | Self::CarnetIdentidadInvalido
             | Self::DatoCobroInvalido { .. }
-            | Self::RangoFechasInvalido => CategoriaError::Validacion,
+            | Self::RangoFechasInvalido
+            | Self::LicenciaFormatoInvalido
+            | Self::LicenciaSolicitudCaducada
+            | Self::RespaldoFormatoInvalido
+            | Self::RespaldoVersionNoSoportada { .. }
+            | Self::RespaldoContrasenaRequerida => CategoriaError::Validacion,
 
             Self::DesbordamientoMonetario
             | Self::DivisionPorCero
@@ -372,7 +457,8 @@ impl MIPVentaXError {
             | Self::NoEncontrado { .. }
             | Self::RegistroDuplicado { .. }
             | Self::ReferenciaInvalida { .. }
-            | Self::PermisoDenegado { .. } => CategoriaError::Negocio,
+            | Self::PermisoDenegado { .. }
+            | Self::LicenciaExpirada => CategoriaError::Negocio,
 
             Self::CriptoCifrado
             | Self::CriptoDescifrado
@@ -381,7 +467,15 @@ impl MIPVentaXError {
             | Self::CriptoLongitudInvalida { .. }
             | Self::CriptoAleatoriedad
             | Self::RegistroInmutable { .. }
-            | Self::BaseDatosClaveInvalida => CategoriaError::Seguridad,
+            | Self::BaseDatosClaveInvalida
+            | Self::LicenciaFirmaInvalida
+            | Self::LicenciaRevocada
+            | Self::LicenciaOtroDispositivo
+            | Self::LicenciaEmisorNoConfiable
+            | Self::SubTokenInvalido
+            | Self::RespaldoContrasenaIncorrecta
+            | Self::RespaldoCorrupto
+            | Self::LocalNoAsignado => CategoriaError::Seguridad,
 
             Self::AlmacenIo
             | Self::AlmacenFormatoInvalido
@@ -389,6 +483,7 @@ impl MIPVentaXError {
             | Self::BaseDatosMigracion { .. }
             | Self::BaseDatosVersionFutura { .. }
             | Self::BaseDatosError
+            | Self::RespaldoCancelado
             | Self::Interno => CategoriaError::Infraestructura,
         }
     }
@@ -402,6 +497,7 @@ impl MIPVentaXError {
                 | Self::BaseDatosError
                 | Self::CriptoCifrado
                 | Self::CriptoAleatoriedad
+                | Self::RespaldoCancelado
                 | Self::Interno
         )
     }
@@ -510,6 +606,24 @@ mod tests {
                 soportada: 1,
             },
             MIPVentaXError::BaseDatosError,
+            MIPVentaXError::LicenciaFormatoInvalido,
+            MIPVentaXError::LicenciaFirmaInvalida,
+            MIPVentaXError::LicenciaRevocada,
+            MIPVentaXError::LicenciaOtroDispositivo,
+            MIPVentaXError::LicenciaExpirada,
+            MIPVentaXError::LicenciaEmisorNoConfiable,
+            MIPVentaXError::LicenciaSolicitudCaducada,
+            MIPVentaXError::SubTokenInvalido,
+            MIPVentaXError::RespaldoFormatoInvalido,
+            MIPVentaXError::RespaldoVersionNoSoportada {
+                encontrada: 9,
+                soportada: 1,
+            },
+            MIPVentaXError::RespaldoContrasenaRequerida,
+            MIPVentaXError::RespaldoContrasenaIncorrecta,
+            MIPVentaXError::RespaldoCorrupto,
+            MIPVentaXError::RespaldoCancelado,
+            MIPVentaXError::LocalNoAsignado,
             MIPVentaXError::Interno,
         ];
 

@@ -1,0 +1,24 @@
+# RUST-06, BKP-01..11, SEC-02, SEC-09, TST-04
+[package]
+name = "mipventax-respaldo"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Exportación e importación de respaldos cifrados .mipventax (XChaCha20-Poly1305 + Argon2id)."
+
+[dependencies]
+mipventax-core = { workspace = true }
+mipventax-crypto = { workspace = true }
+mipventax-data = { workspace = true }
+mipventax-domain = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+zeroize = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

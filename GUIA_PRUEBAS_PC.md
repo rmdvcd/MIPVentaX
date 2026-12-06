@@ -1,0 +1,327 @@
+# Guía ejecutable para IA — Instalación y pruebas de MIPVentaX en tu PC
+
+> **Propósito:** este documento está redactado para que un agente de IA (por ejemplo Claude Code, Codex, Cursor, Windsurf, Cline, GitHub Copilot o similar) ejecutándose en tu computadora instale las dependencias necesarias, verifique todo el repositorio `MIPVentaX` paso a paso, lance y revise las pruebas de **iOS** en **GitHub Actions (`macos-latest`)**, y devuelva un informe estructurado de resultados.
+>
+> **Fecha de actualización:** 2026-12-06 · **Versión del producto (`VERSION`):** `0.1.0` · **Rust fijado (`rust-toolchain.toml`):** `1.100.1`
+> **Fases completadas en el núcleo Rust:** `FAS-01` (cimientos), `FAS-02` (persistencia `SQLCipher`), `FAS-03` (licencia *solo verificación*), `FAS-04` (respaldo `.mipventax`), `FAS-05` (multi-local).
+
+---
+
+## 0. Reglas obligatorias para la IA que ejecute esta guía
+
+1. **No modificar los 14 archivos `.md` originales de especificación y *skills*** (`mipventax-spec.md`, `SKILL.md`, `rust.md`, `ipv-pos.md`, `unslop.md`, `checklists.md`, `errata-sources.md`, `android-compose.md`, `compose-ui.md`, `compose-ux.md`, `compose-ix.md`, `ios-swiftui.md`, `notifications.md`, `go.md`).
+2. **No pedir ni guardar contraseñas, tokens o claves privadas** en archivos del repositorio, en commits ni en logs (`SEC-07`, `REG-04`, `REG-07`).
+3. **Nunca agregar una clave privada de firma de licencias** ni el emisor de licencias dentro de este repositorio (`LIC-01`, `LIC-02`, `LIC-18`, `DIS-08`, `REG-15`).
+4. **No usar `--no-verify`, no silenciar warnings de `clippy`, no modificar `deny.toml` para ignorar CVEs** sin aprobación explícita del dueño.
+5. **Confirmar cada paso con su código de salida real (`exit code = 0`)**. Si un paso falla, detenerse, reportar el comando exacto, el error literal y la solución sugerida antes de continuar.
+6. **Responder siempre al dueño en español (Cuba)** con una tabla final de estado (`PASS` / `FAIL` / `OMITIDO`).
+7. **Antes de instalar software a nivel de sistema** (`winget`, `apt`, `brew`), verificar primero si ya está instalado y con versión compatible.
+
+---
+
+## 1. Paso 1 — Detectar sistema operativo y estado actual
+
+Ejecutar desde la raíz del repositorio (`MIPVentaX`):
+
+### Linux / macOS (Bash/Zsh)
+```bash
+uname -a
+git status -sb
+git log -n 5 --oneline
+cat VERSION
+cat rust-toolchain.toml
+command -v python3 rustup rustc cargo node npm gh java || true
+python3 --version || true
+rustc --version || true
+cargo --version || true
+cargo llvm-cov --version || true
+cargo deny --version || true
+gh --version || true
+```
+
+### Windows (PowerShell 7+)
+```powershell
+[System.Environment]::OSVersion
+git status -sb
+git log -n 5 --oneline
+Get-Content VERSION
+Get-Content rust-toolchain.toml
+foreach ($cmd in @("python", "python3", "rustup", "rustc", "cargo", "node", "npm", "gh", "java")) {
+    $found = Get-Command $cmd -ErrorAction SilentlyContinue
+    if ($found) { "$cmd -> $($found.Source)" } else { "$cmd -> NO INSTALADO" }
+}
+rustc --version
+cargo --version
+```
+
+---
+
+## 2. Paso 2 — Instalar herramientas necesarias (solo las que falten)
+
+### 2.1 Requisitos mínimos actuales (`FAS-01` a `FAS-05`)
+
+| Herramienta | Versión requerida | Uso |
+|---|---|---|
+| Git | `>= 2.39` | Control de versiones |
+| Python | `>= 3.11` | Generadores `i18n`/tokens y `verificar_arquitectura.py` |
+| Rust (`rustup`) | **`1.100.1`** (leído de `rust-toolchain.toml`) | Núcleo Rust + tests |
+| Componentes Rust | `rustfmt`, `clippy`, `llvm-tools-preview` | Formato, lints y cobertura |
+| Compilador C | GCC/Clang (Linux), Xcode CLT (macOS), MSVC Build Tools (Windows) | Compilar `sqlcipher-src` (`SQLCipher 4.20.0` + `libtomcrypt` embebido; **no requiere OpenSSL externo**) |
+| `cargo-llvm-cov` | Última estable | Cobertura ≥ 85 % en `mipventax-domain` |
+| `cargo-deny` | Última estable | Auditoría RustSec / licencias / bans |
+| GitHub CLI (`gh`) | `>= 2.40` (autenticado) | Disparar y verificar pruebas de **iOS** en GitHub Actions |
+
+#### En Ubuntu / Debian Linux
+```bash
+sudo apt-get update
+sudo apt-get install -y build-essential pkg-config curl git python3 gh
+
+# Rustup (si falta)
+if ! command -v rustup >/dev/null 2>&1; then
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+  source "$HOME/.cargo/env"
+fi
+
+rustup toolchain install 1.100.1 --component rustfmt --component clippy --component llvm-tools-preview
+rustup default 1.100.1
+cargo install --locked cargo-llvm-cov cargo-deny
+```
+
+#### En Windows 10/11 (PowerShell como administrador solo si instala con `winget`)
+```powershell
+winget install --id Git.Git -e --source winget
+winget install --id Python.Python.3.11 -e --source winget
+winget install --id Rustlang.Rustup -e --source winget
+winget install --id GitHub.cli -e --source winget
+# Visual Studio Build Tools con carga de trabajo "Desarrollo para el escritorio con C++" (requerido para MSVC + SQLCipher):
+winget install --id Microsoft.VisualStudio.2022.BuildTools -e --source winget --override "--quiet --wait --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+
+# Reiniciar la terminal tras instalar rustup/MSVC y luego ejecutar:
+rustup toolchain install 1.100.1 --component rustfmt --component clippy --component llvm-tools-preview
+rustup default 1.100.1
+cargo install --locked cargo-llvm-cov cargo-deny
+```
+
+#### En macOS (Apple Silicon o Intel)
+```bash
+xcode-select --install || true
+brew install python@3.11 gh swiftlint
+
+if ! command -v rustup >/dev/null 2>&1; then
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+  source "$HOME/.cargo/env"
+fi
+
+rustup toolchain install 1.100.1 --component rustfmt --component clippy --component llvm-tools-preview
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+cargo install --locked cargo-llvm-cov cargo-deny
+```
+
+### 2.2 Requisitos opcionales para fases próximas (`FAS-06` a `FAS-09`)
+
+Instalar **solo cuando se vayan a probar** dichas fases:
+
+- **Desktop Tauri 2 (`FAS-07`, Svelte 5 + TS + Vite):**
+  - Node.js `22 LTS` + `npm` (`winget install OpenJS.NodeJS.LTS` / `brew install node@22` / `nvm install 22`).
+  - Linux además requiere WebKitGTK:
+    ```bash
+    sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+    ```
+  - Windows requiere WebView2 Runtime (preinstalado en Windows 11).
+  - Playwright (para `TST-08`): `npx playwright install chromium`.
+- **Android Kotlin/Compose (`FAS-06` / `FAS-08`):**
+  - JDK `17` (Temurin), Android Studio / Android SDK (`platform-tools`, API 35) y Android NDK (`r27+`).
+  - *Targets* Rust para `FFI-06`:
+    ```bash
+    rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+    cargo install --locked cargo-ndk
+    ```
+- **iOS SwiftUI (`FAS-06` / `FAS-09`):**
+  - Solo se compila localmente en **macOS con Xcode 16+**. Si tu PC es Windows o Linux, **usa el Paso 5** (GitHub Actions `macos-latest`).
+
+---
+
+## 3. Paso 3 — Suite obligatoria de pruebas locales (ejecutar en este orden)
+
+> En Windows, si `python3` no existe, sustituir `python3` por `python`.
+
+### 3.1 Generadores i18n/tokens, contraste WCAG AA y reglas estáticas (`ARQ-09`, `ARQ-10`, `REG-01..15`, `SEC-07`)
+```bash
+python3 tools/generar_i18n.py --verificar
+python3 tools/generar_tokens.py --verificar
+python3 tools/verificar_arquitectura.py
+python3 -m unittest discover -s tools -p 'test_*.py' -v
+```
+**Criterio de éxito:** 0 errores, `WCAG AA verificado` y `Ran 5 tests ... OK`.
+
+### 3.2 Formato y Clippy estricto (`RUST-01..08`, `REG-02`, `REG-11`)
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+```
+**Criterio de éxito:** 0 diferencias de formato y **0 warnings**.
+
+### 3.3 Tests unitarios, integración y vectores golden (`TST-01`, `TST-02`, `TST-04`, `TST-11`, `TST-14`)
+```bash
+cargo test --workspace --locked
+```
+También se pueden verificar individualmente por fase:
+```bash
+# FAS-01 — Cimientos (dinero, cantidad, reloj America/Havana, cripto, modelos)
+cargo test -p mipventax-core -p mipventax-crypto -p mipventax-domain --locked
+
+# FAS-02 — Persistencia SQLCipher AES-256 + aislamiento local_id + migraciones
+cargo test -p mipventax-data --locked -- --nocapture
+
+# FAS-03 — Verificación de licencias Ed25519 + vectores golden GL1/GLS1/GLR1/GLT1/GLV1
+cargo test -p mipventax-licencia --locked -- --nocapture
+
+# FAS-04 — Respaldo cifrado .mipventax (XChaCha20-Poly1305 chunked + Argon2id + RespaldoPrevio)
+cargo test -p mipventax-respaldo --locked -- --nocapture
+
+# FAS-05 — Multi-local (3 locales, LocalActivo, consolidado = suma, permisos secundaria, sync)
+cargo test -p mipventax-multilocal --locked -- --nocapture
+```
+**Criterio de éxito:** `0 failed` en todos los binarios de test.
+
+### 3.4 Verificar que `ModoDesarrollo` NO existe en `--release` (`LIC-16`)
+```bash
+cargo test --release -p mipventax-licencia --locked
+```
+**Criterio de éxito:** `modo_desarrollo_disponible()` retorna `false` en release y todos los tests pasan.
+
+### 3.5 Propiedades monetarias — 10⁶ casos en `--release` (`ARQ-06`, `TST-03`)
+```bash
+cargo test --release -p mipventax-core --test propiedades_dinero --locked -- --ignored --nocapture
+```
+**Criterio de éxito:** `test result: ok. 1 passed; 0 failed` (3×10⁶ casos de propiedades en pocos segundos).
+
+### 3.6 Cobertura de código (`TST-01`, umbral ≥ 85 % en `mipventax-domain`)
+```bash
+cargo llvm-cov -p mipventax-domain --locked --summary-only --fail-under-lines 85
+cargo llvm-cov -p mipventax-data --locked --summary-only
+cargo llvm-cov -p mipventax-licencia --locked --summary-only
+cargo llvm-cov -p mipventax-respaldo --locked --summary-only
+cargo llvm-cov -p mipventax-multilocal --locked --summary-only
+```
+**Criterio de éxito:** `mipventax-domain >= 85 %` líneas (referencia actual: `~99.3 %`).
+
+### 3.7 Auditoría de dependencias y licencias (`TST-10`)
+```bash
+cargo deny --locked check
+```
+**Criterio de éxito:** `advisories ok, bans ok, licenses ok, sources ok` (con `[advisories] ignore = []`, **0 avisos RustSec**).
+
+### 3.8 Comprobación de que el árbol sigue limpio y sin secretos
+```bash
+git status -sb
+git diff --stat
+```
+Además, confirmar que los 14 `.md` de referencia no tienen modificaciones locales.
+
+---
+
+## 4. Paso 4 — Pruebas de humo para futuras fases (ejecutar solo cuando existan las carpetas)
+
+- **Cuando exista `crates/mipventax-cli` (`FAS-06`):**
+  ```bash
+  cargo run -p mipventax-cli --locked -- --help
+  ```
+- **Cuando exista `desktop/` (`FAS-07` — Tauri 2 + Svelte 5):**
+  ```bash
+  cd desktop && npm ci && npm run check && npm run build && cd ..
+  cargo tauri build
+  ```
+  Verificar además `DIS-07`: tamaño del binario desktop `< 15 MB`.
+- **Cuando exista `android/` (`FAS-08` — Kotlin/Compose):**
+  ```bash
+  ./android/gradlew -p android ktlintCheck testDebugUnitTest assembleDebug
+  ```
+- **Cuando exista `ios/` (`FAS-09` — SwiftUI, solo en macOS):**
+  ```bash
+  swiftlint lint --strict ios/
+  swift test --package-path ios
+  ```
+
+---
+
+## 5. Paso 5 — Pruebas de iOS a través de GitHub Actions (`macos-latest`)
+
+Si tu PC usa **Windows o Linux**, las compilaciones y pruebas de **iOS** se ejecutan en la nube mediante el *job* **`ios-macos`** definido en `.github/workflows/ci.yml` sobre `macos-latest` (Apple Silicon), el cual verifica:
+
+1. `plutil -lint generated/ios/es-CU.lproj/Localizable.strings` (validez de cadenas `es-CU` para iOS).
+2. `swiftc -typecheck` de `generated/ios/theme/MIPVentaXTheme.swift` contra el SDK real `iphonesimulator` (`arm64-apple-ios16.0-simulator`).
+3. `cargo test --workspace --locked` nativo en Apple Silicon (`aarch64-apple-darwin`), incluyendo `SQLCipher`, licencia, respaldo y multi-local.
+4. Compilación cruzada real de **todos** los crates Rust (incluyendo el código C de `SQLCipher 4.20.0`) para:
+   - `aarch64-apple-ios` (iPhone físico `arm64`)
+   - `aarch64-apple-ios-sim` (Simulador iOS en Apple Silicon)
+5. Cuando exista `ios/Package.swift` (`FAS-09+`): `swiftlint lint --strict ios/` y `swift test` / `xcodebuild`.
+
+### Comandos para que la IA verifique iOS vía `gh`
+```bash
+# 1) Comprobar autenticación en GitHub (si falla, pedir al usuario ejecutar `gh auth login`)
+gh auth status
+
+# 2) Listar los últimos runs de CI en la rama actual
+RAMA=$(git branch --show-current)
+gh run list --branch "$RAMA" --limit 5
+
+# 3) Disparar manualmente el workflow si se desea re-ejecutar iOS (workflow_dispatch)
+gh workflow run ci.yml --ref "$RAMA"
+
+# 4) Observar el run más reciente hasta que termine
+RUN_ID=$(gh run list --branch "$RAMA" --limit 1 --json databaseId --jq '.[0].databaseId')
+gh run watch "$RUN_ID" --interval 10 --exit-status
+
+# 5) Mostrar resumen por job (incluyendo `iOS y macOS`)
+gh run view "$RUN_ID" --json status,conclusion,jobs --jq '{status, conclusion, jobs: [.jobs[] | {name, conclusion}]}'
+
+# 6) Si algún job falló, revisar logs/anotaciones
+gh run view "$RUN_ID" --log-failed
+```
+
+*(Si una red restringida bloquea `--log-failed`, leer las anotaciones directamente:)*
+```bash
+for JID in $(gh run view "$RUN_ID" --json jobs --jq '.jobs[].databaseId'); do
+  gh api "repos/rmdvcd/MIPVentaX/check-runs/$JID/annotations" --jq '.[] | "[\(.annotation_level)] \(.title): \(.message)"'
+done
+```
+
+---
+
+## 6. Solución rápida de problemas frecuentes
+
+| Síntoma | Causa probable | Acción recomendada |
+|---|---|---|
+| `linker 'link.exe' not found` (Windows) | Faltan MSVC C++ Build Tools | Instalar Visual Studio Build Tools (`VCTools`) y abrir nueva terminal. |
+| `error: toolchain '1.100.1' is not installed` | `rustup` aún no bajó el toolchain fijado | Ejecutar `rustup toolchain install 1.100.1 -c rustfmt -c clippy -c llvm-tools-preview`. |
+| `failed to compile sqlcipher-src` | Falta compilador C (`cc` / `clang` / `cl.exe`) | Instalar `build-essential` (Linux), `xcode-select --install` (macOS) o `VCTools` (Windows). |
+| `cargo deny: failed to fetch advisory database` | Sin internet o proxy corporativo | Si estás offline en Cuba, ejecutar `cargo deny --offline --locked check` tras haber cacheado `~/.cargo/advisory-db` una vez. |
+| `the lock file Cargo.lock needs to be updated` | Dependencia modificada sin actualizar lockfile | No tocar `Cargo.toml` durante pruebas; revisar `git diff Cargo.toml Cargo.lock`. |
+| `gh: To get started with GitHub CLI, please run: gh auth login` | `gh` no autenticado | Pedir al usuario iniciar sesión interactivamente con `gh auth login`. |
+
+---
+
+## 7. Plantilla de reporte final que debe devolver la IA
+
+Al concluir, la IA entregará una tabla exacta como esta:
+
+```markdown
+### Reporte de verificación local — MIPVentaX
+- **SO / Arquitectura:** <resultado de uname / OSVersion>
+- **Rama / Commit:** <rama> @ <sha corto>
+- **Rust / Python:** <rustc --version> / <python3 --version>
+
+| Paso | Comando | Estado | Detalle / Métrica |
+|---|---|---|---|
+| i18n + tokens + WCAG AA | `generar_i18n.py` / `generar_tokens.py` | PASS / FAIL | ... |
+| Arquitectura + unittest | `verificar_arquitectura.py` + `unittest` | PASS / FAIL | ... |
+| Formato | `cargo fmt --all -- --check` | PASS / FAIL | ... |
+| Clippy estricto | `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS / FAIL | ... |
+| Tests workspace | `cargo test --workspace --locked` | PASS / FAIL | X passed, Y failed |
+| Licencia en release (`LIC-16`) | `cargo test --release -p mipventax-licencia --locked` | PASS / FAIL | ... |
+| Proptest 10⁶ | `propiedades_dinero --ignored` | PASS / FAIL | tiempo en s |
+| Cobertura `domain` | `cargo llvm-cov -p mipventax-domain` | PASS / FAIL | XX.XX % líneas |
+| Auditoría `cargo-deny` | `cargo deny --locked check` | PASS / FAIL | ... |
+| CI iOS (`macos-latest`) | Run `#<id>` (`ios-macos`) | PASS / FAIL / OMITIDO | ... |
+```

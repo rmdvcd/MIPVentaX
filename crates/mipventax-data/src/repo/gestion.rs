@@ -255,6 +255,56 @@ impl<'a> GestionRepo<'a> {
         Ok(salida)
     }
 
+    /// Lista todos los asientos de `movimiento_stock` de un local en orden cronológico (`BKP-10`).
+    pub fn listar_todos_movimientos_stock(
+        &self,
+        local_id: &LocalId,
+    ) -> AppResult<Vec<MovimientoStock>> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, operacion_id, local_id, item_id, delta_milesimas, tipo, motivo, \
+                 dispositivo_id, creado_en, sincronizado_en \
+                 FROM movimiento_stock WHERE local_id = ?1 \
+                 ORDER BY creado_en ASC, id ASC",
+            )
+            .map_err(|e| mapear_error(&e, "movimiento_stock"))?;
+        let filas = stmt
+            .query_map(params![local_id.as_str()], |f| {
+                Ok((
+                    f.get::<_, String>(0)?,
+                    f.get::<_, String>(1)?,
+                    f.get::<_, String>(2)?,
+                    f.get::<_, String>(3)?,
+                    f.get::<_, i64>(4)?,
+                    f.get::<_, String>(5)?,
+                    f.get::<_, Option<String>>(6)?,
+                    f.get::<_, String>(7)?,
+                    f.get::<_, i64>(8)?,
+                    f.get::<_, Option<i64>>(9)?,
+                ))
+            })
+            .map_err(|e| mapear_error(&e, "movimiento_stock"))?;
+        let mut salida = Vec::new();
+        for item in filas {
+            let (id, op, loc, itm, delta, tipo_s, mot, disp, creado_ms, sync_ms) =
+                item.map_err(|e| mapear_error(&e, "movimiento_stock"))?;
+            salida.push(MovimientoStock::nuevo(
+                EntidadId::parsear(id)?,
+                OperacionId::parsear(op)?,
+                LocalId::parsear(loc)?,
+                EntidadId::parsear(itm)?,
+                Cantidad::desde_milesimas(delta),
+                sql_a_tipo_stock(&tipo_s)?,
+                mot.as_deref(),
+                DispositivoId::parsear(disp)?,
+                Instante::desde_epoch_ms(creado_ms)?,
+                sync_ms.map(Instante::desde_epoch_ms).transpose()?,
+            )?);
+        }
+        Ok(salida)
+    }
+
     /// Marca un asiento como sincronizado por única vez (`NULL -> instante`).
     pub fn marcar_sincronizado(
         &self,

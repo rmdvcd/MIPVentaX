@@ -1,0 +1,20 @@
+# RUST-05, LIC-01..16, SEC-03, DIS-08
+[package]
+name = "mipventax-licencia"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Verificación offline de licencias Ed25519 para MIPVentaX (solo verifica, nunca firma)."
+
+[dependencies]
+mipventax-core = { workspace = true }
+mipventax-crypto = { workspace = true }
+mipventax-domain = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+zeroize = { workspace = true }
+
+[lints]
+workspace = true
