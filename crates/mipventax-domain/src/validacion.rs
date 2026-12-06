@@ -51,7 +51,7 @@ pub(crate) fn validar_ci_cubano(valor: &str) -> AppResult<String> {
     Ok(digitos)
 }
 
-/// Valida un número de tarjeta de cobro del negocio (16 dígitos para Transfermóvil/EnZona).
+/// Valida un número de tarjeta de cobro del negocio (16 dígitos para `Transfermóvil`/`EnZona`).
 pub(crate) fn validar_tarjeta_cobro(valor: &str) -> AppResult<String> {
     let digitos: String = valor
         .chars()

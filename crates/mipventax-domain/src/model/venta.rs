@@ -14,7 +14,7 @@ const MAX_VENDEDOR: usize = 80;
 const MAX_REFERENCIA_TX: usize = 64;
 const MAX_CANAL: usize = 32;
 
-/// Datos de una transferencia electrónica (Transfermóvil / EnZona, `MOD-02`).
+/// Datos de una transferencia electrónica (`Transfermóvil` / `EnZona`, `MOD-02`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DatosTransferencia {
     numero_transaccion: String,

@@ -1,5 +1,5 @@
 // DB-11, DB-12, MOD-10, MOD-11, SEC-07
-//! Perfil único del dispositivo y cuentas de cobro del negocio (Transfermóvil / EnZona).
+//! Perfil único del dispositivo y cuentas de cobro del negocio (`Transfermóvil` / `EnZona`).
 //!
 //! Nota PCI (`ipv-pos.md` §8.6): `TarjetaCobro` almacena únicamente tarjetas destino del
 //! **negocio** para generar QR de cobro por transferencia, jamás tarjetas de clientes.
