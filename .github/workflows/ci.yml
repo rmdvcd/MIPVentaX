@@ -62,12 +62,29 @@ jobs:
               assert p.is_file() and p.stat().st_size > 0, f"Falta ícono: {p}"
           print(f"OK DIS-01/SEC-05: v{ver}, targets={sorted(targets)}, contentProtected=true")
           PY
+      - name: Verificar seguridad y tokens Android (ARQ-05 / ARQ-10 / SEC-01 / SEC-05)
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+          assert "android.permission.INTERNET" not in manifest, "ARQ-05: permiso INTERNET prohibido en Android MVP"
+          assert 'android:allowBackup="false"' in manifest, "SEC-01: allowBackup debe ser false"
+          main_act = Path("android/app/src/main/java/cu/mipventax/android/MainActivity.kt").read_text(encoding="utf-8")
+          assert "FLAG_SECURE" in main_act, "SEC-05: MainActivity debe aplicar FLAG_SECURE"
+          hex_rx = re.compile(r"Color\s*\(\s*0x[0-9A-Fa-f]{6,8}\s*\)")
+          for kt in Path("android/app/src/main/java/cu/mipventax/android").rglob("*.kt"):
+              txt = kt.read_text(encoding="utf-8")
+              assert not hex_rx.search(txt), f"ARQ-10: color hex literal en {kt}"
+          print("OK Android estático: sin INTERNET, allowBackup=false, FLAG_SECURE, 0 hex literales")
+          PY
       - name: Ejecutar tests unitarios de herramientas
         run: python3 -m unittest discover -s tools -p 'test_*.py' -v
       - name: Detectar plataformas móviles presentes
         id: detectar
         run: |
-          if [ -d android ] && [ -f android/gradlew ]; then
+          if [ -d android ] && [ -f android/settings.gradle.kts ]; then
             echo "tiene_android=true" >> "$GITHUB_OUTPUT"
           else
             echo "tiene_android=false" >> "$GITHUB_OUTPUT"
@@ -447,15 +464,145 @@ jobs:
         if: hashFiles('ios/Package.swift') != ''
         run: swift test --package-path ios
 
-  ktlint:
-    name: Android ktlint (FAS-08+)
+  android:
+    name: Android MVP (NDK 3-ABI · UniFFI · ktlint · Compose/ATF TST-06 · 18m TST-09 · APK+AAB DIS-02)
     needs: generadores-y-arquitectura
     if: needs.generadores-y-arquitectura.outputs.tiene_android == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Ejecutar ktlint
-        run: ./android/gradlew -p android ktlintCheck
+      - name: Configurar JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Configurar Gradle 8.11.1 y caché
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: Instalar toolchain Rust 1.100.1 + 3 targets Android (FFI-06)
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android-ndk
+      - name: Instalar cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+      - name: Compilar jniLibs 3-ABI (arm64-v8a · armeabi-v7a · x86_64) y binding Kotlin UniFFI (FFI-06)
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_NDK_HOME:-}" ] && [ -n "${ANDROID_NDK_LATEST_HOME:-}" ]; then
+            export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          fi
+          if [ -z "${ANDROID_NDK_HOME:-}" ] || [ ! -d "${ANDROID_NDK_HOME}" ]; then
+            export ANDROID_NDK_HOME=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk" -maxdepth 1 -mindepth 1 -type d 2>/dev/null | sort -V | tail -n 1 || true)
+          fi
+          echo "Usando ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-NO_ENCONTRADO}"
+          if ! bash tools/construir_android_jnilibs.sh android/app/src/main/jniLibs android/app/src/main/java release > /tmp/android-ndk.log 2>&1; then
+            cat /tmp/android-ndk.log
+            tail -n 30 /tmp/android-ndk.log | awk '
+              { buf = (buf == "" ? $0 : buf " || " $0); if (NR % 5 == 0) { print buf; buf = "" } }
+              END { if (buf != "") print buf }
+            ' | head -n 6 | while IFS= read -r line; do
+              echo "::error title=android-ndk::$line"
+            done
+            exit 1
+          fi
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            SO="android/app/src/main/jniLibs/${abi}/libmipventax_ffi.so"
+            test -s "$SO"
+          done
+          test -s android/app/src/main/java/cu/mipventax/core/mipventax_ffi.kt
+          tams=$(du -h android/app/src/main/jniLibs/*/libmipventax_ffi.so | tr '\n' ' ')
+          echo "::notice title=android-ndk::3 ABIs release + cu.mipventax.core OK: ${tams}"
+      - name: Lint Kotlin (ktlintCheck)
+        working-directory: android
+        run: |
+          set -o pipefail
+          if ! gradle ktlintCheck --no-daemon > /tmp/ktlint.log 2>&1; then
+            cat /tmp/ktlint.log
+            grep -E '\.kt:[0-9]+:' /tmp/ktlint.log | head -n 30 | awk '
+              { buf = (buf == "" ? $0 : buf " || " $0); if (NR % 5 == 0) { print buf; buf = "" } }
+              END { if (buf != "") print buf }
+            ' | head -n 6 | while IFS= read -r line; do
+              echo "::error title=ktlint::$line"
+            done
+            exit 1
+          fi
+          echo "::notice title=ktlint::ktlintCheck OK (0 infracciones)"
+      - name: Tests unitarios, seguridad AEAD, rendimiento 18 meses (TST-09) y Compose UI + a11y (TST-06)
+        working-directory: android
+        run: |
+          set -o pipefail
+          if ! gradle testDebugUnitTest --no-daemon --info > /tmp/android-test.log 2>&1; then
+            cat /tmp/android-test.log | tail -n 200
+            grep -E '(FAILED|Exception|AssertionError|e: file://)' /tmp/android-test.log | head -n 30 | awk '
+              { buf = (buf == "" ? $0 : buf " || " $0); if (NR % 5 == 0) { print buf; buf = "" } }
+              END { if (buf != "") print buf }
+            ' | head -n 6 | while IFS= read -r line; do
+              echo "::error title=android-test::$line"
+            done
+            exit 1
+          fi
+          grep -E 'TST-09 Android OK:' /tmp/android-test.log || true
+          perf=$(grep -E 'TST-09 Android OK:' /tmp/android-test.log | tail -n 1 || echo "TST-09 OK")
+          echo "::notice title=android-tests::testDebugUnitTest OK | ${perf}"
+      - name: Compilar APK debug y verificar las 3 librerías .so embebidas (FFI-06)
+        working-directory: android
+        run: |
+          set -euo pipefail
+          gradle assembleDebug --no-daemon > /tmp/apk-dbg.log 2>&1 || { cat /tmp/apk-dbg.log | tail -n 120; exit 1; }
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          unzip -l "$APK" | grep -q 'lib/arm64-v8a/libmipventax_ffi.so'
+          unzip -l "$APK" | grep -q 'lib/armeabi-v7a/libmipventax_ffi.so'
+          unzip -l "$APK" | grep -q 'lib/x86_64/libmipventax_ffi.so'
+          tam=$(du -h "$APK" | awk '{print $1}')
+          echo "::notice title=android-debug-apk::app-debug.apk (${tam}) con 3 ABIs libmipventax_ffi.so OK"
+      - name: Compilar APK y AAB release firmados con keystore efímero de CI (DIS-02)
+        working-directory: android
+        run: |
+          set -euo pipefail
+          KS="/tmp/mipventax-ci-ephemeral.jks"
+          rm -f "$KS"
+          keytool -genkeypair -v -keystore "$KS" -storetype PKCS12 \
+            -keyalg RSA -keysize 2048 -validity 365 \
+            -alias mipventax-ci \
+            -storepass mipventax-ci-pass \
+            -keypass mipventax-ci-pass \
+            -dname "CN=MIPVentaX CI, OU=QA, O=MIPVentaX, L=La Habana, C=CU" >/dev/null 2>&1
+          export MIPVENTAX_KEYSTORE_PATH="$KS"
+          export MIPVENTAX_KEYSTORE_PASSWORD="mipventax-ci-pass"
+          export MIPVENTAX_KEY_ALIAS="mipventax-ci"
+          export MIPVENTAX_KEY_PASSWORD="mipventax-ci-pass"
+          if ! gradle assembleRelease bundleRelease --no-daemon > /tmp/apk-rel.log 2>&1; then
+            cat /tmp/apk-rel.log | tail -n 150
+            grep -E '(ERROR:|FAILURE:|Missing classes|R8|Exception)' /tmp/apk-rel.log | head -n 24 | awk '
+              { buf = (buf == "" ? $0 : buf " || " $0); if (NR % 4 == 0) { print buf; buf = "" } }
+              END { if (buf != "") print buf }
+            ' | head -n 6 | while IFS= read -r line; do
+              echo "::error title=android-release::$line"
+            done
+            rm -f "$KS"
+            exit 1
+          fi
+          APK_REL="app/build/outputs/apk/release/app-release.apk"
+          AAB_REL="app/build/outputs/bundle/release/app-release.aab"
+          test -s "$APK_REL"
+          test -s "$AAB_REL"
+          jarsigner -verify "$APK_REL" >/dev/null
+          jarsigner -verify "$AAB_REL" >/dev/null
+          unzip -l "$APK_REL" | grep -q 'lib/arm64-v8a/libmipventax_ffi.so'
+          unzip -l "$APK_REL" | grep -q 'lib/armeabi-v7a/libmipventax_ffi.so'
+          unzip -l "$APK_REL" | grep -q 'lib/x86_64/libmipventax_ffi.so'
+          tam_apk=$(du -h "$APK_REL" | awk '{print $1}')
+          tam_aab=$(du -h "$AAB_REL" | awk '{print $1}')
+          rm -f "$KS"
+          echo "::notice title=android-release::app-release.apk (${tam_apk}) + app-release.aab (${tam_aab}) firmados + R8 OK (keystore efímero CI)"
 
   swiftlint:
     name: iOS swiftlint (FAS-09+)

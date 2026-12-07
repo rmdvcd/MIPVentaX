@@ -168,6 +168,7 @@ def verificar_repositorio(raiz: Path) -> list[str]:
         "playwright-report",
         "test-results",
         "build",
+        ".gradle",
     }
     if archivo_version.exists():
         version_canonica = archivo_version.read_text(encoding="utf-8").strip()
@@ -226,6 +227,8 @@ def verificar_repositorio(raiz: Path) -> list[str]:
             if archivo.suffix not in {".kt", ".kts", ".swift", ".ts", ".tsx", ".js", ".svelte", ".vue"}:
                 continue
             rel = archivo.relative_to(raiz).as_posix()
+            if rel.endswith("cu/mipventax/core/mipventax_ffi.kt"):
+                continue
             texto = archivo.read_text(encoding="utf-8", errors="ignore")
             if PATRON_PERSISTENCIA_UI.search(texto):
                 errores.append(f"[ARQ-04] Persistencia nativa prohibida en UI: {rel}")

@@ -1,0 +1,222 @@
+package cu.mipventax.android
+
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import cu.mipventax.android.datos.LicenciaUi
+import cu.mipventax.android.datos.ModoUsoUi
+import cu.mipventax.android.datos.RolUi
+import cu.mipventax.android.datos.RutaApp
+import cu.mipventax.android.datos.SeleccionLocalUi
+import cu.mipventax.android.estado.AppViewModel
+import cu.mipventax.android.ui.AppMIPVentaX
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * TST-06 — Pruebas automatizadas de UI Jetpack Compose, flujos críticos, roles,
+ * bloqueo de licencia, FLAG_SECURE (SEC-05), ausencia de INTERNET (ARQ-05) y accesibilidad (>= 48 dp + labels).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w412dp-h915dp-xxhdpi")
+class ComposeUiYA11yTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private fun crearVm(
+        fake: RepositorioNucleoFalso = RepositorioNucleoFalso(),
+        onFlagSecure: (Boolean) -> Unit = {},
+    ): AppViewModel {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val vm = AppViewModel(
+            puente = fake,
+            onFlagSecureCambio = onFlagSecure,
+            scope = scope,
+        )
+        runBlocking { vm.inicializarSuspend() }
+        return vm
+    }
+
+    @Test
+    fun manifest_sin_permiso_internet_y_allow_backup_false() {
+        val ctx = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val pm = ctx.packageManager
+        val pkgInfo = pm.getPackageInfo(ctx.packageName, android.content.pm.PackageManager.GET_PERMISSIONS)
+        val permisos = pkgInfo.requestedPermissions?.toList().orEmpty()
+        assertFalse("ARQ-05 violado: permiso INTERNET declarado", permisos.contains(android.Manifest.permission.INTERNET))
+        val appFlags = ctx.applicationInfo.flags
+        assertEquals(0, appFlags and android.content.pm.ApplicationInfo.FLAG_ALLOW_BACKUP)
+    }
+
+    @Test
+    fun flujo_pos_abrir_turno_vender_efectivo_y_cerrar_cuadrado() {
+        val fake = RepositorioNucleoFalso()
+        val vm = crearVm(fake)
+
+        compose.setContent {
+            AppMIPVentaX(vm = vm, rutaRespaldoSugerida = "/tmp/respaldo.mipventax")
+        }
+
+        // Inicio muestra KPI y gráfico 18 meses
+        compose.onNodeWithTag("vista-inicio").assertIsDisplayed()
+        compose.onNodeWithTag("kpi-ventas-total").assertIsDisplayed()
+        verificarAccesibilidadBasica("Inicio")
+
+        // Ir a Turno y abrir turno
+        compose.onNodeWithTag("nav-turno").performClick()
+        compose.onNodeWithTag("btn-abrir-turno").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertTrue("El turno debe quedar abierto", vm.estado.value.turnoAbierto != null)
+
+        // Ir a Venta, añadir producto, retener y recuperar orden, cobrar en efectivo
+        compose.onNodeWithTag("nav-venta").performClick()
+        compose.onNodeWithTag("pos-prod-prod-1").performScrollTo().performClick()
+        compose.onNodeWithTag("btn-retener-orden").performScrollTo().performClick()
+        assertEquals(1, vm.estado.value.ordenesRetenidas.size)
+
+        compose.onNodeWithTag("recuperar-Orden #1").performScrollTo().performClick()
+        compose.onNodeWithTag("pos-efectivo-recibido").performScrollTo().performTextInput("200")
+        compose.onNodeWithTag("btn-cobrar").performScrollTo().performClick()
+        compose.waitForIdle()
+
+        assertEquals(1, fake.ventas.size)
+        assertEquals(12_000L, fake.ventas.first().totalCentavos)
+        compose.onNodeWithTag("modal-recibo").assertIsDisplayed()
+        compose.onNodeWithText("Nueva venta").performClick()
+
+        // Volver a Turno, cuadrar auto y cerrar turno
+        compose.onNodeWithTag("nav-turno").performClick()
+        compose.onNodeWithTag("btn-cuadrar-auto").performScrollTo().performClick()
+        compose.onNodeWithTag("btn-cerrar-turno").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(null, vm.estado.value.turnoAbierto)
+        vm.close()
+    }
+
+    @Test
+    fun venta_transferencia_extrae_sms_offline() {
+        val fake = RepositorioNucleoFalso()
+        runBlocking { fake.abrirTurno("loc-1", "Carlos", 100_000L) }
+        val vm = crearVm(fake)
+
+        compose.setContent {
+            AppMIPVentaX(vm = vm, rutaRespaldoSugerida = "/tmp/respaldo.mipventax")
+        }
+
+        vm.navegar(RutaApp.VENTA)
+        compose.onNodeWithTag("pos-prod-prod-2").performScrollTo().performClick()
+        compose.onNodeWithTag("pago-transferencia").performScrollTo().performClick()
+        compose.onNodeWithTag("pos-sms").performScrollTo().performTextInput("Transfermóvil Ref: TM202612060999 51234567")
+        compose.onNodeWithTag("btn-extraer-sms").performScrollTo().performClick()
+        compose.onNodeWithTag("btn-cobrar").performScrollTo().performClick()
+        compose.waitForIdle()
+
+        assertEquals(1, fake.ventas.size)
+        val mp = fake.ventas.first().metodoPago as cu.mipventax.android.datos.MetodoPagoUi.Transferencia
+        assertEquals("TM202612060999", mp.numeroTransaccion)
+        assertEquals("Transfermóvil", mp.canal)
+        vm.close()
+    }
+
+    @Test
+    fun licencia_vencida_bloquea_operacion_pero_permite_respaldo() {
+        val fake = RepositorioNucleoFalso(
+            licenciaInicial = LicenciaUi.TrialExpired(1_796_000_000_000L, bloquea = true),
+        )
+        val vm = crearVm(fake)
+
+        compose.setContent {
+            AppMIPVentaX(vm = vm, rutaRespaldoSugerida = "/tmp/respaldo.mipventax")
+        }
+
+        compose.onNodeWithTag("bloqueo-licencia").assertIsDisplayed()
+        compose.onNodeWithText("Exportar respaldo cifrado").performClick()
+        compose.onNodeWithTag("vista-respaldo").assertIsDisplayed()
+        vm.close()
+    }
+
+    @Test
+    fun rol_secundaria_bloquea_rutas_restringidas_y_flag_secure_es_configurable() {
+        val fake = RepositorioNucleoFalso()
+        val cambiosFlag = mutableListOf<Boolean>()
+        val vm = crearVm(fake) { cambiosFlag.add(it) }
+
+        compose.setContent {
+            AppMIPVentaX(vm = vm, rutaRespaldoSugerida = "/tmp/respaldo.mipventax")
+        }
+
+        // Vista consolidada multi-local disponible para Principal
+        vm.seleccionarLocal(SeleccionLocalUi.TodosLosLocales)
+        compose.waitForIdle()
+        compose.onNodeWithTag("tabla-consolidado").performScrollTo().assertIsDisplayed()
+
+        // SEC-05: FLAG_SECURE activo por defecto, toggleable desde Ajustes
+        vm.navegar(RutaApp.AJUSTES)
+        compose.onNodeWithTag("switch-flag-secure").performScrollTo().performClick()
+        assertEquals(listOf(false), cambiosFlag)
+        assertFalse(vm.estado.value.flagSecureActivo)
+
+        // Cambio a rol Secundaria impide navegar a Locales / Licencia / Respaldo
+        vm.cambiarRolYModo(ModoUsoUi.MULTIUSUARIO, RolUi.SECUNDARIA, "loc-1")
+        compose.waitForIdle()
+        assertFalse(vm.estado.value.esPrincipal)
+        vm.navegar(RutaApp.LOCALES)
+        assertEquals(RutaApp.INICIO, vm.estado.value.ruta)
+        assertTrue(compose.onAllNodesWithTag("selector-local").fetchSemanticsNodes().isEmpty())
+        vm.close()
+    }
+
+    /**
+     * TST-06 / UI-14 — Audita el árbol semántico Compose:
+     * 1) Todo nodo clickable con tamaño visible cumple touch target >= 48 dp (tolerancia 1 dp).
+     * 2) Todo nodo clickable expone texto o contentDescription (legible por TalkBack).
+     */
+    private fun verificarAccesibilidadBasica(pantalla: String) {
+        val raiz = compose.onRoot(useUnmergedTree = false).fetchSemanticsNode()
+        val density = compose.density.density
+        val minPx = with(compose.density) { 47.dp.toPx() }
+        val cola = ArrayDeque<androidx.compose.ui.semantics.SemanticsNode>()
+        cola.add(raiz)
+
+        while (cola.isNotEmpty()) {
+            val nodo = cola.removeFirst()
+            val cfg = nodo.config
+            if (SemanticsActions.OnClick in cfg) {
+                val bounds = nodo.boundsInRoot
+                if (bounds.width > 0f && bounds.height > 0f) {
+                    assertTrue(
+                        "[$pantalla] Touch target < 48 dp (${bounds.width / density}×${bounds.height / density} dp) en nodo id=${nodo.id}",
+                        bounds.height >= minPx && bounds.width >= minPx,
+                    )
+                }
+                val tieneTexto = SemanticsProperties.Text in cfg && cfg[SemanticsProperties.Text].isNotEmpty()
+                val tieneDesc = SemanticsProperties.ContentDescription in cfg && cfg[SemanticsProperties.ContentDescription].isNotEmpty()
+                assertTrue(
+                    "[$pantalla] Nodo clickable sin etiqueta accesible (id=${nodo.id})",
+                    tieneTexto || tieneDesc,
+                )
+            }
+            cola.addAll(nodo.children)
+        }
+    }
+}

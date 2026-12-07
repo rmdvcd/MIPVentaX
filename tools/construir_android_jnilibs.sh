@@ -22,6 +22,7 @@ fi
 mkdir -p "$JNI_OUT" "$KT_OUT"
 
 cargo ndk \
+  --platform "${ANDROID_PLATFORM:-26}" \
   -t arm64-v8a \
   -t armeabi-v7a \
   -t x86_64 \

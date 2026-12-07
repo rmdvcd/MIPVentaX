@@ -1,0 +1,547 @@
+// FFI-01, FFI-02, FFI-03, FFI-05, FFI-06 — Adaptador fino hacia `cu.mipventax.core.MipVentaXCore` (UniFFI).
+package cu.mipventax.android.datos
+
+import cu.mipventax.core.AbrirTurnoEntrada
+import cu.mipventax.core.CerrarTurnoEntrada
+import cu.mipventax.core.ClienteFijoDto
+import cu.mipventax.core.ConfigCoreDto
+import cu.mipventax.core.ConsolidadoDto
+import cu.mipventax.core.CrearClienteEntrada
+import cu.mipventax.core.CrearInsumoEntrada
+import cu.mipventax.core.CrearProductoEntrada
+import cu.mipventax.core.CrearServicioEntrada
+import cu.mipventax.core.DenominacionConteoDto
+import cu.mipventax.core.DestinoRaizDto
+import cu.mipventax.core.DetalleVentaDto
+import cu.mipventax.core.EstadoLicenciaDto
+import cu.mipventax.core.EstadoTurnoDto
+import cu.mipventax.core.InfoNucleoDto
+import cu.mipventax.core.InsumoDto
+import cu.mipventax.core.LineaVentaEntrada
+import cu.mipventax.core.LocalActivoDto
+import cu.mipventax.core.LocalDto
+import cu.mipventax.core.MetodoPagoDto
+import cu.mipventax.core.MipVentaXCore
+import cu.mipventax.core.MipVentaXException
+import cu.mipventax.core.ModoUsoDto
+import cu.mipventax.core.PerfilDto
+import cu.mipventax.core.PrecioHistoricoDto
+import cu.mipventax.core.ProductoDto
+import cu.mipventax.core.RegistrarVentaEntrada
+import cu.mipventax.core.RegistroAuditoriaDto
+import cu.mipventax.core.ResultadoProductoDto
+import cu.mipventax.core.ResultadoRespaldoDto
+import cu.mipventax.core.ResumenLocalDto
+import cu.mipventax.core.RolDto
+import cu.mipventax.core.ServicioDto
+import cu.mipventax.core.TarjetaCobroDto
+import cu.mipventax.core.TelefonoCobroDto
+import cu.mipventax.core.TipoLicenciaDto
+import cu.mipventax.core.TurnoDto
+import cu.mipventax.core.VentaDto
+import cu.mipventax.core.generarClaveBdHex
+import cu.mipventax.core.verificarPanicSafety as ffiVerificarPanicSafety
+
+class RepositorioNucleoFfi(
+    private val core: MipVentaXCore,
+) : PuenteNucleo {
+    companion object {
+        fun abrir(
+            rutaBd: String?,
+            claveBdHex: String,
+            deviceId: String,
+            rol: RolUi = RolUi.PRINCIPAL,
+            modoUso: ModoUsoUi = ModoUsoUi.MONO_USUARIO,
+            localAsignadoId: String? = null,
+        ): RepositorioNucleoFfi = ejecutarSync {
+            val core = MipVentaXCore(
+                ConfigCoreDto(
+                    rutaBd = rutaBd,
+                    claveBdHex = claveBdHex,
+                    rol = rol.aDto(),
+                    modoUso = modoUso.aDto(),
+                    localAsignadoId = localAsignadoId,
+                    deviceId = deviceId,
+                    directorioTrustJson = null,
+                    epochMsFijo = null,
+                ),
+            )
+            RepositorioNucleoFfi(core)
+        }
+
+        fun generarLlaveHex(): String = ejecutarSync { generarClaveBdHex() }
+    }
+
+    override suspend fun infoNucleo(): InfoUi = ejecutar { core.infoNucleo().aUi() }
+
+    override suspend fun cambiarRolYModo(
+        nuevoModo: ModoUsoUi,
+        nuevoRol: RolUi,
+        localAsignadoId: String?,
+    ): InfoUi = ejecutar {
+        core.cambiarRolYModo(nuevoModo.aDto(), nuevoRol.aDto(), localAsignadoId).aUi()
+    }
+
+    override suspend fun verificarPanicSafety(detonar: Boolean): String = ejecutar {
+        ffiVerificarPanicSafety(detonar)
+    }
+
+    override suspend fun crearLocal(nombre: String, direccion: String?): LocalUi = ejecutar {
+        core.crearLocal(nombre, direccion).aUi()
+    }
+
+    override suspend fun editarLocal(
+        localId: String,
+        nuevoNombre: String,
+        nuevaDireccion: String?,
+    ): LocalUi = ejecutar {
+        core.editarLocal(localId, nuevoNombre, nuevaDireccion).aUi()
+    }
+
+    override suspend fun desactivarLocal(localId: String) = ejecutar {
+        core.desactivarLocal(localId)
+    }
+
+    override suspend fun listarLocales(soloActivos: Boolean): List<LocalUi> = ejecutar {
+        core.listarLocales(soloActivos).map { it.aUi() }
+    }
+
+    override suspend fun obtenerLocalActivo(): SeleccionLocalUi = ejecutar {
+        core.obtenerLocalActivo().aUi()
+    }
+
+    override suspend fun seleccionarLocalActivo(seleccion: SeleccionLocalUi) = ejecutar {
+        core.seleccionarLocalActivo(seleccion.aDto())
+    }
+
+    override suspend fun resumenLocal(localId: String, desdeMs: Long, hastaMs: Long): ResumenLocalUi = ejecutar {
+        core.resumenLocal(localId, desdeMs, hastaMs).aUi()
+    }
+
+    override suspend fun consolidado(desdeMs: Long, hastaMs: Long, soloActivos: Boolean): ConsolidadoUi = ejecutar {
+        core.consolidado(desdeMs, hastaMs, soloActivos).aUi()
+    }
+
+    override suspend fun crearProducto(
+        localId: String,
+        categoria: String,
+        nombre: String,
+        codigoBarras: String?,
+        precioCostoCentavos: Long,
+        precioVentaCentavos: Long,
+        cantidadMilesimas: Long,
+    ): ResultadoProductoUi = ejecutar {
+        core.crearProducto(
+            CrearProductoEntrada(
+                localId = localId,
+                categoria = categoria,
+                nombre = nombre,
+                codigoBarras = codigoBarras,
+                precioCostoCentavos = precioCostoCentavos,
+                precioVentaCentavos = precioVentaCentavos,
+                cantidadMilesimas = cantidadMilesimas,
+            ),
+        ).aUi()
+    }
+
+    override suspend fun listarProductos(localId: String, soloActivos: Boolean): List<ProductoUi> = ejecutar {
+        core.listarProductos(localId, soloActivos).map { it.aUi() }
+    }
+
+    override suspend fun cambiarPrecio(
+        localId: String,
+        productoId: String,
+        nuevoPrecioCentavos: Long,
+    ): ResultadoProductoUi = ejecutar {
+        core.cambiarPrecioProducto(localId, productoId, nuevoPrecioCentavos).aUi()
+    }
+
+    override suspend fun historialPrecios(localId: String, productoId: String): List<PrecioHistoricoUi> = ejecutar {
+        core.listarHistorialPrecios(localId, productoId).map { it.aUi() }
+    }
+
+    override suspend fun crearInsumo(
+        localId: String,
+        nombre: String,
+        unidad: String,
+        costoCentavos: Long,
+        cantidadMilesimas: Long,
+    ): InsumoUi = ejecutar {
+        core.crearInsumo(
+            CrearInsumoEntrada(
+                localId = localId,
+                nombre = nombre,
+                unidad = unidad,
+                costoCentavos = costoCentavos,
+                cantidadMilesimas = cantidadMilesimas,
+            ),
+        ).aUi()
+    }
+
+    override suspend fun listarInsumos(localId: String, soloActivos: Boolean): List<InsumoUi> = ejecutar {
+        core.listarInsumos(localId, soloActivos).map { it.aUi() }
+    }
+
+    override suspend fun crearServicio(localId: String, nombre: String, precioCentavos: Long): ServicioUi = ejecutar {
+        core.crearServicio(
+            CrearServicioEntrada(
+                localId = localId,
+                nombre = nombre,
+                precioCentavos = precioCentavos,
+            ),
+        ).aUi()
+    }
+
+    override suspend fun listarServicios(localId: String, soloActivos: Boolean): List<ServicioUi> = ejecutar {
+        core.listarServicios(localId, soloActivos).map { it.aUi() }
+    }
+
+    override suspend fun abrirTurno(
+        localId: String,
+        abiertoPor: String,
+        fondoInicialCentavos: Long,
+    ): TurnoUi = ejecutar {
+        core.abrirTurno(AbrirTurnoEntrada(localId, abiertoPor, fondoInicialCentavos)).aUi()
+    }
+
+    override suspend fun obtenerTurnoAbierto(localId: String): TurnoUi? = ejecutar {
+        core.obtenerTurnoAbierto(localId)?.aUi()
+    }
+
+    override suspend fun listarTurnos(localId: String): List<TurnoUi> = ejecutar {
+        core.listarTurnos(localId).map { it.aUi() }
+    }
+
+    override suspend fun cerrarTurno(
+        localId: String,
+        turnoId: String,
+        cerradoPor: String,
+        billetes: List<DenominacionConteoUi>,
+        monedasCentavos: Long,
+    ): TurnoUi = ejecutar {
+        core.cerrarTurno(
+            CerrarTurnoEntrada(
+                localId = localId,
+                turnoId = turnoId,
+                cerradoPor = cerradoPor,
+                billetes = billetes.map { DenominacionConteoDto(it.pesos, it.cantidad.coerceAtLeast(0).toUInt()) },
+                monedasCentavos = monedasCentavos,
+            ),
+        ).aUi()
+    }
+
+    override suspend fun registrarVenta(
+        operacionId: String,
+        localId: String,
+        turnoId: String,
+        metodoPago: MetodoPagoUi,
+        lineas: List<LineaVentaReq>,
+        clienteFijoId: String?,
+        vendedor: String,
+    ): VentaUi = ejecutar {
+        core.registrarVenta(
+            RegistrarVentaEntrada(
+                operacionId = operacionId,
+                localId = localId,
+                turnoId = turnoId,
+                metodoPago = metodoPago.aDto(),
+                lineas = lineas.map {
+                    LineaVentaEntrada(it.productoId, it.cantidadMilesimas, it.precioUnitarioCentavos)
+                },
+                clienteFijoId = clienteFijoId,
+                vendedor = vendedor,
+            ),
+        ).aUi()
+    }
+
+    override suspend fun listarVentas(localId: String, desdeMs: Long, hastaMs: Long): List<VentaUi> = ejecutar {
+        core.listarVentasRango(localId, desdeMs, hastaMs).map { it.aUi() }
+    }
+
+    override suspend fun crearCliente(
+        localId: String,
+        nombre: String,
+        ci: String,
+        telefono: String?,
+    ): ClienteUi = ejecutar {
+        core.crearCliente(CrearClienteEntrada(localId, nombre, ci, telefono)).aUi()
+    }
+
+    override suspend fun listarClientes(localId: String, soloActivos: Boolean): List<ClienteUi> = ejecutar {
+        core.listarClientes(localId, soloActivos).map { it.aUi() }
+    }
+
+    override suspend fun obtenerPerfil(): PerfilUi? = ejecutar {
+        core.obtenerPerfil()?.aUi()
+    }
+
+    override suspend fun guardarPerfil(perfil: PerfilUi): PerfilUi = ejecutar {
+        core.guardarPerfil(perfil.aDto()).aUi()
+    }
+
+    override suspend fun guardarTarjeta(localId: String, numero: String, etiqueta: String): TarjetaUi = ejecutar {
+        core.guardarTarjetaCobro(localId, numero, etiqueta).aUi()
+    }
+
+    override suspend fun listarTarjetas(localId: String): List<TarjetaUi> = ejecutar {
+        core.listarTarjetasCobro(localId).map { it.aUi() }
+    }
+
+    override suspend fun guardarTelefono(localId: String, numero: String, etiqueta: String): TelefonoUi = ejecutar {
+        core.guardarTelefonoCobro(localId, numero, etiqueta).aUi()
+    }
+
+    override suspend fun listarTelefonos(localId: String): List<TelefonoUi> = ejecutar {
+        core.listarTelefonosCobro(localId).map { it.aUi() }
+    }
+
+    override suspend fun estadoLicencia(): LicenciaUi = ejecutar {
+        core.estadoLicencia().aUi()
+    }
+
+    override suspend fun iniciarTrial(): LicenciaUi = ejecutar {
+        core.iniciarTrial().aUi()
+    }
+
+    override suspend fun activarLicencia(entrada: String): LicenciaUi = ejecutar {
+        core.activarLicencia(entrada).aUi()
+    }
+
+    override suspend fun exportarRespaldoArchivo(rutaDestino: String, contrasena: String): RespaldoUi = ejecutar {
+        core.exportarRespaldoArchivo(rutaDestino, contrasena).aUi()
+    }
+
+    override suspend fun importarRespaldoArchivo(rutaOrigen: String, contrasena: String?): RespaldoUi = ejecutar {
+        core.importarRespaldoArchivo(rutaOrigen, contrasena).aUi()
+    }
+
+    override suspend fun listarAuditoria(localId: String): List<AuditoriaUi> = ejecutar {
+        core.listarAuditoria(localId).map { it.aUi() }
+    }
+
+    override fun close() {
+        runCatching { core.cerrar() }
+        runCatching { core.close() }
+    }
+}
+
+private inline fun <T> ejecutarSync(bloque: () -> T): T = try {
+    bloque()
+} catch (err: MipVentaXException) {
+    throw ExcepcionNucleoUi(err.aErrorUi())
+}
+
+private suspend inline fun <T> ejecutar(crossinline bloque: suspend () -> T): T = try {
+    bloque()
+} catch (err: MipVentaXException) {
+    throw ExcepcionNucleoUi(err.aErrorUi())
+}
+
+private fun MipVentaXException.aErrorUi(): ErrorUi = when (this) {
+    is MipVentaXException.Validacion -> ErrorUi(code, "validacion", mensaje, reintentable)
+    is MipVentaXException.Negocio -> ErrorUi(code, "negocio", mensaje, reintentable)
+    is MipVentaXException.Seguridad -> ErrorUi(code, "seguridad", mensaje, reintentable)
+    is MipVentaXException.Infraestructura -> ErrorUi(code, "infraestructura", mensaje, reintentable)
+}
+
+private fun RolUi.aDto() = if (this == RolUi.PRINCIPAL) RolDto.PRINCIPAL else RolDto.SECUNDARIA
+private fun RolDto.aUi() = if (this == RolDto.PRINCIPAL) RolUi.PRINCIPAL else RolUi.SECUNDARIA
+private fun ModoUsoUi.aDto() = if (this == ModoUsoUi.MONO_USUARIO) ModoUsoDto.MONO_USUARIO else ModoUsoDto.MULTIUSUARIO
+private fun ModoUsoDto.aUi() = if (this == ModoUsoDto.MONO_USUARIO) ModoUsoUi.MONO_USUARIO else ModoUsoUi.MULTIUSUARIO
+
+private fun InfoNucleoDto.aUi() = InfoUi(
+    version = version,
+    versionEsquema = versionEsquema.toInt(),
+    rol = rol.aUi(),
+    modoUso = modoUso.aUi(),
+    cerrado = cerrado,
+    zonaHoraria = zonaHoraria,
+    modoDesarrolloDisponible = modoDesarrolloDisponible,
+    resumenDispositivo = resumenDispositivo,
+)
+
+private fun LocalDto.aUi() = LocalUi(id, nombre, direccion, activo, creadoEnMs)
+
+private fun LocalActivoDto.aUi(): SeleccionLocalUi = when (this) {
+    is LocalActivoDto.Unico -> SeleccionLocalUi.Unico(localId)
+    is LocalActivoDto.TodosLosLocales -> SeleccionLocalUi.TodosLosLocales
+}
+
+private fun SeleccionLocalUi.aDto(): LocalActivoDto = when (this) {
+    is SeleccionLocalUi.Unico -> LocalActivoDto.Unico(localId)
+    SeleccionLocalUi.TodosLosLocales -> LocalActivoDto.TodosLosLocales
+}
+
+private fun ResumenLocalDto.aUi() = ResumenLocalUi(
+    localId = localId,
+    nombre = nombre,
+    activo = activo,
+    ventasTotalCentavos = ventasTotalCentavos,
+    ventasEfectivoCentavos = ventasEfectivoCentavos,
+    ventasTransferenciaCentavos = ventasTransferenciaCentavos,
+    cantidadVentas = cantidadVentas.toLong(),
+    productosActivos = productosActivos.toLong(),
+    stockTotalMilesimas = stockTotalMilesimas,
+    valorInventarioCostoCentavos = valorInventarioCostoCentavos,
+    valorInventarioVentaCentavos = valorInventarioVentaCentavos,
+    tieneTurnoAbierto = tieneTurnoAbierto,
+)
+
+private fun ConsolidadoDto.aUi() = ConsolidadoUi(
+    ventasTotalCentavos = ventasTotalCentavos,
+    ventasEfectivoCentavos = ventasEfectivoCentavos,
+    ventasTransferenciaCentavos = ventasTransferenciaCentavos,
+    cantidadVentas = cantidadVentas.toLong(),
+    productosActivos = productosActivos.toLong(),
+    stockTotalMilesimas = stockTotalMilesimas,
+    valorInventarioCostoCentavos = valorInventarioCostoCentavos,
+    valorInventarioVentaCentavos = valorInventarioVentaCentavos,
+    turnosAbiertos = turnosAbiertos.toLong(),
+    porLocal = porLocal.map { it.aUi() },
+)
+
+private fun ProductoDto.aUi() = ProductoUi(
+    id = id,
+    localId = localId,
+    categoria = categoria,
+    nombre = nombre,
+    codigoBarras = codigoBarras,
+    precioCostoCentavos = precioCostoCentavos,
+    precioVentaCentavos = precioVentaCentavos,
+    cantidadMilesimas = cantidadMilesimas,
+    activo = activo,
+    creadoEnMs = creadoEnMs,
+)
+
+private fun ResultadoProductoDto.aUi() = ResultadoProductoUi(producto.aUi(), advertencias)
+
+private fun InsumoDto.aUi() = InsumoUi(id, localId, nombre, unidad, costoCentavos, cantidadMilesimas, activo)
+
+private fun ServicioDto.aUi() = ServicioUi(id, localId, nombre, precioCentavos, activo)
+
+private fun PrecioHistoricoDto.aUi() = PrecioHistoricoUi(id, localId, productoId, precioCentavos, vigenteDesdeMs)
+
+private fun EstadoTurnoDto.aUi() = when (this) {
+    EstadoTurnoDto.ABIERTO -> EstadoTurnoUi.ABIERTO
+    EstadoTurnoDto.PENDIENTE_CONFIRMACION_CIERRE -> EstadoTurnoUi.PENDIENTE_CONFIRMACION_CIERRE
+    EstadoTurnoDto.CERRADO -> EstadoTurnoUi.CERRADO
+}
+
+private fun TurnoDto.aUi() = TurnoUi(
+    id = id,
+    localId = localId,
+    estado = estado.aUi(),
+    abiertoEnMs = abiertoEnMs,
+    abiertoPor = abiertoPor,
+    cerradoEnMs = cerradoEnMs,
+    cerradoPor = cerradoPor,
+    fondoInicialCentavos = fondoInicialCentavos,
+    totalContadoCentavos = totalContadoCentavos,
+    efectivoEsperadoCentavos = efectivoEsperadoCentavos,
+)
+
+private fun MetodoPagoUi.aDto(): MetodoPagoDto = when (this) {
+    MetodoPagoUi.Efectivo -> MetodoPagoDto.Efectivo
+    is MetodoPagoUi.Transferencia -> MetodoPagoDto.Transferencia(numeroTransaccion, canal, telefonoOrigen)
+}
+
+private fun MetodoPagoDto.aUi(): MetodoPagoUi = when (this) {
+    is MetodoPagoDto.Efectivo -> MetodoPagoUi.Efectivo
+    is MetodoPagoDto.Transferencia -> MetodoPagoUi.Transferencia(numeroTransaccion, canal, telefonoOrigen)
+}
+
+private fun DetalleVentaDto.aUi() = DetalleVentaUi(
+    productoId = productoId,
+    nombre = nombre,
+    categoria = categoria,
+    cantidadMilesimas = cantidadMilesimas,
+    precioUnitarioCentavos = precioUnitarioCentavos,
+    subtotalCentavos = subtotalCentavos,
+)
+
+private fun VentaDto.aUi() = VentaUi(
+    id = id,
+    operacionId = operacionId,
+    localId = localId,
+    turnoId = turnoId,
+    fechaMs = fechaMs,
+    metodoPago = metodoPago.aUi(),
+    totalCentavos = totalCentavos,
+    gananciaBrutaCentavos = gananciaBrutaCentavos,
+    clienteFijoId = clienteFijoId,
+    vendedor = vendedor,
+    detalles = detalles.map { it.aUi() },
+)
+
+private fun ClienteFijoDto.aUi() = ClienteUi(id, localId, nombre, ci, telefono, activo)
+
+private fun PerfilDto.aUi() = PerfilUi(
+    nombre = nombre,
+    apellidos = apellidos,
+    ci = ci,
+    telefono = telefono,
+    nombreNegocio = nombreNegocio,
+    logoPath = logoPath,
+    tarjetaPagoId = tarjetaPagoId,
+    telefonoPagoId = telefonoPagoId,
+    rol = rol.aUi(),
+    modoUso = modoUso.aUi(),
+)
+
+private fun PerfilUi.aDto() = PerfilDto(
+    nombre = nombre,
+    apellidos = apellidos,
+    ci = ci,
+    telefono = telefono,
+    nombreNegocio = nombreNegocio,
+    logoPath = logoPath,
+    tarjetaPagoId = tarjetaPagoId,
+    telefonoPagoId = telefonoPagoId,
+    rol = rol.aDto(),
+    modoUso = modoUso.aDto(),
+)
+
+private fun TarjetaCobroDto.aUi() = TarjetaUi(id, localId, numeroEnmascarado, etiqueta)
+private fun TelefonoCobroDto.aUi() = TelefonoUi(id, localId, numero, etiqueta)
+
+private fun TipoLicenciaDto.aUi() = when (this) {
+    TipoLicenciaDto.MENSUAL -> TipoLicenciaUi.MENSUAL
+    TipoLicenciaDto.TRIMESTRAL -> TipoLicenciaUi.TRIMESTRAL
+    TipoLicenciaDto.ANUAL -> TipoLicenciaUi.ANUAL
+    TipoLicenciaDto.PERPETUA -> TipoLicenciaUi.PERPETUA
+}
+
+private fun EstadoLicenciaDto.aUi(): LicenciaUi = when (this) {
+    is EstadoLicenciaDto.Trial -> LicenciaUi.Trial(
+        diasRestantes = diasRestantes.toInt(),
+        venceMs = venceMs,
+        bloquea = destino == DestinoRaizDto.BLOQUEO,
+    )
+    is EstadoLicenciaDto.TrialExpired -> LicenciaUi.TrialExpired(vencioEnMs, destino == DestinoRaizDto.BLOQUEO)
+    is EstadoLicenciaDto.Active -> LicenciaUi.Active(
+        tipo = tipo.aUi(),
+        venceMs = venceMs,
+        licId = licId,
+        huellaEmisor = huellaEmisor,
+        bloquea = destino == DestinoRaizDto.BLOQUEO,
+    )
+    is EstadoLicenciaDto.Expired -> LicenciaUi.Expired(
+        tipo = tipo.aUi(),
+        vencioEnMs = vencioEnMs,
+        licId = licId,
+        bloquea = destino == DestinoRaizDto.BLOQUEO,
+    )
+    is EstadoLicenciaDto.Perpetual -> LicenciaUi.Perpetual(licId, huellaEmisor, false)
+    is EstadoLicenciaDto.Rejected -> LicenciaUi.Rejected(motivo, destino == DestinoRaizDto.BLOQUEO)
+    is EstadoLicenciaDto.None -> LicenciaUi.None(destino == DestinoRaizDto.BLOQUEO)
+}
+
+private fun ResultadoRespaldoDto.aUi() = RespaldoUi(
+    nombreArchivo = nombreArchivo,
+    mensaje = mensaje,
+    bytesTotales = bytesTotales.toLong(),
+    cantidadLocales = cantidadLocales.toLong(),
+    advertencias = advertencias,
+)
+
+private fun RegistroAuditoriaDto.aUi() = AuditoriaUi(id, entidad, entidadId, localId, accion, fechaMs, autor)
