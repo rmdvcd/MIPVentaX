@@ -32,9 +32,7 @@ impl std::fmt::Display for ErrorArranque {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Io(msg) => write!(f, "Error de acceso a datos locales: {msg}"),
-            Self::ClaveInvalida => {
-                write!(f, "La clave local no tiene 64 caracteres hexadecimales válidos.")
-            }
+            Self::ClaveInvalida => write!(f, "La clave local debe tener 64 hex válidos."),
             Self::Generacion(msg) => write!(f, "No se pudo generar llave criptográfica: {msg}"),
         }
     }
@@ -125,7 +123,7 @@ mod tests {
             let k2 = obtener_o_crear_clave_bd(dir.path()).ok();
             assert!(k1.is_some());
             assert_eq!(k1.as_deref(), k2.as_deref());
-            assert!(k1.as_deref().is_some_and(es_clave_hex_valida));
+            assert!(k1.as_deref().map(String::as_str).is_some_and(es_clave_hex_valida));
 
             let d1 = obtener_o_crear_device_id(dir.path()).ok();
             let d2 = obtener_o_crear_device_id(dir.path()).ok();

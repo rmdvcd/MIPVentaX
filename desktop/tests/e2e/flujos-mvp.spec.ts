@@ -101,7 +101,7 @@ test.describe('MIPVentaX Desktop MVP (FAS-07)', () => {
 
     await page.getByTestId('btn-retener-orden').click();
     await expect(page.getByTestId('pos-carrito')).toContainText('El carrito está vacío');
-    await page.getByRole('button', { name: /Orden #1/ }).click();
+    await page.getByRole('button', { name: /^Orden #1/ }).click();
     await expect(page.getByTestId('pos-total')).toContainText('100.00 CUP');
 
     // Cobrar en efectivo con billete de 200 CUP -> vuelto 100.00 CUP
