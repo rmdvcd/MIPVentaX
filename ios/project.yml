@@ -38,10 +38,9 @@ targets:
         excludes:
           - Info.plist
       - path: Generated/swift/MIPVentaX.swift
-    info:
-      path: App/Info.plist
     settings:
       base:
+        INFOPLIST_FILE: App/Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: cu.mipventax.ios
         PRODUCT_NAME: MIPVentaX
         GENERATE_INFOPLIST_FILE: "NO"

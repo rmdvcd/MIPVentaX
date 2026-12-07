@@ -547,6 +547,8 @@ jobs:
           cat /tmp/xcodegen.log
           plutil -lint ios/App/Info.plist
           plutil -lint ios/App/PrivacyInfo.xcprivacy
+          # Garantizar que XcodeGen no sobrescribió ios/App/Info.plist (UILaunchScreen + ATS).
+          git diff --exit-code -- ios/App/Info.plist
           if ! xcodebuild build \
             -project ios/MIPVentaX.xcodeproj \
             -scheme MIPVentaX \
@@ -568,6 +570,11 @@ jobs:
           APP_PATH="/tmp/ios-device-build/Build/Products/Release-iphoneos/MIPVentaX.app"
           test -d "$APP_PATH"
           test -s "$APP_PATH/MIPVentaX"
+          plutil -extract UILaunchScreen xml1 -o - "$APP_PATH/Info.plist" > /dev/null
+          ats_val=$(plutil -extract NSAppTransportSecurity.NSAllowsArbitraryLoads raw "$APP_PATH/Info.plist")
+          test "$ats_val" = "false"
+          ut_id=$(plutil -extract UTExportedTypeDeclarations.0.UTTypeIdentifier raw "$APP_PATH/Info.plist")
+          test "$ut_id" = "cu.mipventax.respaldo"
           arch_info=$(lipo -info "$APP_PATH/MIPVentaX" || true)
           echo "Arquitectura binario iOS: ${arch_info}"
           case "$arch_info" in
