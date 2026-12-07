@@ -492,6 +492,54 @@ jobs:
         uses: taiki-e/install-action@v2
         with:
           tool: cargo-ndk
+      - name: Caché de OpenSSL 3.5.10 estático (libcrypto.a) para Android NDK 3-ABI
+        id: cache-openssl
+        uses: actions/cache@v4
+        with:
+          path: /tmp/android-openssl
+          key: android-openssl-3.5.10-api26-v1
+      - name: Compilar OpenSSL 3.5.10 libcrypto.a estático (Apache-2.0) para 3 ABIs si falta en caché
+        if: steps.cache-openssl.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_NDK_HOME:-}" ] && [ -n "${ANDROID_NDK_LATEST_HOME:-}" ]; then
+            export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          fi
+          if [ -z "${ANDROID_NDK_HOME:-}" ] || [ ! -d "${ANDROID_NDK_HOME}" ]; then
+            export ANDROID_NDK_HOME=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk" -maxdepth 1 -mindepth 1 -type d 2>/dev/null | sort -V | tail -n 1 || true)
+          fi
+          export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
+          export PATH="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
+          VER="3.5.10"
+          BASE_URL="https://github.com/openssl/openssl/releases/download/openssl-${VER}"
+          mkdir -p /tmp/ossl-src /tmp/ossl-build /tmp/android-openssl
+          curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "${BASE_URL}/openssl-${VER}.tar.gz" -o "/tmp/ossl-src/openssl-${VER}.tar.gz"
+          curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors "${BASE_URL}/openssl-${VER}.tar.gz.sha256" -o "/tmp/ossl-src/openssl-${VER}.tar.gz.sha256"
+          (cd /tmp/ossl-src && echo "$(awk '{print $1}' openssl-${VER}.tar.gz.sha256)  openssl-${VER}.tar.gz" | sha256sum -c -)
+          tar -xzf "/tmp/ossl-src/openssl-${VER}.tar.gz" -C /tmp/ossl-src
+          SRC="/tmp/ossl-src/openssl-${VER}"
+          for pair in "arm64-v8a:android-arm64" "armeabi-v7a:android-arm" "x86_64:android-x86_64"; do
+            abi="${pair%%:*}"
+            tgt="${pair##*:}"
+            out="/tmp/android-openssl/${abi}"
+            bld="/tmp/ossl-build/${abi}"
+            rm -rf "$bld" "$out"
+            mkdir -p "$bld" "$out/lib" "$out/include"
+            echo "=== Compilando OpenSSL ${VER} libcrypto.a para ${abi} (${tgt}) ==="
+            (
+              cd "$bld"
+              "$SRC/Configure" "$tgt" -D__ANDROID_API__=26 -fPIC \
+                no-shared no-apps no-docs no-tests no-ui-console no-engine no-dso no-comp no-ssl3 no-tls1 no-tls1_1 \
+                --prefix="$out" --openssldir="$out/ssl" >/tmp/ossl-cfg-${abi}.log 2>&1
+              make -j"$(nproc)" build_generated libcrypto.a >/tmp/ossl-mk-${abi}.log 2>&1
+            ) || { tail -n 80 /tmp/ossl-cfg-${abi}.log /tmp/ossl-mk-${abi}.log 2>/dev/null; exit 1; }
+            cp "$bld/libcrypto.a" "$out/lib/libcrypto.a"
+            cp -R "$SRC/include/openssl" "$out/include/"
+            cp -R "$bld/include/openssl/." "$out/include/openssl/"
+            test -s "$out/lib/libcrypto.a"
+          done
+          rm -rf /tmp/ossl-src /tmp/ossl-build
+          du -h /tmp/android-openssl/*/lib/libcrypto.a
       - name: Compilar jniLibs 3-ABI (arm64-v8a · armeabi-v7a · x86_64) y binding Kotlin UniFFI (FFI-06)
         run: |
           set -euo pipefail
@@ -502,6 +550,7 @@ jobs:
             export ANDROID_NDK_HOME=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk" -maxdepth 1 -mindepth 1 -type d 2>/dev/null | sort -V | tail -n 1 || true)
           fi
           echo "Usando ANDROID_NDK_HOME=${ANDROID_NDK_HOME:-NO_ENCONTRADO}"
+          export ANDROID_OPENSSL_ROOT="/tmp/android-openssl"
           if ! bash tools/construir_android_jnilibs.sh android/app/src/main/jniLibs android/app/src/main/java release > /tmp/android-ndk.log 2>&1; then
             cat /tmp/android-ndk.log
             tail -n 30 /tmp/android-ndk.log | awk '
@@ -515,10 +564,14 @@ jobs:
           for abi in arm64-v8a armeabi-v7a x86_64; do
             SO="android/app/src/main/jniLibs/${abi}/libmipventax_ffi.so"
             test -s "$SO"
+            if readelf -d "$SO" | grep -q 'libcrypto\.so'; then
+              echo "::error title=android-ndk::${abi} depende dinámicamente de libcrypto.so"
+              exit 1
+            fi
           done
           test -s android/app/src/main/java/cu/mipventax/core/mipventax_ffi.kt
           tams=$(du -h android/app/src/main/jniLibs/*/libmipventax_ffi.so | tr '\n' ' ')
-          echo "::notice title=android-ndk::3 ABIs release + cu.mipventax.core OK: ${tams}"
+          echo "::notice title=android-ndk::3 ABIs release (libcrypto estático) + cu.mipventax.core OK: ${tams}"
       - name: Lint Kotlin (ktlintCheck)
         working-directory: android
         run: |
