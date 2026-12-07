@@ -105,7 +105,7 @@ fun PantallaLicencia(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier =
                 if (lic is LicenciaUi.None && estado.esPrincipal) {
                     Button(
                         onClick = { vm.iniciarTrial() },
-                        modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                        modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                     ) {
                         Text("Iniciar prueba de 15 días")
                     }
@@ -142,7 +142,7 @@ fun PantallaLicencia(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier =
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = MIPVentaXTactil.minimo)
+                            .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
                             .testTag("btn-activar-licencia"),
                     ) {
                         Text("Verificar y activar")
@@ -226,7 +226,7 @@ fun PantallaRespaldo(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = MIPVentaXTactil.minimo)
+                        .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
                         .testTag("btn-exportar-respaldo"),
                 ) {
                     Icon(Icons.Outlined.Download, contentDescription = null)
@@ -268,7 +268,7 @@ fun PantallaRespaldo(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = MIPVentaXTactil.minimo)
+                        .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
                         .testTag("btn-importar-respaldo"),
                 ) {
                     Icon(Icons.Outlined.Upload, contentDescription = null)
@@ -320,7 +320,7 @@ fun PantallaAjustes(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = 
                             selected = estado.tema == pref,
                             onClick = { vm.cambiarTema(pref) },
                             label = { Text(etq) },
-                            modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                            modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                         )
                     }
                 }
@@ -374,13 +374,13 @@ fun PantallaAjustes(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = 
                             rolSel = RolUi.PRINCIPAL
                         },
                         label = { Text("Mono-usuario") },
-                        modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                        modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                     )
                     FilterChip(
                         selected = modoSel == ModoUsoUi.MULTIUSUARIO,
                         onClick = { modoSel = ModoUsoUi.MULTIUSUARIO },
                         label = { Text("Multiusuario") },
-                        modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                        modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                     )
                 }
                 if (modoSel == ModoUsoUi.MULTIUSUARIO) {
@@ -389,14 +389,14 @@ fun PantallaAjustes(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = 
                             selected = rolSel == RolUi.PRINCIPAL,
                             onClick = { rolSel = RolUi.PRINCIPAL },
                             label = { Text("Principal (dueño)") },
-                            modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                            modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                         )
                         FilterChip(
                             selected = rolSel == RolUi.SECUNDARIA,
                             enabled = localesActivos.isNotEmpty(),
                             onClick = { rolSel = RolUi.SECUNDARIA },
                             label = { Text("Secundaria (empleado)") },
-                            modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                            modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                         )
                     }
                     if (rolSel == RolUi.SECUNDARIA && localesActivos.isNotEmpty()) {
@@ -406,7 +406,7 @@ fun PantallaAjustes(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = 
                                     selected = localAsig == loc.id,
                                     onClick = { localAsig = loc.id },
                                     label = { Text(loc.nombre) },
-                                    modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                    modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                                 )
                             }
                         }
@@ -416,12 +416,12 @@ fun PantallaAjustes(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = 
                     Button(
                         onClick = { vm.cambiarRolYModo(modoSel, rolSel, localAsig.ifEmpty { null }) },
                         modifier = Modifier
-                            .defaultMinSize(minHeight = MIPVentaXTactil.minimo)
+                            .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
                             .testTag("btn-aplicar-rol"),
                     ) { Text("Aplicar cambio") }
                     OutlinedButton(
                         onClick = { vm.abrirOnboarding(true) },
-                        modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                        modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                     ) { Text("Asistente inicial") }
                 }
             }
@@ -450,7 +450,7 @@ fun PantallaAjustes(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = 
                 }
                 OutlinedButton(
                     onClick = { vm.probarPanicSafety() },
-                    modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                    modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                 ) { Text("Verificar puente UniFFI") }
             }
         }

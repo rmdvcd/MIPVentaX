@@ -154,7 +154,7 @@ fun PantallaInicio(
                     Button(
                         onClick = { vm.navegar(RutaApp.VENTA) },
                         modifier = Modifier
-                            .defaultMinSize(minHeight = MIPVentaXTactil.minimo)
+                            .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
                             .testTag("cta-nueva-venta"),
                     ) {
                         Icon(Icons.Outlined.ShoppingCart, contentDescription = null)
@@ -347,7 +347,7 @@ fun PantallaInicio(
                                     )
                                     FilledTonalButton(
                                         onClick = { vm.seleccionarLocal(SeleccionLocalUi.Unico(fila.localId)) },
-                                        modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                        modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                                     ) {
                                         Text("Entrar")
                                     }
@@ -374,7 +374,7 @@ fun PantallaInicio(
                             Text("Últimas ventas", style = MaterialTheme.typography.titleLarge)
                             TextButton(
                                 onClick = { vm.navegar(RutaApp.REGISTROS) },
-                                modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                             ) {
                                 Text("Ver todo")
                             }
@@ -508,7 +508,7 @@ fun PantallaVenta(
                     FilledTonalButton(
                         onClick = { vm.recuperarOrden(ord.id) },
                         modifier = Modifier
-                            .defaultMinSize(minHeight = MIPVentaXTactil.minimo)
+                            .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
                             .testTag("recuperar-${ord.etiqueta}"),
                     ) {
                         Text("${ord.etiqueta} (${ord.items.size})")
@@ -552,7 +552,7 @@ fun PantallaVenta(
                                 selected = categoriaSel == cat,
                                 onClick = { categoriaSel = cat },
                                 label = { Text(cat) },
-                                modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                             )
                         }
                     }
@@ -608,7 +608,7 @@ fun PantallaVenta(
                                 TextButton(
                                     onClick = { vm.retenerOrdenActual() },
                                     modifier = Modifier
-                                        .defaultMinSize(minHeight = MIPVentaXTactil.minimo)
+                                        .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
                                         .testTag("btn-retener-orden"),
                                 ) {
                                     Icon(Icons.Outlined.Pause, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -691,7 +691,7 @@ fun PantallaVenta(
                                 onClick = { esTransferencia = false },
                                 label = { Text("Efectivo (CUP)") },
                                 modifier = Modifier
-                                    .defaultMinSize(minHeight = MIPVentaXTactil.minimo)
+                                    .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
                                     .testTag("pago-efectivo"),
                             )
                             FilterChip(
@@ -699,7 +699,7 @@ fun PantallaVenta(
                                 onClick = { esTransferencia = true },
                                 label = { Text("Transferencia") },
                                 modifier = Modifier
-                                    .defaultMinSize(minHeight = MIPVentaXTactil.minimo)
+                                    .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
                                     .testTag("pago-transferencia"),
                             )
                         }
@@ -724,7 +724,7 @@ fun PantallaVenta(
                                             val nuevo = act + b * 100L
                                             efectivoRecibidoTexto = "${nuevo / 100L}.${(nuevo % 100L).toString().padStart(2, '0')}"
                                         },
-                                        modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                        modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                                     ) {
                                         Text("+$b")
                                     }
@@ -749,7 +749,7 @@ fun PantallaVenta(
                                         selected = canal == c,
                                         onClick = { canal = c },
                                         label = { Text(c) },
-                                        modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                        modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                                     )
                                 }
                             }
@@ -792,7 +792,7 @@ fun PantallaVenta(
                                         }
                                     },
                                     modifier = Modifier
-                                        .defaultMinSize(minHeight = MIPVentaXTactil.minimo)
+                                        .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
                                         .testTag("btn-extraer-sms"),
                                 ) {
                                     Text("Extraer SMS")
@@ -800,7 +800,7 @@ fun PantallaVenta(
                                 if (estado.tarjetas.isNotEmpty() || estado.telefonos.isNotEmpty()) {
                                     OutlinedButton(
                                         onClick = { mostrarQr = !mostrarQr },
-                                        modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                        modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                                     ) {
                                         Icon(Icons.Outlined.QrCode2, contentDescription = null)
                                         Spacer(Modifier.width(4.dp))
@@ -1003,7 +1003,7 @@ private fun DialogoRecibo(
                     onClick = onCerrar,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                        .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                 ) {
                     Text("Nueva venta")
                 }
@@ -1098,7 +1098,7 @@ fun PantallaTurno(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = MIPVentaXTactil.minimo)
+                            .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
                             .testTag("btn-abrir-turno"),
                     ) {
                         Text("Abrir turno")
@@ -1156,7 +1156,7 @@ fun PantallaTurno(
                                 monedasTexto = if (cent > 0L) "0.${cent.toString().padStart(2, '0')}" else "0"
                             },
                             modifier = Modifier
-                                .defaultMinSize(minHeight = MIPVentaXTactil.minimo)
+                                .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
                                 .testTag("btn-cuadrar-auto"),
                         ) {
                             Text("Cuadrar auto")
@@ -1252,7 +1252,7 @@ fun PantallaTurno(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = MIPVentaXTactil.minimo)
+                            .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
                             .testTag("btn-cerrar-turno"),
                     ) {
                         Icon(Icons.Outlined.Lock, contentDescription = null)
@@ -1375,19 +1375,19 @@ fun PantallaInventario(
                     selected = !verInsumos,
                     onClick = { verInsumos = false },
                     label = { Text("Productos (${estado.productos.size})") },
-                    modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                    modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                 )
                 FilterChip(
                     selected = verInsumos,
                     onClick = { verInsumos = true },
                     label = { Text("Insumos (${estado.insumos.size})") },
-                    modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                    modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                 )
                 FilterChip(
                     selected = soloBajos,
                     onClick = { soloBajos = !soloBajos },
                     label = { Text("Poca existencia (≤ 5)") },
-                    modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                    modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                 )
             }
             OutlinedTextField(

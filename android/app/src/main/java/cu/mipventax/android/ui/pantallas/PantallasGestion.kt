@@ -113,7 +113,7 @@ fun PantallaRegistros(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier 
                     selected = pestana == idx,
                     onClick = { pestana = idx },
                     label = { Text(etq) },
-                    modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                    modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                 )
             }
         }
@@ -142,7 +142,7 @@ fun PantallaRegistros(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier 
                             selected = soloMetodo == k,
                             onClick = { soloMetodo = k },
                             label = { Text(l) },
-                            modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                            modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                         )
                     }
                 }
@@ -243,7 +243,7 @@ fun PantallaRegistros(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier 
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                    .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                             ) {
                                 Text("Guardar cliente")
                             }
@@ -342,7 +342,7 @@ fun PantallaPagoElectronico(estado: EstadoAppUi, vm: AppViewModel, modifier: Mod
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                         ) {
                             Text("Guardar tarjeta")
                         }
@@ -371,7 +371,7 @@ fun PantallaPagoElectronico(estado: EstadoAppUi, vm: AppViewModel, modifier: Mod
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                         ) {
                             Text("Guardar teléfono")
                         }
@@ -494,7 +494,7 @@ fun PantallaPerfil(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = M
                     },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                        .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                 ) {
                     Text("Guardar perfil")
                 }
@@ -564,7 +564,7 @@ fun PantallaLocales(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = 
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = MIPVentaXTactil.minimo)
+                            .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
                             .testTag("btn-crear-local"),
                     ) {
                         Text("Crear local")
@@ -588,11 +588,11 @@ fun PantallaLocales(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = 
                                         vm.editarLocal(loc.id, editNombre, editDireccion.ifBlank { null })
                                         editandoId = null
                                     },
-                                    modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                    modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                                 ) { Text("Guardar") }
                                 TextButton(
                                     onClick = { editandoId = null },
-                                    modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                    modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                                 ) { Text("Cancelar") }
                             }
                         } else {
@@ -628,7 +628,7 @@ fun PantallaLocales(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = 
                                     if (!activoSel) {
                                         FilledTonalButton(
                                             onClick = { vm.seleccionarLocal(SeleccionLocalUi.Unico(loc.id)) },
-                                            modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                            modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                                         ) { Text("Activar") }
                                     }
                                     OutlinedButton(
@@ -637,12 +637,12 @@ fun PantallaLocales(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = 
                                             editNombre = loc.nombre
                                             editDireccion = loc.direccion ?: ""
                                         },
-                                        modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                        modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                                     ) { Text("Editar") }
                                     if (estado.locales.count { it.activo } > 1) {
                                         TextButton(
                                             onClick = { vm.desactivarLocal(loc.id, loc.nombre) },
-                                            modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                            modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                                         ) { Text("Desactivar") }
                                     }
                                 }

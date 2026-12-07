@@ -190,7 +190,7 @@ fun AppMIPVentaX(
                                     scope.launch { drawerState.close() }
                                 },
                                 modifier = Modifier
-                                    .defaultMinSize(minHeight = MIPVentaXTactil.minimo)
+                                    .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
                                     .testTag("drawer-${r.name.lowercase()}"),
                             )
                         }
@@ -330,7 +330,7 @@ private fun BarraSuperior(
                     TextButton(
                         onClick = { menuLocalAbierto = true },
                         modifier = Modifier
-                            .defaultMinSize(minHeight = MIPVentaXTactil.minimo)
+                            .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
                             .testTag("selector-local"),
                     ) {
                         Text(

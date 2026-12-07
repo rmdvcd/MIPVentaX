@@ -90,7 +90,7 @@ fun PantallaProductos(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier 
                     Button(
                         onClick = { mostrarForm = !mostrarForm },
                         modifier = Modifier
-                            .defaultMinSize(minHeight = MIPVentaXTactil.minimo)
+                            .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
                             .testTag("btn-nuevo-producto"),
                     ) {
                         Icon(Icons.Outlined.Add, contentDescription = null)
@@ -170,7 +170,7 @@ fun PantallaProductos(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier 
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                         ) {
                             Text("Guardar producto")
                         }
@@ -243,7 +243,7 @@ fun PantallaInsumos(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = 
                 {
                     Button(
                         onClick = { mostrarForm = !mostrarForm },
-                        modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                        modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                     ) {
                         Text(if (mostrarForm) "Cancelar" else "Nuevo")
                     }
@@ -286,7 +286,7 @@ fun PantallaInsumos(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = 
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                         ) {
                             Text("Guardar insumo")
                         }
@@ -347,7 +347,7 @@ fun PantallaServicios(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier 
                 {
                     Button(
                         onClick = { mostrarForm = !mostrarForm },
-                        modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                        modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                     ) {
                         Text(if (mostrarForm) "Cancelar" else "Nuevo")
                     }
@@ -384,7 +384,7 @@ fun PantallaServicios(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier 
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                         ) {
                             Text("Guardar servicio")
                         }
@@ -469,7 +469,7 @@ fun PantallaPrecios(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = 
                                 vm.notificar(NivelToast.INFO, "Previsualización $pct %", "Confirma cada producto con «Aplicar».")
                             }
                         },
-                        modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                        modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                     ) {
                         Text("Previsualizar %")
                     }
@@ -494,7 +494,7 @@ fun PantallaPrecios(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = 
                             }
                             TextButton(
                                 onClick = { vm.abrirHistorialPrecios(p) },
-                                modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                             ) {
                                 Icon(Icons.Outlined.History, contentDescription = null)
                                 Spacer(Modifier.width(4.dp))
@@ -526,7 +526,7 @@ fun PantallaPrecios(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = 
                                         }
                                     },
                                     enabled = !borradores[p.id].isNullOrBlank(),
-                                    modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                    modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                                 ) {
                                     Text("Aplicar")
                                 }
@@ -571,7 +571,7 @@ fun PantallaPrecios(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = 
                         onClick = { vm.cerrarHistorialPrecios() },
                         modifier = Modifier
                             .align(Alignment.End)
-                            .defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                            .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                     ) {
                         Text("Cerrar")
                     }

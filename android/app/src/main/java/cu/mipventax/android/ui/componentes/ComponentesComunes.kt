@@ -233,7 +233,7 @@ fun BannerEstado(
             if (!accionTexto.isNullOrBlank() && onAccion != null) {
                 OutlinedButton(
                     onClick = onAccion,
-                    modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                    modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                 ) {
                     Text(accionTexto)
                 }
@@ -290,7 +290,7 @@ fun VistaEstadoVacio(
                 Spacer(modifier = Modifier.height(4.dp))
                 Button(
                     onClick = onCta,
-                    modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                    modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                 ) {
                     Text(ctaTexto)
                 }
@@ -415,7 +415,7 @@ fun HostToasts(
             if (toasts.size > 1) {
                 TextButton(
                     onClick = { indice = (idxSeguro + 1) % toasts.size },
-                    modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                    modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                 ) {
                     Text("${idxSeguro + 1} de ${toasts.size}")
                 }
@@ -636,7 +636,7 @@ fun PantallaBloqueoLicencia(
                         onClick = onIrLicencia,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                            .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                     ) {
                         Icon(Icons.Outlined.Key, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
@@ -646,7 +646,7 @@ fun PantallaBloqueoLicencia(
                         onClick = onIrRespaldo,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                            .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                     ) {
                         Icon(Icons.Outlined.Backup, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
@@ -663,7 +663,7 @@ fun PantallaBloqueoLicencia(
                     onClick = onIrRegistros,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                        .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                 ) {
                     Text("Ver historial (solo lectura)")
                 }
@@ -747,13 +747,13 @@ fun DialogoOnboarding(
                                     rol = RolUi.PRINCIPAL
                                 },
                                 label = { Text("Un solo dispositivo") },
-                                modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                             )
                             FilterChip(
                                 selected = modo == ModoUsoUi.MULTIUSUARIO,
                                 onClick = { modo = ModoUsoUi.MULTIUSUARIO },
                                 label = { Text("Varios dispositivos") },
-                                modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                             )
                         }
                         if (modo == ModoUsoUi.MULTIUSUARIO) {
@@ -762,14 +762,14 @@ fun DialogoOnboarding(
                                     selected = rol == RolUi.PRINCIPAL,
                                     onClick = { rol = RolUi.PRINCIPAL },
                                     label = { Text("Principal (dueño)") },
-                                    modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                    modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                                 )
                                 FilterChip(
                                     selected = rol == RolUi.SECUNDARIA,
                                     enabled = localesActivos.isNotEmpty(),
                                     onClick = { rol = RolUi.SECUNDARIA },
                                     label = { Text("Secundaria (empleado)") },
-                                    modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                    modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                                 )
                             }
                             if (rol == RolUi.SECUNDARIA && localesActivos.isNotEmpty()) {
@@ -780,7 +780,7 @@ fun DialogoOnboarding(
                                             selected = localAsignadoId == loc.id,
                                             onClick = { localAsignadoId = loc.id },
                                             label = { Text(loc.nombre) },
-                                            modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                            modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                                         )
                                     }
                                 }
@@ -833,14 +833,14 @@ fun DialogoOnboarding(
                     if (paso > 1) {
                         TextButton(
                             onClick = { paso -= 1 },
-                            modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                            modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                         ) {
                             Text("Volver")
                         }
                     } else {
                         TextButton(
                             onClick = onCerrar,
-                            modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                            modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                         ) {
                             Text("Omitir")
                         }
@@ -853,7 +853,7 @@ fun DialogoOnboarding(
                                 onFinalizar(modo, rol, localAsignadoId.ifEmpty { null }, nombreLocal, direccionLocal)
                             }
                         },
-                        modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                        modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                     ) {
                         Text(if (paso < 3) "Continuar" else "Entrar")
                     }
