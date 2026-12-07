@@ -115,6 +115,16 @@ android {
         unitTests {
             isIncludeAndroidResources = true
             isReturnDefaultValues = true
+            all { test ->
+                listOf(
+                    "robolectric.offline",
+                    "robolectric.dependency.dir",
+                    "robolectric.dependency.repo.url",
+                    "robolectric.dependency.repo.id",
+                ).forEach { prop ->
+                    System.getProperty(prop)?.let { test.systemProperty(prop, it) }
+                }
+            }
         }
     }
 
