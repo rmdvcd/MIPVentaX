@@ -154,7 +154,7 @@ dependencies {
     implementation(libs.androidx.compose.material.icons)
 
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.jna.aar)
+    implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar")
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)

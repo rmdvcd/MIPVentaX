@@ -492,9 +492,9 @@ jobs:
         uses: taiki-e/install-action@v2
         with:
           tool: cargo-ndk
-      - name: Caché de OpenSSL 3.5.10 estático (libcrypto.a) para Android NDK 3-ABI
+      - name: Restaurar caché de OpenSSL 3.5.10 estático (libcrypto.a) para Android NDK 3-ABI
         id: cache-openssl
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: /tmp/android-openssl
           key: android-openssl-3.5.10-api26-v1
@@ -540,6 +540,12 @@ jobs:
           done
           rm -rf /tmp/ossl-src /tmp/ossl-build
           du -h /tmp/android-openssl/*/lib/libcrypto.a
+      - name: Guardar caché de OpenSSL 3.5.10 estático
+        if: steps.cache-openssl.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/android-openssl
+          key: android-openssl-3.5.10-api26-v1
       - name: Compilar jniLibs 3-ABI (arm64-v8a · armeabi-v7a · x86_64) y binding Kotlin UniFFI (FFI-06)
         run: |
           set -euo pipefail
@@ -582,7 +588,7 @@ jobs:
           set -o pipefail
           if ! gradle ktlintCheck --no-daemon > /tmp/ktlint.log 2>&1; then
             cat /tmp/ktlint.log
-            grep -E '\.kt:[0-9]+:' /tmp/ktlint.log | head -n 30 | awk '
+            (grep -E '(\.kts?:[0-9]+:|FAILURE:|> |Caused by:)' /tmp/ktlint.log || tail -n 30 /tmp/ktlint.log) | head -n 30 | awk '
               { buf = (buf == "" ? $0 : buf " || " $0); if (NR % 5 == 0) { print buf; buf = "" } }
               END { if (buf != "") print buf }
             ' | head -n 6 | while IFS= read -r line; do
@@ -591,13 +597,13 @@ jobs:
             exit 1
           fi
           echo "::notice title=ktlint::ktlintCheck OK (0 infracciones)"
-      - name: Tests unitarios, seguridad AEAD, rendimiento 18 meses (TST-09) y Compose UI + a11y (TST-06)
+      - name: Tests unitarios, seguridad AEAD, rendimiento 18 meses (TST-09) y Compose UI + ATF (TST-06)
         working-directory: android
         run: |
           set -o pipefail
           if ! gradle testDebugUnitTest --no-daemon --info > /tmp/android-test.log 2>&1; then
-            cat /tmp/android-test.log | tail -n 200
-            grep -E '(FAILED|Exception|AssertionError|e: file://)' /tmp/android-test.log | head -n 30 | awk '
+            tail -n 200 /tmp/android-test.log
+            (grep -E '(FAILED|Exception|AssertionError|e: file://|FAILURE:|Caused by:)' /tmp/android-test.log || tail -n 30 /tmp/android-test.log) | head -n 30 | awk '
               { buf = (buf == "" ? $0 : buf " || " $0); if (NR % 5 == 0) { print buf; buf = "" } }
               END { if (buf != "") print buf }
             ' | head -n 6 | while IFS= read -r line; do
@@ -612,7 +618,16 @@ jobs:
         working-directory: android
         run: |
           set -euo pipefail
-          gradle assembleDebug --no-daemon > /tmp/apk-dbg.log 2>&1 || { cat /tmp/apk-dbg.log | tail -n 120; exit 1; }
+          if ! gradle assembleDebug --no-daemon > /tmp/apk-dbg.log 2>&1; then
+            tail -n 120 /tmp/apk-dbg.log
+            tail -n 24 /tmp/apk-dbg.log | awk '
+              { buf = (buf == "" ? $0 : buf " || " $0); if (NR % 4 == 0) { print buf; buf = "" } }
+              END { if (buf != "") print buf }
+            ' | head -n 6 | while IFS= read -r line; do
+              echo "::error title=android-debug-apk::$line"
+            done
+            exit 1
+          fi
           APK="app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           unzip -l "$APK" | grep -q 'lib/arm64-v8a/libmipventax_ffi.so'
@@ -637,8 +652,8 @@ jobs:
           export MIPVENTAX_KEY_ALIAS="mipventax-ci"
           export MIPVENTAX_KEY_PASSWORD="mipventax-ci-pass"
           if ! gradle assembleRelease bundleRelease --no-daemon > /tmp/apk-rel.log 2>&1; then
-            cat /tmp/apk-rel.log | tail -n 150
-            grep -E '(ERROR:|FAILURE:|Missing classes|R8|Exception)' /tmp/apk-rel.log | head -n 24 | awk '
+            tail -n 150 /tmp/apk-rel.log
+            (grep -E '(ERROR:|FAILURE:|Missing classes|R8|Exception|Caused by:)' /tmp/apk-rel.log || tail -n 24 /tmp/apk-rel.log) | head -n 24 | awk '
               { buf = (buf == "" ? $0 : buf " || " $0); if (NR % 4 == 0) { print buf; buf = "" } }
               END { if (buf != "") print buf }
             ' | head -n 6 | while IFS= read -r line; do

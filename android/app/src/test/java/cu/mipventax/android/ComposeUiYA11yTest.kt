@@ -1,5 +1,7 @@
 package cu.mipventax.android
 
+import android.view.View
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
@@ -13,6 +15,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckPreset
+import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResult.AccessibilityCheckResultType
+import com.google.android.apps.common.testing.accessibility.framework.uielement.AccessibilityHierarchyAndroid
 import cu.mipventax.android.datos.LicenciaUi
 import cu.mipventax.android.datos.ModoUsoUi
 import cu.mipventax.android.datos.RolUi
@@ -73,23 +78,27 @@ class ComposeUiYA11yTest {
         val fake = RepositorioNucleoFalso()
         val vm = crearVm(fake)
 
+        var rootView: View? = null
         compose.setContent {
+            rootView = LocalView.current.rootView
             AppMIPVentaX(vm = vm, rutaRespaldoSugerida = "/tmp/respaldo.mipventax")
         }
 
-        // Inicio muestra KPI y gráfico 18 meses
+        // Inicio muestra KPI y gráfico 18 meses + auditoría ATF real y Compose a11y (UI-13 / TST-06)
         compose.onNodeWithTag("vista-inicio").assertIsDisplayed()
         compose.onNodeWithTag("kpi-ventas-total").assertIsDisplayed()
-        verificarAccesibilidadBasica("Inicio")
+        verificarAccesibilidadBasica("Inicio", rootView)
 
         // Ir a Turno y abrir turno
         compose.onNodeWithTag("nav-turno").performClick()
+        verificarAccesibilidadBasica("Turno", rootView)
         compose.onNodeWithTag("btn-abrir-turno").performScrollTo().performClick()
         compose.waitForIdle()
         assertTrue("El turno debe quedar abierto", vm.estado.value.turnoAbierto != null)
 
         // Ir a Venta, añadir producto, retener y recuperar orden, cobrar en efectivo
         compose.onNodeWithTag("nav-venta").performClick()
+        verificarAccesibilidadBasica("Venta", rootView)
         compose.onNodeWithTag("pos-prod-prod-1").performScrollTo().performClick()
         compose.onNodeWithTag("btn-retener-orden").performScrollTo().performClick()
         assertEquals(1, vm.estado.value.ordenesRetenidas.size)
@@ -187,11 +196,36 @@ class ComposeUiYA11yTest {
     }
 
     /**
-     * TST-06 / UI-14 — Audita el árbol semántico Compose:
-     * 1) Todo nodo clickable con tamaño visible cumple touch target >= 48 dp (tolerancia 1 dp).
-     * 2) Todo nodo clickable expone texto o contentDescription (legible por TalkBack).
+     * TST-06 / UI-13 / UI-14 — Ejecuta Google Accessibility Test Framework (ATF) sobre la jerarquía
+     * Android y audita el árbol semántico Compose:
+     * 1) ATF `AccessibilityCheckPreset.LATEST` sin errores estructurales (etiquetas, duplicados, spans).
+     * 2) Todo nodo clickable con tamaño visible cumple touch target >= 48 dp (tolerancia 1 dp).
+     * 3) Todo nodo clickable expone texto o contentDescription (legible por TalkBack).
      */
-    private fun verificarAccesibilidadBasica(pantalla: String) {
+    private fun verificarAccesibilidadBasica(pantalla: String, rootView: View?) {
+        if (rootView != null) {
+            val checks = AccessibilityCheckPreset.getAccessibilityHierarchyChecksForPreset(
+                AccessibilityCheckPreset.LATEST,
+            )
+            assertTrue("ATF debe registrar checks activos", checks.isNotEmpty())
+            val hierarchy = AccessibilityHierarchyAndroid.newBuilder(rootView).build()
+            val erroresAtf = checks
+                .filter { it.javaClass.simpleName in setOf(
+                    "SpeakableTextPresentCheck",
+                    "EditableContentDescCheck",
+                    "ClickableSpanCheck",
+                    "DuplicateClickableBoundsCheck",
+                    "RedundantDescriptionCheck",
+                    "TraversalOrderCheck",
+                ) }
+                .flatMap { it.runCheckOnHierarchy(hierarchy) }
+                .filter { it.type == AccessibilityCheckResultType.ERROR }
+            assertTrue(
+                "[$pantalla] Errores ATF: ${erroresAtf.joinToString("; ") { "${it.sourceCheckClass.simpleName}: ${it.getMessage(java.util.Locale.ROOT)}" }}",
+                erroresAtf.isEmpty(),
+            )
+        }
+
         val raiz = compose.onRoot(useUnmergedTree = false).fetchSemanticsNode()
         val density = compose.density.density
         val minPx = with(compose.density) { 47.dp.toPx() }
