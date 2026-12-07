@@ -156,7 +156,7 @@ public struct PantallaRespaldo: View {
                     ) {
                         CampoTextoEstilizado(
                             Textos.t("respaldo_contrasena_etiqueta"),
-                            placeholder: "Mínimo 8 caracteres recomendados",
+                            placeholder: "Mínimo 8 caracteres",
                             texto: $contrasenaExportar,
                             seguro: true,
                             identificador: "respaldo-pass-export"

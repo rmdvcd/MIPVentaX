@@ -321,6 +321,7 @@ public struct CampoTextoEstilizado: View {
             Text(etiqueta)
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(paleta.textoSecundario)
+                .fixedSize(horizontal: false, vertical: true)
             Group {
                 if seguro {
                     SecureField(placeholder.isEmpty ? etiqueta : placeholder, text: $texto)

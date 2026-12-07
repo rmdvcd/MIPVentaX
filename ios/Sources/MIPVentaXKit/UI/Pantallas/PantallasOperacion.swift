@@ -258,7 +258,7 @@ public struct PantallaVenta: View {
                 TarjetaSeccion(titulo: "Catálogo POS") {
                     CampoTextoEstilizado(
                         Textos.t("accion_buscar"),
-                        placeholder: "Nombre, categoría o código de barras",
+                        placeholder: "Nombre o código",
                         texto: $busqueda,
                         identificador: "pos-busqueda"
                     )
@@ -529,7 +529,7 @@ public struct PantallaVenta: View {
         VStack(alignment: .leading, spacing: MIPVentaXEspaciado.xs) {
             CampoTextoEstilizado(
                 "Pegar SMS de Transfermóvil / EnZona (offline)",
-                placeholder: "Ej. Transferencia recibida ID: TM241206009911 desde +53 52345678",
+                placeholder: "Pega el SMS bancario",
                 texto: $textoSms,
                 identificador: "pos-sms-input"
             )

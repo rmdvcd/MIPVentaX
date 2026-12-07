@@ -297,7 +297,7 @@ public struct PantallaPagoElectronico: View {
                 TarjetaSeccion(titulo: "Probador offline de SMS (Cuba)") {
                     CampoTextoEstilizado(
                         "Texto del SMS recibido",
-                        placeholder: "Pega un SMS de Transfermóvil o EnZona",
+                        placeholder: "Pega el SMS bancario",
                         texto: $smsPrueba
                     )
                     let res = FormatoCup.extraerDatosSmsCuba(smsPrueba)
