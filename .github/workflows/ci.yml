@@ -597,33 +597,35 @@ jobs:
             exit 1
           fi
           echo "::notice title=ktlint::ktlintCheck OK (0 infracciones)"
-      - name: Restaurar caché de Robolectric SDK 34 (evitar HTTP 429 de Maven Central)
+      - name: Restaurar caché de Robolectric SDK 34/35 (evitar HTTP 429 de Maven Central)
         id: cache-robolectric
         uses: actions/cache/restore@v4
         with:
           path: /tmp/robolectric-deps
-          key: robolectric-android-all-14-10818077-i7-v1
-      - name: Descargar SDK Robolectric 34 si falta en caché
+          key: robolectric-android-all-14-15-v2
+      - name: Descargar SDKs Robolectric 34 y 35 desde mirror GCS si faltan en caché
         if: steps.cache-robolectric.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           mkdir -p /tmp/robolectric-deps
-          JAR="android-all-instrumented-14-robolectric-10818077-i7.jar"
-          REL="org/robolectric/android-all-instrumented/14-robolectric-10818077-i7/${JAR}"
-          curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors \
-            "https://maven-central.storage-download.googleapis.com/maven2/${REL}" \
-            -o "/tmp/robolectric-deps/${JAR}" \
-            || curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors \
-            "https://repo1.maven.org/maven2/${REL}" \
-            -o "/tmp/robolectric-deps/${JAR}"
-          test -s "/tmp/robolectric-deps/${JAR}"
-          du -h "/tmp/robolectric-deps/${JAR}"
-      - name: Guardar caché de Robolectric SDK 34
+          for ver in "14-robolectric-10818077-i7" "15-robolectric-12650502-i7"; do
+            JAR="android-all-instrumented-${ver}.jar"
+            REL="org/robolectric/android-all-instrumented/${ver}/${JAR}"
+            curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors \
+              "https://maven-central.storage-download.googleapis.com/maven2/${REL}" \
+              -o "/tmp/robolectric-deps/${JAR}" \
+              || curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors \
+              "https://repo1.maven.org/maven2/${REL}" \
+              -o "/tmp/robolectric-deps/${JAR}"
+            test -s "/tmp/robolectric-deps/${JAR}"
+          done
+          du -h /tmp/robolectric-deps/*.jar
+      - name: Guardar caché de Robolectric SDK 34/35
         if: steps.cache-robolectric.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: /tmp/robolectric-deps
-          key: robolectric-android-all-14-10818077-i7-v1
+          key: robolectric-android-all-14-15-v2
       - name: Tests unitarios, seguridad AEAD, rendimiento 18 meses (TST-09) y Compose UI + ATF (TST-06)
         working-directory: android
         run: |
