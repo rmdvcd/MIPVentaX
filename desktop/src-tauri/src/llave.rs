@@ -123,7 +123,8 @@ mod tests {
             let k2 = obtener_o_crear_clave_bd(dir.path()).ok();
             assert!(k1.is_some());
             assert_eq!(k1.as_deref(), k2.as_deref());
-            assert!(k1.as_deref().map(String::as_str).is_some_and(es_clave_hex_valida));
+            let hex = k1.as_deref().map(String::as_str);
+            assert!(hex.is_some_and(es_clave_hex_valida));
 
             let d1 = obtener_o_crear_device_id(dir.path()).ok();
             let d2 = obtener_o_crear_device_id(dir.path()).ok();
