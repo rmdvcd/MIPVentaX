@@ -653,9 +653,10 @@ public struct PantallaTurno: View {
 
     public var body: some View {
         let paleta = MIPVentaXTheme.paleta(para: colorScheme)
-        ScrollView {
-            VStack(alignment: .leading, spacing: MIPVentaXEspaciado.md) {
-                if let turno = estado.turnoAbierto {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: MIPVentaXEspaciado.md) {
+                    if let turno = estado.turnoAbierto {
                     TarjetaSeccion(
                         titulo: Textos.t("turno_abierto"),
                         subtitulo: "Abierto por \(turno.abiertoPor) · \(FormatoCup.formatearFechaHora(epochMs: turno.abiertoEnMs))"
@@ -819,16 +820,19 @@ public struct PantallaTurno: View {
                     }
                 }
             }
-            .padding(MIPVentaXEspaciado.md)
-        }
-        .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+                .padding(MIPVentaXEspaciado.md)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .clipped()
             if let turno = estado.turnoAbierto {
                 barraResumenCierre(turno: turno, paleta: paleta)
             }
         }
         .background(paleta.fondo)
         .navigationTitle(Textos.t("nav_turno"))
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
         .onAppear {
             if responsable.isEmpty {
                 responsable = estado.perfil?.nombre ?? ""

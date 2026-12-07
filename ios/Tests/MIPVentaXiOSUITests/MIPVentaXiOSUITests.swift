@@ -94,13 +94,31 @@ final class MIPVentaXiOSUITests: XCTestCase {
         }
     }
 
-    private func sumarBillete(_ denom: Int, en app: XCUIApplication, margenInferior: CGFloat) {
+    private func sumarBillete(_ denom: Int, en app: XCUIApplication) {
         let boton = app.buttons["billete-mas-\(denom)"]
         let contador = app.staticTexts["billete-cant-\(denom)"]
         XCTAssertTrue(boton.waitForExistence(timeout: 8), "Falta billete-mas-\(denom)")
         let esperado = NSPredicate(format: "label == '1'")
+        let scroll = app.scrollViews.firstMatch
         for _ in 0..<3 {
-            desplazarHastaVisible(boton, en: app, intentos: 6, margenInferior: margenInferior)
+            if scroll.exists {
+                let sFrame = scroll.frame
+                for _ in 0..<5 {
+                    let bFrame = boton.frame
+                    if bFrame.minY >= sFrame.minY + 8 && bFrame.maxY <= sFrame.maxY - 8 {
+                        break
+                    }
+                    if bFrame.maxY > sFrame.maxY - 8 {
+                        let c1 = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.72))
+                        let c2 = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.36))
+                        c1.press(forDuration: 0.05, thenDragTo: c2)
+                    } else {
+                        let c1 = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.30))
+                        let c2 = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.66))
+                        c1.press(forDuration: 0.05, thenDragTo: c2)
+                    }
+                }
+            }
             boton.tap()
             let exp = XCTNSPredicateExpectation(predicate: esperado, object: contador)
             if XCTWaiter.wait(for: [exp], timeout: 3.0) == .completed {
@@ -109,8 +127,8 @@ final class MIPVentaXiOSUITests: XCTestCase {
         }
         XCTFail(
             "billete-cant-\(denom)='\((contador.exists ? contador.label : "nil"))' "
-                + "boton.frame=\(boton.frame) navMax=\(techoSeguro(en: app)) "
-                + "piso=\(app.frame.height - margenInferior)"
+                + "boton.frame=\(boton.frame) scroll.frame=\(scroll.frame) "
+                + "btnAbrir.exists=\(app.buttons["btn-abrir-turno"].exists)"
         )
     }
 
@@ -189,12 +207,10 @@ final class MIPVentaXiOSUITests: XCTestCase {
         cerrarToastSiVisible(app)
         let btnCerrar = app.buttons["btn-cerrar-turno"]
         XCTAssertTrue(btnCerrar.waitForExistence(timeout: 8))
-        // Mantener los botones de billetes claramente por encima de la barra fija de cierre.
-        let margenSobreBarra = min(app.frame.height - 260, max(320, app.frame.height - btnCerrar.frame.minY + 80))
-        sumarBillete(500, en: app, margenInferior: margenSobreBarra)
-        sumarBillete(100, en: app, margenInferior: margenSobreBarra)
+        sumarBillete(500, en: app)
+        sumarBillete(100, en: app)
 
-        // El pie de resumen con btn-cerrar-turno permanece fijo encima del TabBar (safeAreaInset).
+        // El pie de resumen con btn-cerrar-turno está en VStack debajo del ScrollView (sin solapamiento).
         btnCerrar.tap()
 
         let btnAbrirNuevo = app.buttons["btn-abrir-turno"]
