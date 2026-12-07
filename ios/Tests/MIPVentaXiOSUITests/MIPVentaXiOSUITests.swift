@@ -74,8 +74,9 @@ final class MIPVentaXiOSUITests: XCTestCase {
             if scroll.exists {
                 let marco = scroll.frame
                 if marco.height > 120 {
-                    let inicio = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62))
-                    let fin = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.30))
+                    // Iniciar el arrastre en la mitad superior para no tocar safeAreaInset ni TabBar.
+                    let inicio = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.48))
+                    let fin = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.24))
                     inicio.press(forDuration: 0.05, thenDragTo: fin)
                     continue
                 }
@@ -157,17 +158,23 @@ final class MIPVentaXiOSUITests: XCTestCase {
         // 4. Volver a Turno, contar 500 + 100 = 600 CUP y cerrar cuadrado
         app.tabBars.buttons["Turno y caja"].tap()
         cerrarToastSiVisible(app)
-        let mas500 = app.buttons["billete-mas-500"]
-        XCTAssertTrue(mas500.waitForExistence(timeout: 8))
-        desplazarHastaVisible(mas500, en: app, intentos: 5, margenInferior: 220)
-        mas500.tap()
-        let mas100 = app.buttons["billete-mas-100"]
-        desplazarHastaVisible(mas100, en: app, intentos: 5, margenInferior: 220)
-        mas100.tap()
-
-        // El pie de resumen con btn-cerrar-turno permanece fijo encima del TabBar (safeAreaInset).
         let btnCerrar = app.buttons["btn-cerrar-turno"]
         XCTAssertTrue(btnCerrar.waitForExistence(timeout: 8))
+        // Mantener los botones de billetes claramente por encima de la barra fija de cierre.
+        let margenSobreBarra = max(320, app.frame.height - btnCerrar.frame.minY + 64)
+        let mas500 = app.buttons["billete-mas-500"]
+        XCTAssertTrue(mas500.waitForExistence(timeout: 8))
+        desplazarHastaVisible(mas500, en: app, intentos: 6, margenInferior: margenSobreBarra)
+        mas500.tap()
+        XCTAssertEqual(app.staticTexts["billete-cant-500"].label, "1")
+
+        let mas100 = app.buttons["billete-mas-100"]
+        XCTAssertTrue(mas100.waitForExistence(timeout: 8))
+        desplazarHastaVisible(mas100, en: app, intentos: 6, margenInferior: margenSobreBarra)
+        mas100.tap()
+        XCTAssertEqual(app.staticTexts["billete-cant-100"].label, "1")
+
+        // El pie de resumen con btn-cerrar-turno permanece fijo encima del TabBar (safeAreaInset).
         btnCerrar.tap()
 
         let btnAbrirNuevo = app.buttons["btn-abrir-turno"]
