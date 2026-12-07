@@ -3,7 +3,7 @@
 > **Propósito:** este documento está redactado para que un agente de IA (por ejemplo Claude Code, Codex, Cursor, Windsurf, Cline, GitHub Copilot o similar) ejecutándose en tu computadora instale las dependencias necesarias, verifique todo el repositorio `MIPVentaX` paso a paso, lance y revise las pruebas de **iOS** en **GitHub Actions (`macos-latest`)**, y devuelva un informe estructurado de resultados.
 >
 > **Fecha de actualización:** 2026-12-06 · **Versión del producto (`VERSION`):** `0.1.0` · **Rust fijado (`rust-toolchain.toml`):** `1.100.1`
-> **Fases completadas en el núcleo Rust:** `FAS-01` (cimientos), `FAS-02` (persistencia `SQLCipher`), `FAS-03` (licencia *solo verificación*), `FAS-04` (respaldo `.mipventax`), `FAS-05` (multi-local), **`FAS-06` (fachada única `mipventax-ffi` UniFFI + `mipventax-tauri` + `mipventax-cli`)**.
+> **Fases completadas:** `FAS-01` (cimientos), `FAS-02` (persistencia `SQLCipher`), `FAS-03` (licencia *solo verificación*), `FAS-04` (respaldo `.mipventax`), `FAS-05` (multi-local), `FAS-06` (fachada única `mipventax-ffi` UniFFI + `mipventax-tauri` + `mipventax-cli`), `FAS-07` (Desktop MVP Tauri 2 + Svelte 5), **`FAS-08` (Android MVP Kotlin / Jetpack Compose + NDK 3-ABI + APK/AAB release)**.
 
 ---
 
@@ -254,9 +254,20 @@ Además, confirmar que los 14 `.md` de referencia no tienen modificaciones local
   # Empaquetado nativo opcional (AppImage/deb/dmg/msi/nsis, DIS-01):
   npx @tauri-apps/cli build
   ```
-- **Cuando exista `android/` (`FAS-08` — Kotlin/Compose):**
+- **Android MVP (`FAS-08` — `android/`, Kotlin / Jetpack Compose + UniFFI `cu.mipventax.core`, ya disponible):**
   ```bash
-  ./android/gradlew -p android ktlintCheck testDebugUnitTest assembleDebug
+  # 1) Compilar libmipventax_ffi.so para 3 ABIs (arm64-v8a, armeabi-v7a, x86_64) y generar binding Kotlin (FFI-06)
+  bash tools/construir_android_jnilibs.sh android/app/src/main/jniLibs android/app/src/main/java release
+
+  # 2) Lint, tests unitarios + seguridad AEAD + rendimiento 18 meses (TST-09) + Compose UI & a11y (TST-06) + APK debug
+  gradle -p android ktlintCheck testDebugUnitTest assembleDebug
+
+  # 3) Release APK + AAB firmados (DIS-02) usando tu Keystore de release (nunca subir .jks/.keystore al repo)
+  MIPVENTAX_KEYSTORE_PATH=/ruta/mipventax-release.jks \
+  MIPVENTAX_KEYSTORE_PASSWORD=... \
+  MIPVENTAX_KEY_ALIAS=... \
+  MIPVENTAX_KEY_PASSWORD=... \
+  gradle -p android assembleRelease bundleRelease
   ```
 - **Cuando exista `ios/` (`FAS-09` — SwiftUI, solo en macOS):**
   ```bash

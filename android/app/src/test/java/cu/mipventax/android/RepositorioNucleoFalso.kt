@@ -1,0 +1,373 @@
+package cu.mipventax.android
+
+import cu.mipventax.android.datos.AuditoriaUi
+import cu.mipventax.android.datos.ClienteUi
+import cu.mipventax.android.datos.ConsolidadoUi
+import cu.mipventax.android.datos.DenominacionConteoUi
+import cu.mipventax.android.datos.DetalleVentaUi
+import cu.mipventax.android.datos.ErrorUi
+import cu.mipventax.android.datos.EstadoTurnoUi
+import cu.mipventax.android.datos.ExcepcionNucleoUi
+import cu.mipventax.android.datos.InfoUi
+import cu.mipventax.android.datos.InsumoUi
+import cu.mipventax.android.datos.LicenciaUi
+import cu.mipventax.android.datos.LineaVentaReq
+import cu.mipventax.android.datos.LocalUi
+import cu.mipventax.android.datos.MetodoPagoUi
+import cu.mipventax.android.datos.ModoUsoUi
+import cu.mipventax.android.datos.PerfilUi
+import cu.mipventax.android.datos.PrecioHistoricoUi
+import cu.mipventax.android.datos.ProductoUi
+import cu.mipventax.android.datos.PuenteNucleo
+import cu.mipventax.android.datos.RespaldoUi
+import cu.mipventax.android.datos.ResultadoProductoUi
+import cu.mipventax.android.datos.ResumenLocalUi
+import cu.mipventax.android.datos.RolUi
+import cu.mipventax.android.datos.SeleccionLocalUi
+import cu.mipventax.android.datos.ServicioUi
+import cu.mipventax.android.datos.TarjetaUi
+import cu.mipventax.android.datos.TelefonoUi
+import cu.mipventax.android.datos.TurnoUi
+import cu.mipventax.android.datos.VentaUi
+import cu.mipventax.android.util.multiplicarCupPorMilesimas
+
+/**
+ * Doble determinista de [PuenteNucleo] para pruebas JVM / Robolectric (`TST-06`, `TST-09`).
+ * No contiene persistencia ni criptografía; emula las invariantes del núcleo Rust.
+ */
+class RepositorioNucleoFalso(
+    private val ahoraMs: Long = 1_796_515_200_000L, // 2026-12-06T00:00:00Z
+    licenciaInicial: LicenciaUi = LicenciaUi.Trial(12, 1_796_515_200_000L + 12 * 86_400_000L, false),
+) : PuenteNucleo {
+    private var seq = 1
+    private fun nextId(prefijo: String) = "$prefijo-${seq++}"
+
+    var rol: RolUi = RolUi.PRINCIPAL
+    var modoUso: ModoUsoUi = ModoUsoUi.MONO_USUARIO
+    var licencia: LicenciaUi = licenciaInicial
+    val locales = mutableListOf(
+        LocalUi("loc-1", "Cafetería Centro", "Calle 23 #412, Vedado", true, ahoraMs - 600L * 86_400_000L),
+        LocalUi("loc-2", "Punto Playa", "5ta Avenida #1804", true, ahoraMs - 200L * 86_400_000L),
+    )
+    var localActivo: SeleccionLocalUi = SeleccionLocalUi.Unico("loc-1")
+    val productos = mutableListOf(
+        ProductoUi("prod-1", "loc-1", "Bebidas", "Café expreso", "7501001", 4000L, 12000L, 50_000L, true, ahoraMs),
+        ProductoUi("prod-2", "loc-1", "Panadería", "Pan con jamón", "7501002", 18000L, 35000L, 25_000L, true, ahoraMs),
+        ProductoUi("prod-3", "loc-1", "Bebidas", "Jugo natural", null, 8000L, 20000L, 3_000L, true, ahoraMs),
+    )
+    val insumos = mutableListOf(
+        InsumoUi("ins-1", "loc-1", "Café molido", "kg", 90000L, 4_500L, true),
+    )
+    val servicios = mutableListOf(
+        ServicioUi("srv-1", "loc-1", "Mensajería local", 25000L, true),
+    )
+    val precios = mutableListOf<PrecioHistoricoUi>()
+    val turnos = mutableListOf<TurnoUi>()
+    val ventas = mutableListOf<VentaUi>()
+    val clientes = mutableListOf(
+        ClienteUi("cli-1", "loc-1", "Yaima Pérez", "90010112345", "51234567", true),
+    )
+    val tarjetas = mutableListOf(
+        TarjetaUi("tar-1", "loc-1", "9205 **** **** 1234", "BPA Principal"),
+    )
+    val telefonos = mutableListOf(
+        TelefonoUi("tel-1", "loc-1", "51234567", "Caja principal"),
+    )
+    var perfil: PerfilUi? = PerfilUi(
+        nombre = "Carlos",
+        apellidos = "Díaz",
+        ci = "88051212345",
+        telefono = "51234567",
+        nombreNegocio = "Cafetería La Palma",
+        logoPath = null,
+        tarjetaPagoId = "tar-1",
+        telefonoPagoId = "tel-1",
+        rol = RolUi.PRINCIPAL,
+        modoUso = ModoUsoUi.MONO_USUARIO,
+    )
+    val auditoria = mutableListOf<AuditoriaUi>()
+
+    fun sembrarVentas18Meses(cantidadDias: Int = 540, ventasPorDia: Int = 10): Long {
+        var total = 0L
+        val diaMs = 86_400_000L
+        for (d in 0 until cantidadDias) {
+            val baseDia = ahoraMs - (cantidadDias - 1 - d).toLong() * diaMs
+            for (k in 0 until ventasPorDia) {
+                val monto = 12000L + ((d + k) % 5) * 5000L
+                val esTransf = k % 3 == 0
+                ventas.add(
+                    VentaUi(
+                        id = "v-$d-$k",
+                        operacionId = "op-$d-$k",
+                        localId = "loc-1",
+                        turnoId = "turno-hist-$d",
+                        fechaMs = baseDia + k * 3_600_000L,
+                        metodoPago = if (esTransf) {
+                            MetodoPagoUi.Transferencia("TM${100000 + d * 10 + k}", "Transfermóvil", "51234567")
+                        } else {
+                            MetodoPagoUi.Efectivo
+                        },
+                        totalCentavos = monto,
+                        gananciaBrutaCentavos = monto / 2L,
+                        clienteFijoId = null,
+                        vendedor = "Carlos Díaz",
+                        detalles = listOf(DetalleVentaUi("prod-1", "Café expreso", "Bebidas", 1000L, monto, monto)),
+                    ),
+                )
+                total += monto
+            }
+        }
+        return total
+    }
+
+    override suspend fun infoNucleo() = InfoUi(
+        version = "0.1.0",
+        versionEsquema = 3,
+        rol = rol,
+        modoUso = modoUso,
+        cerrado = false,
+        zonaHoraria = "America/Havana",
+        modoDesarrolloDisponible = false,
+        resumenDispositivo = "android-test-0001",
+    )
+
+    override suspend fun cambiarRolYModo(nuevoModo: ModoUsoUi, nuevoRol: RolUi, localAsignadoId: String?): InfoUi {
+        modoUso = nuevoModo
+        rol = nuevoRol
+        if (nuevoRol == RolUi.SECUNDARIA && localAsignadoId != null) {
+            localActivo = SeleccionLocalUi.Unico(localAsignadoId)
+        }
+        return infoNucleo()
+    }
+
+    override suspend fun verificarPanicSafety(detonar: Boolean): String = "panic-safety-ok"
+
+    override suspend fun crearLocal(nombre: String, direccion: String?): LocalUi {
+        if (rol != RolUi.PRINCIPAL) throw ExcepcionNucleoUi(ErrorUi("MVX-ROL-001", "seguridad", "Solo Principal"))
+        val l = LocalUi(nextId("loc"), nombre, direccion, true, ahoraMs)
+        locales.add(l)
+        return l
+    }
+
+    override suspend fun editarLocal(localId: String, nuevoNombre: String, nuevaDireccion: String?): LocalUi {
+        val idx = locales.indexOfFirst { it.id == localId }
+        val act = locales[idx].copy(nombre = nuevoNombre, direccion = nuevaDireccion)
+        locales[idx] = act
+        return act
+    }
+
+    override suspend fun desactivarLocal(localId: String) {
+        val idx = locales.indexOfFirst { it.id == localId }
+        locales[idx] = locales[idx].copy(activo = false)
+    }
+
+    override suspend fun listarLocales(soloActivos: Boolean) =
+        if (soloActivos) locales.filter { it.activo } else locales.toList()
+
+    override suspend fun obtenerLocalActivo() = localActivo
+
+    override suspend fun seleccionarLocalActivo(seleccion: SeleccionLocalUi) {
+        localActivo = seleccion
+    }
+
+    override suspend fun resumenLocal(localId: String, desdeMs: Long, hastaMs: Long): ResumenLocalUi {
+        val loc = locales.first { it.id == localId }
+        val vs = ventas.filter { it.localId == localId && it.fechaMs in desdeMs..hastaMs }
+        val ps = productos.filter { it.localId == localId && it.activo }
+        val ef = vs.filter { it.metodoPago is MetodoPagoUi.Efectivo }.sumOf { it.totalCentavos }
+        val tr = vs.filter { it.metodoPago !is MetodoPagoUi.Efectivo }.sumOf { it.totalCentavos }
+        return ResumenLocalUi(
+            localId = localId,
+            nombre = loc.nombre,
+            activo = loc.activo,
+            ventasTotalCentavos = ef + tr,
+            ventasEfectivoCentavos = ef,
+            ventasTransferenciaCentavos = tr,
+            cantidadVentas = vs.size.toLong(),
+            productosActivos = ps.size.toLong(),
+            stockTotalMilesimas = ps.sumOf { it.cantidadMilesimas },
+            valorInventarioCostoCentavos = ps.sumOf { multiplicarCupPorMilesimas(it.precioCostoCentavos, it.cantidadMilesimas) },
+            valorInventarioVentaCentavos = ps.sumOf { multiplicarCupPorMilesimas(it.precioVentaCentavos, it.cantidadMilesimas) },
+            tieneTurnoAbierto = turnos.any { it.localId == localId && it.estado == EstadoTurnoUi.ABIERTO },
+        )
+    }
+
+    override suspend fun consolidado(desdeMs: Long, hastaMs: Long, soloActivos: Boolean): ConsolidadoUi {
+        val filas = locales.filter { !soloActivos || it.activo }.map { resumenLocal(it.id, desdeMs, hastaMs) }
+        return ConsolidadoUi(
+            ventasTotalCentavos = filas.sumOf { it.ventasTotalCentavos },
+            ventasEfectivoCentavos = filas.sumOf { it.ventasEfectivoCentavos },
+            ventasTransferenciaCentavos = filas.sumOf { it.ventasTransferenciaCentavos },
+            cantidadVentas = filas.sumOf { it.cantidadVentas },
+            productosActivos = filas.sumOf { it.productosActivos },
+            stockTotalMilesimas = filas.sumOf { it.stockTotalMilesimas },
+            valorInventarioCostoCentavos = filas.sumOf { it.valorInventarioCostoCentavos },
+            valorInventarioVentaCentavos = filas.sumOf { it.valorInventarioVentaCentavos },
+            turnosAbiertos = filas.count { it.tieneTurnoAbierto }.toLong(),
+            porLocal = filas,
+        )
+    }
+
+    override suspend fun crearProducto(
+        localId: String,
+        categoria: String,
+        nombre: String,
+        codigoBarras: String?,
+        precioCostoCentavos: Long,
+        precioVentaCentavos: Long,
+        cantidadMilesimas: Long,
+    ): ResultadoProductoUi {
+        val p = ProductoUi(nextId("prod"), localId, categoria, nombre, codigoBarras, precioCostoCentavos, precioVentaCentavos, cantidadMilesimas, true, ahoraMs)
+        productos.add(p)
+        val adv = if (precioVentaCentavos < precioCostoCentavos) listOf("Precio de venta menor que el costo") else emptyList()
+        return ResultadoProductoUi(p, adv)
+    }
+
+    override suspend fun listarProductos(localId: String, soloActivos: Boolean) =
+        productos.filter { it.localId == localId && (!soloActivos || it.activo) }
+
+    override suspend fun cambiarPrecio(localId: String, productoId: String, nuevoPrecioCentavos: Long): ResultadoProductoUi {
+        val idx = productos.indexOfFirst { it.id == productoId && it.localId == localId }
+        val act = productos[idx].copy(precioVentaCentavos = nuevoPrecioCentavos)
+        productos[idx] = act
+        precios.add(PrecioHistoricoUi(nextId("pr"), localId, productoId, nuevoPrecioCentavos, ahoraMs))
+        return ResultadoProductoUi(act, emptyList())
+    }
+
+    override suspend fun historialPrecios(localId: String, productoId: String) =
+        precios.filter { it.localId == localId && it.productoId == productoId }
+
+    override suspend fun crearInsumo(localId: String, nombre: String, unidad: String, costoCentavos: Long, cantidadMilesimas: Long): InsumoUi {
+        val ins = InsumoUi(nextId("ins"), localId, nombre, unidad, costoCentavos, cantidadMilesimas, true)
+        insumos.add(ins)
+        return ins
+    }
+
+    override suspend fun listarInsumos(localId: String, soloActivos: Boolean) =
+        insumos.filter { it.localId == localId && (!soloActivos || it.activo) }
+
+    override suspend fun crearServicio(localId: String, nombre: String, precioCentavos: Long): ServicioUi {
+        val srv = ServicioUi(nextId("srv"), localId, nombre, precioCentavos, true)
+        servicios.add(srv)
+        return srv
+    }
+
+    override suspend fun listarServicios(localId: String, soloActivos: Boolean) =
+        servicios.filter { it.localId == localId && (!soloActivos || it.activo) }
+
+    override suspend fun abrirTurno(localId: String, abiertoPor: String, fondoInicialCentavos: Long): TurnoUi {
+        val t = TurnoUi(nextId("turno"), localId, EstadoTurnoUi.ABIERTO, ahoraMs, abiertoPor, null, null, fondoInicialCentavos, null, null)
+        turnos.add(0, t)
+        return t
+    }
+
+    override suspend fun obtenerTurnoAbierto(localId: String) =
+        turnos.firstOrNull { it.localId == localId && it.estado == EstadoTurnoUi.ABIERTO }
+
+    override suspend fun listarTurnos(localId: String) = turnos.filter { it.localId == localId }
+
+    override suspend fun cerrarTurno(
+        localId: String,
+        turnoId: String,
+        cerradoPor: String,
+        billetes: List<DenominacionConteoUi>,
+        monedasCentavos: Long,
+    ): TurnoUi {
+        val idx = turnos.indexOfFirst { it.id == turnoId }
+        val orig = turnos[idx]
+        val efecVentas = ventas.filter { it.turnoId == turnoId && it.metodoPago is MetodoPagoUi.Efectivo }.sumOf { it.totalCentavos }
+        val esperado = orig.fondoInicialCentavos + efecVentas
+        val contado = billetes.sumOf { it.pesos * it.cantidad.toLong() * 100L } + monedasCentavos
+        val estadoFin = if (rol == RolUi.SECUNDARIA) EstadoTurnoUi.PENDIENTE_CONFIRMACION_CIERRE else EstadoTurnoUi.CERRADO
+        val cerrado = orig.copy(
+            estado = estadoFin,
+            cerradoEnMs = ahoraMs,
+            cerradoPor = cerradoPor,
+            totalContadoCentavos = contado,
+            efectivoEsperadoCentavos = esperado,
+        )
+        turnos[idx] = cerrado
+        return cerrado
+    }
+
+    override suspend fun registrarVenta(
+        operacionId: String,
+        localId: String,
+        turnoId: String,
+        metodoPago: MetodoPagoUi,
+        lineas: List<LineaVentaReq>,
+        clienteFijoId: String?,
+        vendedor: String,
+    ): VentaUi {
+        ventas.firstOrNull { it.operacionId == operacionId }?.let { return it }
+        if (licencia.bloquea) throw ExcepcionNucleoUi(ErrorUi("MVX-LIC-001", "seguridad", "Licencia vencida"))
+        val dets = lineas.map { ln ->
+            val idx = productos.indexOfFirst { it.id == ln.productoId }
+            val p = productos[idx]
+            productos[idx] = p.copy(cantidadMilesimas = p.cantidadMilesimas - ln.cantidadMilesimas)
+            val pu = ln.precioUnitarioCentavos ?: p.precioVentaCentavos
+            DetalleVentaUi(p.id, p.nombre, p.categoria, ln.cantidadMilesimas, pu, multiplicarCupPorMilesimas(pu, ln.cantidadMilesimas))
+        }
+        val tot = dets.sumOf { it.subtotalCentavos }
+        val v = VentaUi(nextId("venta"), operacionId, localId, turnoId, ahoraMs, metodoPago, tot, tot / 2L, clienteFijoId, vendedor, dets)
+        ventas.add(0, v)
+        auditoria.add(0, AuditoriaUi(nextId("aud"), "venta", v.id, localId, "REGISTRAR", ahoraMs, vendedor))
+        return v
+    }
+
+    override suspend fun listarVentas(localId: String, desdeMs: Long, hastaMs: Long) =
+        ventas.filter { it.localId == localId && it.fechaMs in desdeMs..hastaMs }
+
+    override suspend fun crearCliente(localId: String, nombre: String, ci: String, telefono: String?): ClienteUi {
+        val c = ClienteUi(nextId("cli"), localId, nombre, ci, telefono, true)
+        clientes.add(c)
+        return c
+    }
+
+    override suspend fun listarClientes(localId: String, soloActivos: Boolean) =
+        clientes.filter { it.localId == localId && (!soloActivos || it.activo) }
+
+    override suspend fun obtenerPerfil() = perfil
+
+    override suspend fun guardarPerfil(perfil: PerfilUi): PerfilUi {
+        this.perfil = perfil
+        return perfil
+    }
+
+    override suspend fun guardarTarjeta(localId: String, numero: String, etiqueta: String): TarjetaUi {
+        val mask = "${numero.take(4)} **** **** ${numero.takeLast(4)}"
+        val t = TarjetaUi(nextId("tar"), localId, mask, etiqueta)
+        tarjetas.add(t)
+        return t
+    }
+
+    override suspend fun listarTarjetas(localId: String) = tarjetas.filter { it.localId == localId }
+
+    override suspend fun guardarTelefono(localId: String, numero: String, etiqueta: String): TelefonoUi {
+        val t = TelefonoUi(nextId("tel"), localId, numero, etiqueta)
+        telefonos.add(t)
+        return t
+    }
+
+    override suspend fun listarTelefonos(localId: String) = telefonos.filter { it.localId == localId }
+
+    override suspend fun estadoLicencia() = licencia
+
+    override suspend fun iniciarTrial(): LicenciaUi {
+        licencia = LicenciaUi.Trial(15, ahoraMs + 15L * 86_400_000L, false)
+        return licencia
+    }
+
+    override suspend fun activarLicencia(entrada: String): LicenciaUi =
+        throw ExcepcionNucleoUi(ErrorUi("MVX-LIC-002", "seguridad", "Firma de licencia inválida"))
+
+    override suspend fun exportarRespaldoArchivo(rutaDestino: String, contrasena: String): RespaldoUi =
+        RespaldoUi("respaldo.mipventax", "Respaldo cifrado generado.", 4096L, locales.size.toLong(), emptyList())
+
+    override suspend fun importarRespaldoArchivo(rutaOrigen: String, contrasena: String?): RespaldoUi =
+        RespaldoUi("respaldo.mipventax", "Respaldo restaurado correctamente.", 4096L, locales.size.toLong(), emptyList())
+
+    override suspend fun listarAuditoria(localId: String) = auditoria.filter { it.localId == localId }
+
+    override fun close() = Unit
+}

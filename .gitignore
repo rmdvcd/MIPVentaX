@@ -13,6 +13,16 @@ desktop/.svelte-kit/
 desktop/playwright-report/
 desktop/test-results/
 
+# Android (Gradle, binarios NDK compilados y bindings UniFFI generados)
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/src/main/jniLibs/
+android/app/src/main/java/cu/mipventax/core/
+*.jks
+*.keystore
+
 # Python
 __pycache__/
 *.py[cod]
