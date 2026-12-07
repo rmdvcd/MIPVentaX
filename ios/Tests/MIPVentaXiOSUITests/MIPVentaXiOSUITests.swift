@@ -48,6 +48,12 @@ final class MIPVentaXiOSUITests: XCTestCase {
         }
     }
 
+    private func techoSeguro(en app: XCUIApplication) -> CGFloat {
+        let nav = app.navigationBars.firstMatch
+        let navMax = nav.exists ? nav.frame.maxY : 0
+        return max(160, navMax + 12)
+    }
+
     private func estaDentroDePantalla(
         _ elemento: XCUIElement,
         en app: XCUIApplication,
@@ -56,7 +62,9 @@ final class MIPVentaXiOSUITests: XCTestCase {
         guard elemento.exists else { return false }
         let marco = elemento.frame
         guard !marco.isEmpty && marco.width > 0 && marco.height > 0 else { return false }
-        return marco.minY >= 100 && marco.maxY <= (app.frame.height - margenInferior)
+        let techo = techoSeguro(en: app)
+        let piso = max(techo + 60, app.frame.height - margenInferior)
+        return marco.minY >= techo && marco.maxY <= piso
             && marco.minX >= 0 && marco.maxX <= app.frame.width
     }
 
@@ -66,23 +74,44 @@ final class MIPVentaXiOSUITests: XCTestCase {
         intentos: Int = 8,
         margenInferior: CGFloat = 140
     ) {
-        let scroll = app.scrollViews.firstMatch
+        let techo = techoSeguro(en: app)
         for _ in 0..<intentos {
             if estaDentroDePantalla(elemento, en: app, margenInferior: margenInferior) {
                 return
             }
-            if scroll.exists {
-                let marco = scroll.frame
-                if marco.height > 120 {
-                    // Iniciar el arrastre en la mitad superior para no tocar safeAreaInset ni TabBar.
-                    let inicio = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.48))
-                    let fin = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.24))
-                    inicio.press(forDuration: 0.05, thenDragTo: fin)
-                    continue
-                }
+            let marco = elemento.exists ? elemento.frame : .zero
+            if !marco.isEmpty && marco.minY < techo {
+                // El elemento quedó arriba (bajo NavigationBar): arrastrar hacia abajo.
+                let inicio = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.30))
+                let fin = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.52))
+                inicio.press(forDuration: 0.05, thenDragTo: fin)
+            } else {
+                // Arrastre suave desde la zona central libre (sin tocar safeAreaInset ni TabBar).
+                let inicio = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.48))
+                let fin = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28))
+                inicio.press(forDuration: 0.05, thenDragTo: fin)
             }
-            app.swipeUp()
         }
+    }
+
+    private func sumarBillete(_ denom: Int, en app: XCUIApplication, margenInferior: CGFloat) {
+        let boton = app.buttons["billete-mas-\(denom)"]
+        let contador = app.staticTexts["billete-cant-\(denom)"]
+        XCTAssertTrue(boton.waitForExistence(timeout: 8), "Falta billete-mas-\(denom)")
+        let esperado = NSPredicate(format: "label == '1'")
+        for _ in 0..<3 {
+            desplazarHastaVisible(boton, en: app, intentos: 6, margenInferior: margenInferior)
+            boton.tap()
+            let exp = XCTNSPredicateExpectation(predicate: esperado, object: contador)
+            if XCTWaiter.wait(for: [exp], timeout: 3.0) == .completed {
+                return
+            }
+        }
+        XCTFail(
+            "billete-cant-\(denom)='\((contador.exists ? contador.label : "nil"))' "
+                + "boton.frame=\(boton.frame) navMax=\(techoSeguro(en: app)) "
+                + "piso=\(app.frame.height - margenInferior)"
+        )
     }
 
     private func escribir(_ texto: String, en campo: XCUIElement) {
@@ -161,18 +190,9 @@ final class MIPVentaXiOSUITests: XCTestCase {
         let btnCerrar = app.buttons["btn-cerrar-turno"]
         XCTAssertTrue(btnCerrar.waitForExistence(timeout: 8))
         // Mantener los botones de billetes claramente por encima de la barra fija de cierre.
-        let margenSobreBarra = max(320, app.frame.height - btnCerrar.frame.minY + 64)
-        let mas500 = app.buttons["billete-mas-500"]
-        XCTAssertTrue(mas500.waitForExistence(timeout: 8))
-        desplazarHastaVisible(mas500, en: app, intentos: 6, margenInferior: margenSobreBarra)
-        mas500.tap()
-        XCTAssertEqual(app.staticTexts["billete-cant-500"].label, "1")
-
-        let mas100 = app.buttons["billete-mas-100"]
-        XCTAssertTrue(mas100.waitForExistence(timeout: 8))
-        desplazarHastaVisible(mas100, en: app, intentos: 6, margenInferior: margenSobreBarra)
-        mas100.tap()
-        XCTAssertEqual(app.staticTexts["billete-cant-100"].label, "1")
+        let margenSobreBarra = min(app.frame.height - 260, max(320, app.frame.height - btnCerrar.frame.minY + 80))
+        sumarBillete(500, en: app, margenInferior: margenSobreBarra)
+        sumarBillete(100, en: app, margenInferior: margenSobreBarra)
 
         // El pie de resumen con btn-cerrar-turno permanece fijo encima del TabBar (safeAreaInset).
         btnCerrar.tap()

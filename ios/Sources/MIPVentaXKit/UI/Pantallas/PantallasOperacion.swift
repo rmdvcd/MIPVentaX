@@ -691,14 +691,15 @@ public struct PantallaTurno: View {
                                     .frame(width: 72, alignment: .leading)
                                 Spacer(minLength: 4)
                                 Button {
-                                    conteoBilletes[denom] = max(0, cant - 1)
+                                    let actual = conteoBilletes[denom, default: 0]
+                                    conteoBilletes[denom] = max(0, actual - 1)
                                 } label: {
                                     Image(systemName: "minus.circle")
                                         .font(.title3)
                                         .frame(width: MIPVentaXTactil.minimo, height: MIPVentaXTactil.minimo)
                                         .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.borderless)
                                 .accessibilityLabel("Restar billete de \(denom) pesos")
 
                                 Text("\(cant)")
@@ -707,7 +708,7 @@ public struct PantallaTurno: View {
                                     .accessibilityIdentifier("billete-cant-\(denom)")
 
                                 Button {
-                                    conteoBilletes[denom] = cant + 1
+                                    conteoBilletes[denom, default: 0] += 1
                                 } label: {
                                     Image(systemName: "plus.circle.fill")
                                         .font(.title3)
@@ -715,7 +716,7 @@ public struct PantallaTurno: View {
                                         .frame(width: MIPVentaXTactil.minimo, height: MIPVentaXTactil.minimo)
                                         .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.borderless)
                                 .accessibilityLabel("Sumar billete de \(denom) pesos")
                                 .accessibilityIdentifier("billete-mas-\(denom)")
 
