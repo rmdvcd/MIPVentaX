@@ -23,6 +23,14 @@ android/app/src/main/java/cu/mipventax/core/
 *.jks
 *.keystore
 
+# iOS (SPM, XcodeGen, XCFramework compilado y bindings UniFFI generados)
+ios/.build/
+ios/build/
+ios/Generated/
+ios/MIPVentaX.xcodeproj/
+*.ipa
+*.xcarchive
+
 # Python
 __pycache__/
 *.py[cod]

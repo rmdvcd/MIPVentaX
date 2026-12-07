@@ -3,7 +3,7 @@
 > **Propósito:** este documento está redactado para que un agente de IA (por ejemplo Claude Code, Codex, Cursor, Windsurf, Cline, GitHub Copilot o similar) ejecutándose en tu computadora instale las dependencias necesarias, verifique todo el repositorio `MIPVentaX` paso a paso, lance y revise las pruebas de **iOS** en **GitHub Actions (`macos-latest`)**, y devuelva un informe estructurado de resultados.
 >
 > **Fecha de actualización:** 2026-12-06 · **Versión del producto (`VERSION`):** `0.1.0` · **Rust fijado (`rust-toolchain.toml`):** `1.100.1`
-> **Fases completadas:** `FAS-01` (cimientos), `FAS-02` (persistencia `SQLCipher`), `FAS-03` (licencia *solo verificación*), `FAS-04` (respaldo `.mipventax`), `FAS-05` (multi-local), `FAS-06` (fachada única `mipventax-ffi` UniFFI + `mipventax-tauri` + `mipventax-cli`), `FAS-07` (Desktop MVP Tauri 2 + Svelte 5), **`FAS-08` (Android MVP Kotlin / Jetpack Compose + NDK 3-ABI + APK/AAB release)**.
+> **Fases completadas:** `FAS-01` (cimientos), `FAS-02` (persistencia `SQLCipher`), `FAS-03` (licencia *solo verificación*), `FAS-04` (respaldo `.mipventax`), `FAS-05` (multi-local), `FAS-06` (fachada única `mipventax-ffi` UniFFI + `mipventax-tauri` + `mipventax-cli`), `FAS-07` (Desktop MVP Tauri 2 + Svelte 5), `FAS-08` (Android MVP Kotlin / Jetpack Compose + NDK 3-ABI + APK/AAB release), **`FAS-09` (iOS MVP SwiftUI + `MIPVentaXFFI.xcframework` + XCTest UI/a11y + SwiftLint)**.
 
 ---
 
@@ -269,10 +269,21 @@ Además, confirmar que los 14 `.md` de referencia no tienen modificaciones local
   MIPVENTAX_KEY_PASSWORD=... \
   gradle -p android assembleRelease bundleRelease
   ```
-- **Cuando exista `ios/` (`FAS-09` — SwiftUI, solo en macOS):**
+- **iOS MVP (`FAS-09` — `ios/`, SwiftUI + UniFFI, requiere macOS con Xcode 16+):**
   ```bash
-  swiftlint lint --strict ios/
+  # 1) Lint estricto y tests SPM (formato, AES-GCM, flujos y TST-09 18 meses)
+  swiftlint lint --strict --config ios/.swiftlint.yml ios/
   swift test --package-path ios
+
+  # 2) Compilar XCFramework 3-arch y generar proyecto Xcode con XcodeGen
+  bash tools/construir_xcframework_ios.sh debug ios/Generated
+  xcodegen generate --spec ios/project.yml --project ios
+
+  # 3) Compilar para iPhone arm64 (sin firma hasta definir canal DIS-03) y probar en Simulador iOS (TST-07 / UI-13)
+  xcodebuild build -project ios/MIPVentaX.xcodeproj -scheme MIPVentaX -configuration Release \
+    -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO
+  xcodebuild test -project ios/MIPVentaX.xcodeproj -scheme MIPVentaX \
+    -destination 'platform=iOS Simulator,name=iPhone 16' CODE_SIGNING_ALLOWED=NO
   ```
 
 ---
@@ -290,7 +301,7 @@ Si tu PC usa **Windows o Linux**, las compilaciones y pruebas de **iOS** se ejec
    - `aarch64-apple-ios-sim` (Simulador iOS en Apple Silicon)
    - `x86_64-apple-ios` (Simulador iOS Intel, fusionado con `lipo`)
    - Más `swiftc -typecheck` del `MIPVentaX.swift` generado contra el SDK `iphonesimulator`.
-6. Cuando exista `ios/Package.swift` (`FAS-09+`): `swiftlint lint --strict ios/` y `swift test` / `xcodebuild`.
+6. `FAS-09` (`ios/`): `swiftlint lint --strict --config ios/.swiftlint.yml ios/` (job `swiftlint`), `swift test --package-path ios` (incluyendo `TST-09` 18 meses), generación de `MIPVentaX.xcodeproj` con `xcodegen`, compilación `arm64` + empaquetado `.ipa` sin firma (`DIS-03`), y `xcodebuild test` en simulador iPhone real (`MIPVentaXTests` + `MIPVentaXUITests` + `performAccessibilityAudit` `UI-13`/`TST-07`).
 
 ### Comandos para que la IA verifique iOS vía `gh`
 ```bash

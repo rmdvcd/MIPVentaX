@@ -1,0 +1,114 @@
+# FAS-09, FFI-07, DIS-03 — Especificación XcodeGen para generar `ios/MIPVentaX.xcodeproj`.
+# Uso: `bash tools/construir_xcframework_ios.sh debug ios/Generated && xcodegen generate --spec ios/project.yml`
+name: MIPVentaX
+options:
+  bundleIdPrefix: cu.mipventax
+  deploymentTarget:
+    iOS: "16.0"
+  developmentLanguage: es-CU
+  knownRegions:
+    - es-CU
+    - Base
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+
+packages:
+  MIPVentaXKit:
+    path: .
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "100"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+    SUPPORTS_MACCATALYST: "NO"
+    INFOPLIST_KEY_CFBundleDisplayName: MIPVentaX
+    CLANG_ENABLE_MODULES: "YES"
+
+targets:
+  MIPVentaX:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: App
+        excludes:
+          - Info.plist
+      - path: Generated/swift/MIPVentaX.swift
+    info:
+      path: App/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cu.mipventax.ios
+        PRODUCT_NAME: MIPVentaX
+        GENERATE_INFOPLIST_FILE: "NO"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        SWIFT_INCLUDE_PATHS: "$(SRCROOT)/Generated/headers"
+        HEADER_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(SRCROOT)/Generated/headers"
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-framework"
+          - "Security"
+          - "-framework"
+          - "SystemConfiguration"
+    dependencies:
+      - package: MIPVentaXKit
+        product: MIPVentaXKit
+      - framework: Generated/MIPVentaXFFI.xcframework
+        embed: false
+        codeSign: false
+
+  MIPVentaXTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: Tests/MIPVentaXKitTests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cu.mipventax.ios.tests
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/MIPVentaX.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/MIPVentaX"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+    dependencies:
+      - target: MIPVentaX
+      - package: MIPVentaXKit
+        product: MIPVentaXKit
+
+  MIPVentaXUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: Tests/MIPVentaXiOSUITests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: cu.mipventax.ios.uitests
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_TARGET_NAME: MIPVentaX
+    dependencies:
+      - target: MIPVentaX
+
+schemes:
+  MIPVentaX:
+    build:
+      targets:
+        MIPVentaX: all
+        MIPVentaXTests: [test]
+        MIPVentaXUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - MIPVentaXTests
+        - MIPVentaXUITests
+    archive:
+      config: Release
