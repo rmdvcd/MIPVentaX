@@ -237,11 +237,11 @@ class ComposeUiYA11yTest {
             val nodo = cola.removeFirst()
             val cfg = nodo.config
             if (SemanticsActions.OnClick in cfg) {
-                val bounds = nodo.boundsInRoot
-                if (bounds.width > 0f && bounds.height > 0f) {
+                val tam = nodo.size
+                if (tam.width > 0 && tam.height > 0) {
                     assertTrue(
-                        "[$pantalla] Touch target < 48 dp (${bounds.width / density}×${bounds.height / density} dp) en nodo id=${nodo.id}",
-                        bounds.height >= minPx && bounds.width >= minPx,
+                        "[$pantalla] Touch target < 48 dp (${tam.width / density}×${tam.height / density} dp) en nodo id=${nodo.id}",
+                        tam.height >= minPx && tam.width >= minPx,
                     )
                 }
                 val tieneTexto = SemanticsProperties.Text in cfg && cfg[SemanticsProperties.Text].isNotEmpty()

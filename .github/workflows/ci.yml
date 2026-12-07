@@ -613,7 +613,19 @@ jobs:
           fi
           grep -E 'TST-09 Android OK:' /tmp/android-test.log || true
           perf=$(grep -E 'TST-09 Android OK:' /tmp/android-test.log | tail -n 1 || echo "TST-09 OK")
-          echo "::notice title=android-tests::testDebugUnitTest OK | ${perf}"
+          total_xml=$(python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          t = f = e = 0
+          for p in Path("app/build/test-results/testDebugUnitTest").glob("TEST-*.xml"):
+              r = ET.parse(p).getroot()
+              t += int(r.attrib.get("tests", 0))
+              f += int(r.attrib.get("failures", 0))
+              e += int(r.attrib.get("errors", 0))
+          print(f"{t} passed, {f} failed, {e} errors")
+          PY
+          )
+          echo "::notice title=android-tests::testDebugUnitTest (${total_xml}) | ${perf}"
       - name: Compilar APK debug y verificar las 3 librerías .so embebidas (FFI-06)
         working-directory: android
         run: |

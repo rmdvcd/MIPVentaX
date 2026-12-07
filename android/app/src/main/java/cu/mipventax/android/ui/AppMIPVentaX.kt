@@ -272,14 +272,12 @@ fun AppMIPVentaX(
                                     rutaRespaldoSugerida = rutaRespaldoSugerida,
                                     modifier = Modifier.weight(1f),
                                 )
+                                HostToasts(
+                                    toasts = estado.toasts,
+                                    onCerrar = { vm.cerrarToast(it) },
+                                )
                             }
                         }
-
-                        HostToasts(
-                            toasts = estado.toasts,
-                            onCerrar = { vm.cerrarToast(it) },
-                            modifier = Modifier.align(Alignment.BottomCenter),
-                        )
                     }
                 }
             }

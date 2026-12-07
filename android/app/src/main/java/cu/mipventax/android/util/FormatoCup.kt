@@ -24,7 +24,7 @@ private val MESES_CORTOS = arrayOf(
 private val RX_CUP = Regex("^(\\d+)(?:\\.(\\d{1,2}))?$")
 private val RX_CANT = Regex("^(\\d+)(?:\\.(\\d{1,3}))?$")
 private val RX_TRANS = Regex(
-    "(?:transacci[oó]n|trans\\.?|id|nro\\.?|ref\\.?|codigo|c[oó]digo)\\s*[:#]?\\s*([A-Z0-9-]{6,24})",
+    "\\b(?:transacci[oó]n|trans\\.|trans|id|nro\\.?|ref\\.?|c[oó]digo|codigo)\\s*(?:[:#]\\s*|\\s+)([A-Z0-9-]{6,24})\\b",
     RegexOption.IGNORE_CASE,
 )
 private val RX_PREFIJO = Regex("\\b((?:TM|EZ|BN|BP|BM)[A-Z0-9]{6,20})\\b", RegexOption.IGNORE_CASE)
