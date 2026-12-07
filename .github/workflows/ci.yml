@@ -527,7 +527,9 @@ jobs:
             brew install xcodegen >/tmp/brew-xcodegen.log 2>&1
           fi
           rm -rf ios/Generated ios/MIPVentaX.xcodeproj /tmp/ios-device-build /tmp/ipa-stage /tmp/MIPVentaX-unsigned.ipa
-          cp -R target/ios-xcframework ios/Generated
+          mkdir -p ios/Generated/swift
+          cp -R target/ios-xcframework/MIPVentaXFFI.xcframework ios/Generated/
+          cp target/ios-xcframework/swift/MIPVentaX.swift ios/Generated/swift/
           xcodegen generate --spec ios/project.yml --project ios > /tmp/xcodegen.log 2>&1
           cat /tmp/xcodegen.log
           plutil -lint ios/App/Info.plist

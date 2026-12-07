@@ -560,5 +560,5 @@ public actor RepositorioNucleoFalso: PuenteNucleo {
         auditoria.filter { $0.localId == localId }
     }
 
-    public nonisolated func cerrar() {}
+    nonisolated public func cerrar() {}
 }

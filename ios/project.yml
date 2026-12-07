@@ -48,10 +48,6 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_STYLE: Automatic
-        SWIFT_INCLUDE_PATHS: "$(SRCROOT)/Generated/headers"
-        HEADER_SEARCH_PATHS:
-          - "$(inherited)"
-          - "$(SRCROOT)/Generated/headers"
         OTHER_LDFLAGS:
           - "$(inherited)"
           - "-framework"
