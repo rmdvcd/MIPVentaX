@@ -586,7 +586,7 @@ jobs:
         working-directory: android
         run: |
           set -o pipefail
-          if ! gradle ktlintCheck --no-daemon > /tmp/ktlint.log 2>&1; then
+          if ! gradle ktlintCheck --continue --no-daemon > /tmp/ktlint.log 2>&1; then
             cat /tmp/ktlint.log
             (grep -E '(\.kts?:[0-9]+:|FAILURE:|> |Caused by:)' /tmp/ktlint.log || tail -n 30 /tmp/ktlint.log) | head -n 30 | awk '
               { buf = (buf == "" ? $0 : buf " || " $0); if (NR % 5 == 0) { print buf; buf = "" } }

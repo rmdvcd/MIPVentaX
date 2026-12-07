@@ -358,9 +358,8 @@ class RepositorioNucleoFalso(
         return licencia
     }
 
-    override suspend fun activarLicencia(entrada: String): LicenciaUi {
+    override suspend fun activarLicencia(entrada: String): LicenciaUi =
         throw ExcepcionNucleoUi(ErrorUi("MVX-LIC-002", "seguridad", "Firma de licencia inválida"))
-    }
 
     override suspend fun exportarRespaldoArchivo(rutaDestino: String, contrasena: String): RespaldoUi =
         RespaldoUi("respaldo.mipventax", "Respaldo cifrado generado.", 4096L, locales.size.toLong(), emptyList())

@@ -209,15 +209,16 @@ class ComposeUiYA11yTest {
             )
             assertTrue("ATF debe registrar checks activos", checks.isNotEmpty())
             val hierarchy = AccessibilityHierarchyAndroid.newBuilder(rootView).build()
+            val checksEstructurales = setOf(
+                "SpeakableTextPresentCheck",
+                "EditableContentDescCheck",
+                "ClickableSpanCheck",
+                "DuplicateClickableBoundsCheck",
+                "RedundantDescriptionCheck",
+                "TraversalOrderCheck",
+            )
             val erroresAtf = checks
-                .filter { it.javaClass.simpleName in setOf(
-                    "SpeakableTextPresentCheck",
-                    "EditableContentDescCheck",
-                    "ClickableSpanCheck",
-                    "DuplicateClickableBoundsCheck",
-                    "RedundantDescriptionCheck",
-                    "TraversalOrderCheck",
-                ) }
+                .filter { it.javaClass.simpleName in checksEstructurales }
                 .flatMap { it.runCheckOnHierarchy(hierarchy) }
                 .filter { it.type == AccessibilityCheckResultType.ERROR }
             assertTrue(
