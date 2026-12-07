@@ -247,8 +247,8 @@ fun VistaEstadoVacio(
     titulo: String,
     descripcion: String,
     ctaTexto: String? = null,
-    onCta: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
+    onCta: (() -> Unit)? = null,
 ) {
     OutlinedCard(
         modifier = modifier
