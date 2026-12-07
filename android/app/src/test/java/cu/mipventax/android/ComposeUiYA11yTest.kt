@@ -239,8 +239,11 @@ class ComposeUiYA11yTest {
             if (SemanticsActions.OnClick in cfg) {
                 val tam = nodo.size
                 if (tam.width > 0 && tam.height > 0) {
+                    val textos = if (SemanticsProperties.Text in cfg) cfg[SemanticsProperties.Text] else emptyList()
+                    val descs = if (SemanticsProperties.ContentDescription in cfg) cfg[SemanticsProperties.ContentDescription] else emptyList()
+                    val etqNodo = textos.joinToString(" ") { it.text }.ifEmpty { descs.joinToString(" ") }
                     assertTrue(
-                        "[$pantalla] Touch target < 48 dp (${tam.width / density}×${tam.height / density} dp) en nodo id=${nodo.id}",
+                        "[$pantalla] Touch target < 48 dp (${tam.width / density}×${tam.height / density} dp) en nodo id=${nodo.id} ($etqNodo)",
                         tam.height >= minPx && tam.width >= minPx,
                     )
                 }
