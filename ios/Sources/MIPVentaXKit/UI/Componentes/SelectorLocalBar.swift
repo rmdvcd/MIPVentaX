@@ -40,6 +40,8 @@ public struct SelectorLocalBar: View {
                     Text(estado.nombreLocalActivo)
                         .font(.footnote.weight(.semibold))
                         .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .fixedSize(horizontal: true, vertical: true)
                     Image(systemName: "chevron.down")
                         .font(.caption2)
                         .accessibilityHidden(true)
@@ -55,9 +57,24 @@ public struct SelectorLocalBar: View {
             .accessibilityValue(estado.nombreLocalActivo)
             .accessibilityIdentifier("selector-local-activo")
         } else {
-            InsigniaEstado(estado.nombreLocalActivo, icono: "storefront.fill", tono: .acento)
-                .accessibilityLabel(Textos.t("local_selector_etiqueta"))
-                .accessibilityValue(estado.nombreLocalActivo)
+            HStack(spacing: MIPVentaXEspaciado.xxs) {
+                Image(systemName: "storefront.fill")
+                    .font(.caption.weight(.semibold))
+                    .accessibilityHidden(true)
+                Text(estado.nombreLocalActivo)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .fixedSize(horizontal: true, vertical: true)
+            }
+            .foregroundStyle(paleta.sobreAcentoContenedor)
+            .padding(.horizontal, MIPVentaXEspaciado.sm)
+            .padding(.vertical, MIPVentaXEspaciado.xxs + 2)
+            .background(paleta.acentoContenedor)
+            .clipShape(Capsule())
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(Textos.t("local_selector_etiqueta"))
+            .accessibilityValue(estado.nombreLocalActivo)
         }
     }
 

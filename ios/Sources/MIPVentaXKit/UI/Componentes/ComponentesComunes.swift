@@ -90,17 +90,18 @@ public struct TarjetaKpi: View {
                 Text(etiqueta)
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(paleta.textoSecundario)
-                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Text(valor)
                 .font(.title3.weight(.bold).monospacedDigit())
                 .foregroundStyle(paleta.textoPrimario)
                 .minimumScaleFactor(0.75)
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
             if let detalle, !detalle.isEmpty {
                 Text(detalle)
                     .font(.caption)
                     .foregroundStyle(paleta.textoApagado)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -139,6 +140,7 @@ public struct InsigniaEstado: View {
             }
             Text(texto)
                 .font(.caption.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
         }
         .foregroundStyle(colorFrente(tono: tono, paleta: paleta))
         .padding(.horizontal, MIPVentaXEspaciado.sm)
@@ -481,10 +483,12 @@ public struct BannerAviso: View {
                 Text(titulo)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(frente)
+                    .fixedSize(horizontal: false, vertical: true)
                 if let detalle, !detalle.isEmpty {
                     Text(detalle)
                         .font(.caption)
                         .foregroundStyle(paleta.textoPrimario)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -535,6 +539,7 @@ public struct HostToasts: View {
                         Text(actual.titulo)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(paleta.textoPrimario)
+                            .fixedSize(horizontal: false, vertical: true)
                         if toasts.count > 1 {
                             Text(Textos.f("notificacion_paginador", "\(toasts.count)", "\(toasts.count)"))
                                 .font(.caption2.weight(.semibold))
@@ -545,6 +550,7 @@ public struct HostToasts: View {
                         Text(detalle)
                             .font(.caption)
                             .foregroundStyle(paleta.textoSecundario)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     if let codigo = actual.codigo, !codigo.isEmpty {
                         Text(codigo)

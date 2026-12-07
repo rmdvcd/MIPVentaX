@@ -9,6 +9,7 @@ final class MIPVentaXiOSUITests: XCTestCase {
     private func auditarAccesibilidadSiDisponible(_ app: XCUIApplication, pantalla: String) throws {
         #if os(iOS)
         if #available(iOS 17.0, *) {
+            var hallazgos: [String] = []
             try app.performAccessibilityAudit(for: [
                 .hitRegion,
                 .sufficientElementDescription,
@@ -16,15 +17,39 @@ final class MIPVentaXiOSUITests: XCTestCase {
                 .textClipped
             ]) { issue in
                 let desc = issue.compactDescription
+                let elem = issue.element.map { $0.label.isEmpty ? $0.identifier : $0.label } ?? "sin-etiqueta"
                 // Ignorar únicamente alertas internas del contenedor de sistema UIKit si surgieran.
                 let esSistema = desc.contains("StatusBar") || desc.contains("TabBar")
                 if !esSistema {
-                    XCTContext.runActivity(named: "A11y issue [\(pantalla)]: \(desc)") { _ in }
+                    hallazgos.append("[\(pantalla)] \(desc) elem='\(elem)'")
                 }
-                return esSistema
+                return true
             }
+            XCTAssertTrue(hallazgos.isEmpty, "A11y issues: \(hallazgos.joined(separator: " ; "))")
         }
         #endif
+    }
+
+    private func cerrarToastSiVisible(_ app: XCUIApplication) {
+        let btnToast = app.buttons["btn-cerrar-toast"]
+        if btnToast.exists && btnToast.isHittable {
+            btnToast.tap()
+        }
+    }
+
+    private func desplazarHastaVisible(_ elemento: XCUIElement, en app: XCUIApplication, intentos: Int = 8) {
+        let limiteInferior = app.frame.height - 130
+        let scroll = app.scrollViews.firstMatch
+        for _ in 0..<intentos {
+            if elemento.exists && elemento.isHittable && elemento.frame.maxY < limiteInferior {
+                return
+            }
+            if scroll.exists {
+                scroll.swipeUp()
+            } else {
+                app.swipeUp()
+            }
+        }
     }
 
     func testOnboardingInicialCreaLocalEIniciaTrial() throws {
@@ -78,41 +103,49 @@ final class MIPVentaXiOSUITests: XCTestCase {
         btnCafe.tap()
 
         let btnCobrar = app.buttons["btn-cobrar"]
-        for _ in 0..<4 where !btnCobrar.exists || !btnCobrar.isHittable {
-            app.swipeUp()
-        }
+        cerrarToastSiVisible(app)
+        desplazarHastaVisible(btnCobrar, en: app)
         XCTAssertTrue(btnCobrar.waitForExistence(timeout: 8))
         try auditarAccesibilidadSiDisponible(app, pantalla: "Venta")
         btnCobrar.tap()
 
         // 4. Volver a Turno, contar 500 + 100 = 600 CUP y cerrar cuadrado
         app.tabBars.buttons["Turno y caja"].tap()
+        cerrarToastSiVisible(app)
         let mas500 = app.buttons["billete-mas-500"]
         XCTAssertTrue(mas500.waitForExistence(timeout: 8))
+        desplazarHastaVisible(mas500, en: app, intentos: 4)
         mas500.tap()
         let mas100 = app.buttons["billete-mas-100"]
-        if !mas100.isHittable { app.swipeUp() }
+        desplazarHastaVisible(mas100, en: app, intentos: 4)
         mas100.tap()
 
         let btnCerrar = app.buttons["btn-cerrar-turno"]
-        for _ in 0..<4 where !btnCerrar.exists || !btnCerrar.isHittable {
-            app.swipeUp()
-        }
+        desplazarHastaVisible(btnCerrar, en: app, intentos: 10)
+        XCTAssertTrue(btnCerrar.exists && btnCerrar.isHittable, "btn-cerrar-turno frame=\(btnCerrar.frame)")
         btnCerrar.tap()
-        XCTAssertTrue(app.buttons["btn-abrir-turno"].waitForExistence(timeout: 8))
+
+        let btnAbrirNuevo = app.buttons["btn-abrir-turno"]
+        if !btnAbrirNuevo.waitForExistence(timeout: 8) {
+            app.scrollViews.firstMatch.swipeDown()
+        }
+        let textos = app.staticTexts.allElementsBoundByIndex.prefix(8).map(\.label).joined(separator: " | ")
+        XCTAssertTrue(
+            btnAbrirNuevo.waitForExistence(timeout: 8),
+            "No apareció btn-abrir-turno tras cerrar turno. Visibles: \(textos)"
+        )
 
         // 5. Verificar Ajustes (SEC-05 toggle + aislamiento FFI panic safety real)
         app.tabBars.buttons["Más"].tap()
+        cerrarToastSiVisible(app)
         let linkAjustes = app.buttons["mas-ajustes"]
-        for _ in 0..<3 where !linkAjustes.exists || !linkAjustes.isHittable {
-            app.swipeUp()
-        }
+        desplazarHastaVisible(linkAjustes, en: app, intentos: 4)
         if linkAjustes.exists {
             linkAjustes.tap()
             let toggleBlur = app.switches["toggle-sec05-blur"]
             XCTAssertTrue(toggleBlur.waitForExistence(timeout: 8))
             let btnPanic = app.buttons["btn-panic-safety"]
-            if !btnPanic.isHittable { app.swipeUp() }
+            desplazarHastaVisible(btnPanic, en: app, intentos: 4)
             btnPanic.tap()
         }
     }
