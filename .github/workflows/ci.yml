@@ -530,7 +530,12 @@ jobs:
           mkdir -p ios/Generated/swift
           cp -R target/ios-xcframework/MIPVentaXFFI.xcframework ios/Generated/
           cp target/ios-xcframework/swift/MIPVentaX.swift ios/Generated/swift/
-          xcodegen generate --spec ios/project.yml --project ios > /tmp/xcodegen.log 2>&1
+          if ! xcodegen generate --spec ios/project.yml --project ios > /tmp/xcodegen.log 2>&1; then
+            cat /tmp/xcodegen.log
+            tail -n 20 /tmp/xcodegen.log | tr '\n' ' ' | sed 's/^/::error title=xcodegen::/'
+            echo ""
+            exit 1
+          fi
           cat /tmp/xcodegen.log
           plutil -lint ios/App/Info.plist
           plutil -lint ios/App/PrivacyInfo.xcprivacy
@@ -555,7 +560,16 @@ jobs:
           APP_PATH="/tmp/ios-device-build/Build/Products/Release-iphoneos/MIPVentaX.app"
           test -d "$APP_PATH"
           test -s "$APP_PATH/MIPVentaX"
-          nm -gU "$APP_PATH/MIPVentaX" | grep -q 'uniffi_mipventax_ffi' || nm "$APP_PATH/MIPVentaX" | grep -q 'uniffi_mipventax_ffi'
+          arch_info=$(lipo -info "$APP_PATH/MIPVentaX" || true)
+          echo "Arquitectura binario iOS: ${arch_info}"
+          case "$arch_info" in
+            *arm64*) ;;
+            *) echo "::error title=ios-ipa::Binario MIPVentaX no contiene arquitectura arm64 (${arch_info})"; exit 1 ;;
+          esac
+          if ! python3 -c "import pathlib; b=pathlib.Path('$APP_PATH/MIPVentaX').read_bytes(); assert b'MVX-FFI-002' in b and (b'sqlcipher' in b.lower() or b'uniffi' in b), 'No se detectó núcleo Rust/SQLCipher embebido'" ; then
+            echo "::error title=ios-ipa::No se detectaron firmas del núcleo Rust/SQLCipher dentro de MIPVentaX.app/MIPVentaX"
+            exit 1
+          fi
           mkdir -p /tmp/ipa-stage/Payload
           cp -R "$APP_PATH" /tmp/ipa-stage/Payload/
           (cd /tmp/ipa-stage && zip -qr /tmp/MIPVentaX-unsigned.ipa Payload)
