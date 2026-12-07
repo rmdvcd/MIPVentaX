@@ -568,6 +568,10 @@ jobs:
               echo "::error title=android-ndk::${abi} depende dinámicamente de libcrypto.so"
               exit 1
             fi
+            if ! readelf --dyn-syms -W "$SO" | grep -q 'uniffi_mipventax_ffi'; then
+              echo "::error title=android-ndk::${abi} no exporta símbolos uniffi_mipventax_ffi en .dynsym"
+              exit 1
+            fi
           done
           test -s android/app/src/main/java/cu/mipventax/core/mipventax_ffi.kt
           tams=$(du -h android/app/src/main/jniLibs/*/libmipventax_ffi.so | tr '\n' ' ')

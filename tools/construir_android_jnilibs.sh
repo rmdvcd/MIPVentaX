@@ -53,8 +53,20 @@ else
     build -p mipventax-ffi --lib --locked ${CARGO_FLAGS[@]+"${CARGO_FLAGS[@]}"}
 fi
 
+META_LIB="$JNI_OUT/arm64-v8a/libmipventax_ffi.so"
+if [ "$PERFIL" = "release" ]; then
+  # `[profile.release]` activa `strip = "symbols"`; las exportaciones `.dynsym` (JNA)
+  # permanecen intactas, mientras que `UNIFFI_META_*` se extraen de la build debug local.
+  cargo build -p mipventax-ffi --lib --locked
+  case "$(uname -s)" in
+    Darwin) META_LIB="$RAIZ/target/debug/libmipventax_ffi.dylib" ;;
+    MINGW*|MSYS*|CYGWIN*) META_LIB="$RAIZ/target/debug/mipventax_ffi.dll" ;;
+    *) META_LIB="$RAIZ/target/debug/libmipventax_ffi.so" ;;
+  esac
+fi
+
 cargo run -p mipventax-ffi --features bindgen-cli --bin uniffi-bindgen --locked -- \
-  generate --library "$JNI_OUT/arm64-v8a/libmipventax_ffi.so" \
+  generate --library "$META_LIB" \
   --language kotlin \
   --config "$CONFIG" \
   --out-dir "$KT_OUT"
