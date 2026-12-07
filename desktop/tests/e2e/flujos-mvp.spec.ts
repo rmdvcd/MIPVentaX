@@ -1,0 +1,173 @@
+// TST-08 — Pruebas E2E Playwright del MVP Desktop de MIPVentaX (100 % offline).
+import { expect, test } from '@playwright/test';
+
+test.describe('MIPVentaX Desktop MVP (FAS-07)', () => {
+  test.beforeEach(async ({ page }) => {
+    // ARQ-05: bloquear cualquier petición fuera de localhost para garantizar 100 % offline.
+    await page.route('**/*', (route) => {
+      const url = route.request().url();
+      if (url.startsWith('http://127.0.0.1') || url.startsWith('http://localhost') || url.startsWith('data:') || url.startsWith('blob:')) {
+        return route.continue();
+      }
+      return route.abort();
+    });
+  });
+
+  test('arranca offline, alterna tema claro/oscuro y recorre los 16 módulos sin errores', async ({ page }) => {
+    const erroresConsola: string[] = [];
+    page.on('pageerror', (err) => erroresConsola.push(err.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') erroresConsola.push(msg.text());
+    });
+
+    await page.goto('/');
+    await expect(page.getByTestId('vista-inicio')).toBeVisible();
+    await expect(page.getByTestId('kpi-ventas-total')).toContainText('CUP');
+
+    // UI-14: alternar tema claro -> oscuro -> claro
+    await page.getByTestId('btn-tema').click();
+    await expect(page.locator('html')).toHaveAttribute('data-tema', 'oscuro');
+    await page.getByTestId('btn-tema').click();
+    await expect(page.locator('html')).toHaveAttribute('data-tema', 'claro');
+
+    // Recorrer todos los módulos visibles para Principal
+    const rutas = [
+      'venta',
+      'turno',
+      'inventario',
+      'productos',
+      'insumos',
+      'servicios',
+      'precios',
+      'registros',
+      'pago-electronico',
+      'locales',
+      'perfil',
+      'licencia',
+      'respaldo',
+      'ajustes',
+      'ayuda',
+      'inicio',
+    ];
+    for (const r of rutas) {
+      await page.getByTestId(`nav-${r}`).click();
+      await expect(page.getByTestId(`vista-${r}`)).toBeVisible();
+      const bodyText = await page.locator('main').innerText();
+      expect(bodyText).not.toContain('NaN');
+      expect(bodyText).not.toContain('undefined');
+    }
+
+    expect(erroresConsola).toEqual([]);
+  });
+
+  test('selector multi-local y vista consolidada (UI-02, UI-06)', async ({ page }) => {
+    await page.goto('/');
+    const selector = page.getByTestId('selector-local');
+    await expect(selector).toBeEnabled();
+
+    await selector.selectOption('TODOS');
+    await expect(page.getByTestId('badge-consolidado')).toBeVisible();
+    await expect(page.getByTestId('tabla-consolidado')).toBeVisible();
+
+    // En Venta muestra banner de vista consolidada
+    await page.getByTestId('nav-venta').click();
+    await expect(page.locator('main')).toContainText('Vista consolidada activa');
+
+    // Regresar al primer local desde Inicio -> Entrar
+    await page.getByTestId('nav-inicio').click();
+    await page.getByRole('button', { name: 'Entrar' }).first().click();
+    await expect(page.getByTestId('badge-consolidado')).toBeHidden();
+  });
+
+  test('flujo POS completo: crear producto, retener orden, cobrar efectivo y transferencia SMS, cerrar turno', async ({ page }) => {
+    await page.goto('/');
+
+    // 1. Crear producto nuevo (MOD-05)
+    await page.getByTestId('nav-productos').click();
+    await page.getByTestId('btn-nuevo-producto').click();
+    await page.fill('#pr-nombre', 'Croqueta artesanal E2E');
+    await page.fill('#pr-cat', 'Tapas');
+    await page.fill('#pr-costo', '40.00');
+    await page.fill('#pr-precio', '100.00');
+    await page.fill('#pr-cant', '20');
+    await page.getByTestId('btn-guardar-producto').click();
+    await expect(page.locator('main')).toContainText('Croqueta artesanal E2E');
+
+    // 2. Ir a Venta (MOD-02 / UI-03): buscar, añadir, retener y recuperar
+    await page.getByTestId('nav-venta').click();
+    await page.getByTestId('pos-busqueda').fill('Croqueta artesanal E2E');
+    await page.locator('[data-testid^="pos-prod-"]').first().click();
+    await expect(page.getByTestId('pos-total')).toContainText('100.00 CUP');
+
+    await page.getByTestId('btn-retener-orden').click();
+    await expect(page.getByTestId('pos-carrito')).toContainText('El carrito está vacío');
+    await page.getByRole('button', { name: /Orden #1/ }).click();
+    await expect(page.getByTestId('pos-total')).toContainText('100.00 CUP');
+
+    // Cobrar en efectivo con billete de 200 CUP -> vuelto 100.00 CUP
+    await page.getByTestId('pos-efectivo-recibido').fill('200');
+    await expect(page.getByTestId('pos-vuelto')).toContainText('100.00 CUP');
+    await page.getByTestId('btn-cobrar').click();
+    await expect(page.getByTestId('modal-recibo')).toBeVisible();
+    await page.getByRole('button', { name: 'Nueva venta' }).click();
+
+    // 3. Cobrar por Transfermóvil usando parser SMS offline (MOD-11)
+    await page.locator('[data-testid^="pos-prod-"]').first().click();
+    await page.getByTestId('pago-transferencia').click();
+    await page.fill('#pos-sms', 'Transfermóvil: pago 100.00 CUP Ref: TM202612060999 desde +53 52998877');
+    await page.getByRole('button', { name: 'Extraer del SMS' }).click();
+    await expect(page.getByTestId('pos-num-transaccion')).toHaveValue('TM202612060999');
+    await page.getByTestId('btn-cobrar').click();
+    await expect(page.getByTestId('modal-recibo')).toBeVisible();
+    await page.getByRole('button', { name: 'Nueva venta' }).click();
+
+    // 4. Arquear con billetes CUP y cerrar turno (MOD-03 / UI-04)
+    await page.getByTestId('nav-turno').click();
+    await page.getByTestId('btn-cuadrar-auto').click();
+    await expect(page.getByTestId('resultado-descuadre')).toContainText('Caja cuadrada');
+    await page.getByTestId('btn-cerrar-turno').click();
+    await expect(page.getByTestId('btn-abrir-turno')).toBeVisible();
+  });
+
+  test('respaldo cifrado, velo de privacidad (SEC-05) y aislamiento de rol Secundaria (UI-07)', async ({ page }) => {
+    await page.goto('/');
+
+    // Exportar respaldo cifrado (UI-05)
+    await page.getByTestId('nav-respaldo').click();
+    await page.fill('#bkp-pass-out', 'ClaveSegura2026!');
+    await page.fill('#bkp-pass-conf', 'ClaveSegura2026!');
+    await page.getByTestId('btn-exportar-respaldo').click();
+    await expect(page.getByTestId('resultado-export')).toBeVisible();
+
+    // Velo de privacidad (SEC-05) y cierre con Escape
+    await page.getByTestId('btn-privacidad').click();
+    await expect(page.getByTestId('velo-privacidad')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('velo-privacidad')).toBeHidden();
+
+    // Cambio a rol Secundaria (UI-07): oculta Locales, Licencia y Respaldo
+    await page.getByTestId('nav-ajustes').click();
+    await page.selectOption('#aj-modo', 'Multiusuario');
+    await page.getByTestId('select-rol').selectOption('Secundaria');
+    await page.getByTestId('btn-aplicar-rol').click();
+
+    await expect(page.getByTestId('nav-locales')).toBeHidden();
+    await expect(page.getByTestId('nav-licencia')).toBeHidden();
+    await expect(page.getByTestId('nav-respaldo')).toBeHidden();
+    await expect(page.getByTestId('selector-local')).toBeDisabled();
+  });
+
+  test('accesibilidad básica: objetivos táctiles >= 44px y sin overflow horizontal en 640px (zoom 200%)', async ({ page }) => {
+    await page.goto('/');
+
+    const alturaNav = await page.getByTestId('nav-venta').evaluate((el) => el.getBoundingClientRect().height);
+    expect(alturaNav).toBeGreaterThanOrEqual(44);
+
+    // Simular 640px de ancho (1280px con zoom 200%)
+    await page.setViewportSize({ width: 640, height: 800 });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(2);
+  });
+});

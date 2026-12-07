@@ -159,12 +159,70 @@ def verificar_repositorio(raiz: Path) -> list[str]:
             if PATRON_DROP_TABLE_SQL.search(texto_sql):
                 errores.append(f"[DB-22] DROP TABLE prohibido en migración {rel_sql}")
 
-    # Revisión de carpetas de UI cuando existan (FAS-07..09): ARQ-01/03/04, LIC-13.
+    # Revisión de carpetas de UI cuando existan (FAS-07..09): ARQ-01/03/04, LIC-13, DIS-04.
+    directorios_ignorados_ui = {
+        "node_modules",
+        "dist",
+        "target",
+        ".svelte-kit",
+        "playwright-report",
+        "test-results",
+        "build",
+    }
+    if archivo_version.exists():
+        version_canonica = archivo_version.read_text(encoding="utf-8").strip()
+        for ruta_json_rel in ("desktop/package.json", "desktop/src-tauri/tauri.conf.json"):
+            ruta_json = raiz / ruta_json_rel
+            if ruta_json.exists():
+                import json
+
+                data_json = json.loads(ruta_json.read_text(encoding="utf-8"))
+                ver = data_json.get("version")
+                if ver != version_canonica:
+                    errores.append(
+                        f"[DIS-04/REG-10] {ruta_json_rel} version={ver!r} != VERSION={version_canonica!r}"
+                    )
+
+    tauri_app_src = raiz / "desktop" / "src-tauri" / "src"
+    if tauri_app_src.exists():
+        for archivo in sorted(tauri_app_src.rglob("*.rs")):
+            rel = archivo.relative_to(raiz).as_posix()
+            texto = archivo.read_text(encoding="utf-8")
+            if PATRON_CLAVE_PRIVADA_PEM.search(texto):
+                errores.append(f"[LIC-02/REG-07] Bloque PRIVATE KEY prohibido en {rel}")
+            en_bloque_test = False
+            for num, linea in enumerate(texto.splitlines(), start=1):
+                if linea.strip().startswith("#[cfg(test)]"):
+                    en_bloque_test = True
+                codigo = quitar_comentarios_linea_rust(linea)
+                if not en_bloque_test:
+                    if PATRON_FLOAT_RUST.search(codigo):
+                        errores.append(
+                            f"[ARQ-06/REG-02] Punto flotante prohibido en {rel}:{num}: {linea.strip()}"
+                        )
+                    if re.search(r"\bunsafe\b", codigo):
+                        errores.append(
+                            f"[FFI-09] Código unsafe manual prohibido en {rel}:{num}: {linea.strip()}"
+                        )
+                    if re.search(
+                        r"\b(rusqlite|ed25519_dalek|chacha20poly1305|mipventax_data)\b",
+                        codigo,
+                    ):
+                        errores.append(
+                            f"[ARQ-02] desktop/src-tauri no puede depender de internals ({rel}:{num}): {linea.strip()}"
+                        )
+                if PATRON_LOG_SECRETO.search(codigo):
+                    errores.append(
+                        f"[SEC-07/REG-04] Posible secreto en log en {rel}:{num}: {linea.strip()}"
+                    )
+
     for carpeta_ui in ("android", "ios", "desktop"):
         ruta_ui = raiz / carpeta_ui
         if not ruta_ui.exists():
             continue
         for archivo in sorted(ruta_ui.rglob("*")):
+            if any(parte in directorios_ignorados_ui for parte in archivo.relative_to(ruta_ui).parts):
+                continue
             if archivo.suffix not in {".kt", ".kts", ".swift", ".ts", ".tsx", ".js", ".svelte", ".vue"}:
                 continue
             rel = archivo.relative_to(raiz).as_posix()

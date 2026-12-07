@@ -72,6 +72,20 @@ pub fn cmd_verificar_panic_safety(detonar: bool) -> ResultadoComando<String> {
     verificar_panic_safety(detonar).map_err(Into::into)
 }
 
+/// Activa o desactiva la protección nativa contra captura de pantalla (`SEC-05`).
+///
+/// Devuelve `true` si el sistema operativo aplicó la protección nativa
+/// (Windows `WDA_EXCLUDEFROMCAPTURE` / macOS `NSWindowSharingNone`) y `false`
+/// cuando el entorno gráfico (p. ej. algunos compositores Linux) no la soporta.
+#[must_use]
+#[tauri::command]
+pub fn cmd_proteccion_pantalla<R: Runtime>(
+    ventana: tauri::WebviewWindow<R>,
+    habilitada: bool,
+) -> bool {
+    ventana.set_content_protected(habilitada).is_ok()
+}
+
 // ────────────────────────── LOCALES ──────────────────────────
 
 /// Crea un local (**solo `Principal`**).
@@ -611,6 +625,7 @@ pub fn configurar_builder<R: Runtime>(
             cmd_formatear_cup,
             cmd_parsear_cup,
             cmd_verificar_panic_safety,
+            cmd_proteccion_pantalla,
             cmd_local_crear,
             cmd_local_editar,
             cmd_local_desactivar,

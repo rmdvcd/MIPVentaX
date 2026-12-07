@@ -1,0 +1,116 @@
+<script lang="ts">
+  // MOD-12 — Perfil del negocio y del titular (encabezado de recibos y cuentas predeterminadas).
+  import { app } from '@/lib/estado.svelte';
+  import { api } from '@/lib/ipc';
+  import { t } from '@/lib/i18n';
+
+  let nombre = $state(app.perfil?.nombre ?? '');
+  let apellidos = $state(app.perfil?.apellidos ?? '');
+  let ci = $state(app.perfil?.ci ?? '');
+  let telefono = $state(app.perfil?.telefono ?? '');
+  let nombreNegocio = $state(app.perfil?.nombre_negocio ?? '');
+  let tarjetaId = $state(app.perfil?.tarjeta_pago_id ?? '');
+  let telefonoId = $state(app.perfil?.telefono_pago_id ?? '');
+  let guardando = $state(false);
+
+  $effect(() => {
+    if (app.perfil) {
+      nombre = app.perfil.nombre;
+      apellidos = app.perfil.apellidos;
+      ci = app.perfil.ci ?? '';
+      telefono = app.perfil.telefono ?? '';
+      nombreNegocio = app.perfil.nombre_negocio;
+      tarjetaId = app.perfil.tarjeta_pago_id ?? '';
+      telefonoId = app.perfil.telefono_pago_id ?? '';
+    }
+  });
+
+  async function guardar(e: SubmitEvent): Promise<void> {
+    e.preventDefault();
+    if (!app.info) return;
+    guardando = true;
+    try {
+      const actualizado = await api.guardarPerfil({
+        nombre: nombre.trim(),
+        apellidos: apellidos.trim(),
+        ci: ci.trim() || null,
+        telefono: telefono.trim() || null,
+        nombre_negocio: nombreNegocio.trim(),
+        logo_path: app.perfil?.logo_path ?? null,
+        tarjeta_pago_id: tarjetaId || null,
+        telefono_pago_id: telefonoId || null,
+        rol: app.info.rol,
+        modo_uso: app.info.modo_uso,
+      });
+      app.perfil = actualizado;
+      app.notificar('exito', 'Perfil guardado', actualizado.nombre_negocio);
+    } catch (err) {
+      app.notificarError(err);
+    } finally {
+      guardando = false;
+    }
+  }
+</script>
+
+<section class="mvx-stack" data-testid="vista-perfil">
+  <div class="mvx-page-head">
+    <div class="mvx-stack-sm">
+      <h1 class="mvx-h1">{t('nav_perfil')}</h1>
+      <p class="mvx-sub">
+        Datos del negocio y titular utilizados en comprobantes locales y en la cabecera de la barra lateral.
+      </p>
+    </div>
+  </div>
+
+  <form class="mvx-card mvx-stack" style="max-width: 760px;" onsubmit={guardar}>
+    <div class="mvx-form-grid">
+      <div class="mvx-field">
+        <label for="pf-neg">Nombre del negocio *</label>
+        <input id="pf-neg" class="mvx-input" required bind:value={nombreNegocio} />
+      </div>
+      <div class="mvx-field">
+        <label for="pf-nom">Nombre del titular *</label>
+        <input id="pf-nom" class="mvx-input" required bind:value={nombre} />
+      </div>
+      <div class="mvx-field">
+        <label for="pf-ape">Apellidos *</label>
+        <input id="pf-ape" class="mvx-input" required bind:value={apellidos} />
+      </div>
+      <div class="mvx-field">
+        <label for="pf-ci">{t('cliente_ci_etiqueta')}</label>
+        <input id="pf-ci" class="mvx-input mvx-mono" maxlength="11" bind:value={ci} />
+      </div>
+      <div class="mvx-field">
+        <label for="pf-tel">Teléfono de contacto</label>
+        <input id="pf-tel" class="mvx-input mvx-mono" bind:value={telefono} />
+      </div>
+      <div class="mvx-field">
+        <label for="pf-tarjeta">Tarjeta predeterminada</label>
+        <select id="pf-tarjeta" class="mvx-select" bind:value={tarjetaId}>
+          <option value="">Ninguna</option>
+          {#each app.tarjetas as card (card.id)}
+            <option value={card.id}>{card.etiqueta} ({card.numero_enmascarado})</option>
+          {/each}
+        </select>
+      </div>
+      <div class="mvx-field">
+        <label for="pf-tel-pago">Teléfono de cobro predeterminado</label>
+        <select id="pf-tel-pago" class="mvx-select" bind:value={telefonoId}>
+          <option value="">Ninguno</option>
+          {#each app.telefonos as tel (tel.id)}
+            <option value={tel.id}>{tel.etiqueta} ({tel.numero})</option>
+          {/each}
+        </select>
+      </div>
+    </div>
+
+    <div class="mvx-between">
+      <span class="mvx-pie">
+        Rol actual: <strong>{app.esPrincipal ? t('rol_principal') : t('rol_secundaria')}</strong>
+      </span>
+      <button type="submit" class="mvx-btn mvx-btn-primario" disabled={guardando}>
+        {guardando ? 'Guardando…' : t('accion_guardar')}
+      </button>
+    </div>
+  </form>
+</section>

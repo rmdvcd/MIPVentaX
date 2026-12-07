@@ -1,9 +1,17 @@
 # Artefactos de compilación Rust
 /target/
+desktop/src-tauri/target/
 **/*.rs.bk
 *.profraw
 *.profdata
 lcov.info
+
+# Frontend Desktop (Svelte 5 / Vite / Playwright)
+desktop/node_modules/
+desktop/dist/
+desktop/.svelte-kit/
+desktop/playwright-report/
+desktop/test-results/
 
 # Python
 __pycache__/

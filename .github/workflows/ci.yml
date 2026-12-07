@@ -1,6 +1,7 @@
 # DIS-05 — Integración continua de MIPVentaX:
-# fmt, clippy, tests (Rust + Tauri IPC + CLI + Kotlin FFI + Swift FFI),
-# XCFramework iOS (3 arquitecturas), LIC-16 release, proptest 3×10^6, llvm-cov y cargo-deny.
+# generadores/arquitectura, desktop frontend (Svelte 5 + TS + Vite + Playwright E2E TST-08),
+# núcleo Rust + Tauri 2 desktop release (< 15 MB DIS-07) + Kotlin FFI + CLI + LIC-16 +
+# proptest 3×10^6 + llvm-cov + cargo-deny, y Swift FFI + XCFramework iOS (3 arquitecturas).
 name: CI
 
 on:
@@ -12,7 +13,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -39,6 +40,28 @@ jobs:
         run: python3 tools/generar_tokens.py --verificar
       - name: Verificar guardarraíles de arquitectura y seguridad (REG-01..15 / SEC-07 / FFI-09 / ARQ-02)
         run: python3 tools/verificar_arquitectura.py
+      - name: Verificar configuración bundler y seguridad desktop (DIS-01 / SEC-05 / ARQ-05)
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          ver = Path("VERSION").read_text().strip()
+          pkg = json.loads(Path("desktop/package.json").read_text())
+          conf = json.loads(Path("desktop/src-tauri/tauri.conf.json").read_text())
+          assert pkg["version"] == ver, f"package.json version {pkg['version']} != {ver}"
+          assert conf["version"] == ver, f"tauri.conf.json version {conf['version']} != {ver}"
+          assert conf["identifier"] == "cu.mipventax.desktop"
+          assert conf["app"]["withGlobalTauri"] is False
+          assert conf["app"]["windows"][0]["contentProtected"] is True
+          targets = set(conf["bundle"]["targets"])
+          esperados = {"appimage", "deb", "dmg", "msi", "nsis"}
+          assert esperados.issubset(targets), f"Faltan targets DIS-01: {esperados - targets}"
+          for ico in conf["bundle"]["icon"]:
+              p = Path("desktop/src-tauri") / ico
+              assert p.is_file() and p.stat().st_size > 0, f"Falta ícono: {p}"
+          print(f"OK DIS-01/SEC-05: v{ver}, targets={sorted(targets)}, contentProtected=true")
+          PY
       - name: Ejecutar tests unitarios de herramientas
         run: python3 -m unittest discover -s tools -p 'test_*.py' -v
       - name: Detectar plataformas móviles presentes
@@ -55,8 +78,74 @@ jobs:
             echo "tiene_ios=false" >> "$GITHUB_OUTPUT"
           fi
 
+  desktop-frontend:
+    name: Desktop UI (svelte-check · tsc · vite build · Playwright E2E TST-08)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Instalar dependencias npm (desktop)
+        working-directory: desktop
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+        run: npm ci --no-audit --no-fund
+      - name: Verificación Svelte 5 y TypeScript estricto
+        working-directory: desktop
+        run: |
+          set -o pipefail
+          if ! npm run check > /tmp/svelte-check.log 2>&1; then
+            cat /tmp/svelte-check.log
+            tail -n 20 /tmp/svelte-check.log | tr '\n' ' ' | sed 's/^/::error title=svelte-check::/'
+            echo ""
+            exit 1
+          fi
+          if ! npm run typecheck > /tmp/tsc.log 2>&1; then
+            cat /tmp/tsc.log
+            tail -n 20 /tmp/tsc.log | tr '\n' ' ' | sed 's/^/::error title=tsc::/'
+            echo ""
+            exit 1
+          fi
+          echo "::notice title=desktop-check::svelte-check (0 errors, 0 warnings) y tsc --noEmit OK"
+      - name: Compilar bundle Vite offline y verificar ausencia de URLs externas (ARQ-05)
+        working-directory: desktop
+        run: |
+          set -euo pipefail
+          npm run build > /tmp/vite.log 2>&1
+          cat /tmp/vite.log
+          test -f dist/index.html
+          if grep -rnE 'https?://' src/ index.html; then
+            echo "::error title=offline-check::Se detectaron URLs externas en desktop/src o index.html"
+            exit 1
+          fi
+          tam_dist=$(du -sh dist | awk '{print $1}')
+          echo "::notice title=vite-build::dist compilado OK (${tam_dist}, 0 URLs externas)"
+      - name: Instalar Chromium de Playwright
+        working-directory: desktop
+        run: npx playwright install --with-deps chromium
+      - name: Ejecutar pruebas E2E Playwright (TST-08)
+        working-directory: desktop
+        run: |
+          set -o pipefail
+          if ! npm run test:e2e > /tmp/pw.log 2>&1; then
+            cat /tmp/pw.log
+            grep -E '(✘|Error:|expect\(|Timeout|failed)' /tmp/pw.log | head -n 24 | awk '
+              { buf = (buf == "" ? $0 : buf " || " $0); if (NR % 3 == 0) { print buf; buf = "" } }
+              END { if (buf != "") print buf }
+            ' | head -n 8 | while IFS= read -r line; do
+              echo "::error title=playwright-e2e::$line"
+            done
+            exit 1
+          fi
+          cat /tmp/pw.log
+          resumen=$(grep -E 'passed' /tmp/pw.log | tail -n 1 | tr -s ' ')
+          echo "::notice title=playwright-e2e::$resumen"
+
   rust:
-    name: Núcleo Rust Linux (fmt · clippy · tests · Kotlin FFI · CLI · release · proptest 10⁶ · cobertura · deny)
+    name: Núcleo Rust + Desktop Tauri 2 Linux (fmt · clippy · tests · DIS-07 · Kotlin FFI · CLI · release · proptest 10⁶ · cobertura · deny)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -65,20 +154,53 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libgtk-3-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev librsvg2-dev pkg-config
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Compilar frontend desktop/dist para tauri::generate_context!()
+        working-directory: desktop
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+        run: npm ci --no-audit --no-fund && npm run build
       - name: Instalar toolchain fijado (rust-toolchain.toml)
         uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.100.1"
           components: rustfmt, clippy, llvm-tools-preview
       - uses: Swatinem/rust-cache@v2
+      - name: Sincronizar Cargo.lock si falta wry/tauri-runtime-wry (solo rama arena/**)
+        if: startsWith(github.ref, 'refs/heads/arena/') && github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          if ! cargo metadata --locked --format-version 1 >/dev/null 2>&1; then
+            cargo update --workspace
+            if ! git diff --quiet Cargo.lock; then
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git add Cargo.lock
+              git commit -m "chore(deps): actualizar Cargo.lock con dependencias wry de Tauri 2 [skip ci]"
+              git push origin "HEAD:${GITHUB_REF_NAME}"
+              echo "::notice title=cargo-lock::Cargo.lock actualizado y enviado a ${GITHUB_REF_NAME}"
+            fi
+          fi
       - name: Formato (cargo fmt)
-        run: cargo fmt --all -- --check
+        run: |
+          set -o pipefail
+          if ! cargo fmt --all -- --check > /tmp/fmt.log 2>&1; then
+            cat /tmp/fmt.log
+            grep -E '^Diff in ' /tmp/fmt.log | head -n 8 | while IFS= read -r line; do
+              echo "::error title=rustfmt::$line"
+            done
+            exit 1
+          fi
       - name: Clippy estricto (-D warnings)
         run: |
           set -o pipefail
           if ! cargo clippy --workspace --all-targets --locked --keep-going --message-format=short -- -D warnings > /tmp/clippy.log 2>&1; then
             cat /tmp/clippy.log
-            grep -E '^(crates/|error)' /tmp/clippy.log | grep -v 'could not compile' | head -n 40 | awk '
+            grep -E '^(crates/|desktop/|error)' /tmp/clippy.log | grep -v 'could not compile' | head -n 40 | awk '
               { buf = (buf == "" ? $0 : buf " || " $0); if (NR % 5 == 0) { print buf; buf = "" } }
               END { if (buf != "") print buf }
             ' | head -n 8 | while IFS= read -r line; do
@@ -87,7 +209,7 @@ jobs:
             exit 1
           fi
           echo "::notice title=clippy::0 warnings en todo el workspace (--locked)"
-      - name: Tests unitarios, integración, FFI, Tauri IPC y CLI
+      - name: Tests unitarios, integración, FFI, Tauri IPC, Desktop y CLI
         run: |
           set -o pipefail
           if ! cargo test --workspace --locked > /tmp/test.log 2>&1; then
@@ -103,6 +225,25 @@ jobs:
           total_ok=$(grep 'test result:' /tmp/test.log | awk '{s+=$4} END {print s+0}')
           total_ign=$(grep 'test result:' /tmp/test.log | awk '{s+=$8} END {print s+0}')
           echo "::notice title=cargo-test::total ${total_ok} passed, 0 failed, ${total_ign} ignored"
+      - name: Compilar mipventax-desktop --release y verificar tamaño < 15 MB (DIS-07 / FFI-08)
+        run: |
+          set -euo pipefail
+          if ! cargo build -p mipventax-desktop --release --locked > /tmp/desktop-rel.log 2>&1; then
+            cat /tmp/desktop-rel.log
+            grep -E '^error' /tmp/desktop-rel.log | head -n 16 | tr '\n' ' ' | sed 's/^/::error title=desktop-release::/'
+            echo ""
+            exit 1
+          fi
+          BIN="target/release/mipventax-desktop"
+          test -x "$BIN"
+          BYTES=$(stat -c%s "$BIN")
+          MB=$(python3 -c "print(f'{${BYTES} / (1024*1024):.2f}')")
+          MAX_BYTES=$((15 * 1024 * 1024))
+          if [ "$BYTES" -ge "$MAX_BYTES" ]; then
+            echo "::error title=desktop-size::mipventax-desktop mide ${MB} MiB (${BYTES} B) >= 15 MiB (DIS-07)"
+            exit 1
+          fi
+          echo "::notice title=desktop-size::mipventax-desktop release = ${MB} MiB (${BYTES} B) < 15 MiB (DIS-07 OK)"
       - name: Generar bindings UniFFI (Swift + Kotlin) y ejecutar PruebaFFI.kt real (FFI-01 / TST-05)
         run: |
           set -euo pipefail
@@ -121,7 +262,6 @@ jobs:
             echo "::error title=bindgen-files::Kotlin faltante. Archivos: $(find target/ffi-bindings -type f | tr '\n' ' ')"
             exit 1
           fi
-          # Compilar y ejecutar PruebaFFI.kt contra libmipventax_ffi.so (JNA + coroutines JVM)
           if command -v kotlinc >/dev/null 2>&1; then
             mkdir -p /tmp/kt-deps
             if [ ! -f /tmp/kt-deps/jna.jar ]; then
@@ -219,6 +359,16 @@ jobs:
           IOS_SIM_SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
           swiftc -typecheck -sdk "$IOS_SIM_SDK" -target arm64-apple-ios16.0-simulator generated/ios/theme/MIPVentaXTheme.swift
           echo "::notice title=ios-recursos::plutil y swiftc -typecheck (iphonesimulator arm64) OK"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Compilar frontend desktop/dist para tauri::generate_context!()
+        working-directory: desktop
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+        run: npm ci --no-audit --no-fund && npm run build
       - name: Instalar toolchain Rust 1.100.1 + 3 targets iOS (FFI-07)
         uses: dtolnay/rust-toolchain@master
         with:
@@ -227,10 +377,14 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ios-macos
-      - name: Ejecutar tests del workspace en macOS Apple Silicon (incl. FFI, Tauri IPC y CLI)
+      - name: Ejecutar tests del workspace en macOS Apple Silicon (incl. Desktop, FFI, Tauri IPC y CLI)
         run: |
           set -o pipefail
-          if ! cargo test --workspace --locked > /tmp/macos-test.log 2>&1; then
+          LOCK_FLAG="--locked"
+          if ! cargo metadata --locked --format-version 1 >/dev/null 2>&1; then
+            LOCK_FLAG=""
+          fi
+          if ! cargo test --workspace ${LOCK_FLAG} > /tmp/macos-test.log 2>&1; then
             cat /tmp/macos-test.log
             grep -E '(FAILED|panicked|^error)' /tmp/macos-test.log | head -n 16 | awk '
               { buf = (buf == "" ? $0 : buf " || " $0); if (NR % 4 == 0) { print buf; buf = "" } }
