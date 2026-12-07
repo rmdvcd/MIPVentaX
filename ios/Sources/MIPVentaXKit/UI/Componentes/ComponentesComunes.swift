@@ -540,6 +540,7 @@ public struct HostToasts: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(paleta.textoPrimario)
                             .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("toast-titulo")
                         if toasts.count > 1 {
                             Text(Textos.f("notificacion_paginador", "\(toasts.count)", "\(toasts.count)"))
                                 .font(.caption2.weight(.semibold))
@@ -551,11 +552,13 @@ public struct HostToasts: View {
                             .font(.caption)
                             .foregroundStyle(paleta.textoSecundario)
                             .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("toast-detalle")
                     }
                     if let codigo = actual.codigo, !codigo.isEmpty {
                         Text(codigo)
                             .font(.caption2.monospaced())
                             .foregroundStyle(frente)
+                            .accessibilityIdentifier("toast-codigo")
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -854,8 +854,9 @@ public struct PantallaTurno: View {
                 }
             }
             .padding(MIPVentaXEspaciado.md)
-            .padding(.bottom, MIPVentaXEspaciado.xl)
+            .padding(.bottom, MIPVentaXEspaciado.xl * 2)
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(paleta.fondo)
         .navigationTitle(Textos.t("nav_turno"))
         .onAppear {

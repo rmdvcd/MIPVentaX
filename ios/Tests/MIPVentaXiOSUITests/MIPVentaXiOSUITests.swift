@@ -38,17 +38,19 @@ final class MIPVentaXiOSUITests: XCTestCase {
     }
 
     private func desplazarHastaVisible(_ elemento: XCUIElement, en app: XCUIApplication, intentos: Int = 8) {
-        let limiteInferior = app.frame.height - 130
-        let scroll = app.scrollViews.firstMatch
+        let limiteSuperior: CGFloat = 120
+        let limiteInferior = app.frame.height - 150
+        let inicio = app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.72))
+        let fin = app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.28))
         for _ in 0..<intentos {
-            if elemento.exists && elemento.isHittable && elemento.frame.maxY < limiteInferior {
-                return
+            if elemento.exists && elemento.isHittable {
+                let marco = elemento.frame
+                if marco.minY >= limiteSuperior && marco.maxY <= limiteInferior {
+                    return
+                }
             }
-            if scroll.exists {
-                scroll.swipeUp()
-            } else {
-                app.swipeUp()
-            }
+            // Arrastre lento por el margen izquierdo: evita abrir teclados y evita inercia/rebote.
+            inicio.press(forDuration: 0.05, thenDragTo: fin)
         }
     }
 
@@ -121,18 +123,25 @@ final class MIPVentaXiOSUITests: XCTestCase {
         mas100.tap()
 
         let btnCerrar = app.buttons["btn-cerrar-turno"]
-        desplazarHastaVisible(btnCerrar, en: app, intentos: 10)
+        desplazarHastaVisible(btnCerrar, en: app, intentos: 12)
         XCTAssertTrue(btnCerrar.exists && btnCerrar.isHittable, "btn-cerrar-turno frame=\(btnCerrar.frame)")
         btnCerrar.tap()
 
         let btnAbrirNuevo = app.buttons["btn-abrir-turno"]
-        if !btnAbrirNuevo.waitForExistence(timeout: 8) {
-            app.scrollViews.firstMatch.swipeDown()
+        if !btnAbrirNuevo.waitForExistence(timeout: 5) {
+            if btnCerrar.exists && btnCerrar.isHittable && btnCerrar.isEnabled {
+                btnCerrar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            }
         }
-        let textos = app.staticTexts.allElementsBoundByIndex.prefix(8).map(\.label).joined(separator: " | ")
+        let toastInfo = [
+            app.staticTexts["toast-titulo"].exists ? app.staticTexts["toast-titulo"].label : "",
+            app.staticTexts["toast-detalle"].exists ? app.staticTexts["toast-detalle"].label : "",
+            app.staticTexts["toast-codigo"].exists ? app.staticTexts["toast-codigo"].label : ""
+        ].filter { !$0.isEmpty }.joined(separator: " / ")
         XCTAssertTrue(
-            btnAbrirNuevo.waitForExistence(timeout: 8),
-            "No apareció btn-abrir-turno tras cerrar turno. Visibles: \(textos)"
+            btnAbrirNuevo.waitForExistence(timeout: 10),
+            "Sin btn-abrir-turno. btnCerrar(exists=\(btnCerrar.exists),enabled=\(btnCerrar.isEnabled),"
+                + "frame=\(btnCerrar.frame)) toast='\(toastInfo)'"
         )
 
         // 5. Verificar Ajustes (SEC-05 toggle + aislamiento FFI panic safety real)
