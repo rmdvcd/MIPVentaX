@@ -32,25 +32,47 @@ final class MIPVentaXiOSUITests: XCTestCase {
 
     private func cerrarToastSiVisible(_ app: XCUIApplication) {
         let btnToast = app.buttons["btn-cerrar-toast"]
-        if btnToast.exists && btnToast.isHittable {
-            btnToast.tap()
+        if btnToast.exists {
+            let marco = btnToast.frame
+            if !marco.isEmpty && marco.minY >= 0 && marco.maxY <= app.frame.height && btnToast.isHittable {
+                btnToast.tap()
+            }
         }
     }
 
-    private func desplazarHastaVisible(_ elemento: XCUIElement, en app: XCUIApplication, intentos: Int = 8) {
-        let limiteSuperior: CGFloat = 120
-        let limiteInferior = app.frame.height - 150
-        let inicio = app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.72))
-        let fin = app.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.28))
+    private func estaDentroDePantalla(
+        _ elemento: XCUIElement,
+        en app: XCUIApplication,
+        margenInferior: CGFloat
+    ) -> Bool {
+        guard elemento.exists else { return false }
+        let marco = elemento.frame
+        guard !marco.isEmpty && marco.width > 0 && marco.height > 0 else { return false }
+        return marco.minY >= 100 && marco.maxY <= (app.frame.height - margenInferior)
+            && marco.minX >= 0 && marco.maxX <= app.frame.width
+    }
+
+    private func desplazarHastaVisible(
+        _ elemento: XCUIElement,
+        en app: XCUIApplication,
+        intentos: Int = 8,
+        margenInferior: CGFloat = 140
+    ) {
+        let scroll = app.scrollViews.firstMatch
         for _ in 0..<intentos {
-            if elemento.exists && elemento.isHittable {
-                let marco = elemento.frame
-                if marco.minY >= limiteSuperior && marco.maxY <= limiteInferior {
-                    return
+            if estaDentroDePantalla(elemento, en: app, margenInferior: margenInferior) {
+                return
+            }
+            if scroll.exists {
+                let marco = scroll.frame
+                if marco.height > 120 {
+                    let inicio = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62))
+                    let fin = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.30))
+                    inicio.press(forDuration: 0.05, thenDragTo: fin)
+                    continue
                 }
             }
-            // Arrastre lento por el margen izquierdo: evita abrir teclados y evita inercia/rebote.
-            inicio.press(forDuration: 0.05, thenDragTo: fin)
+            app.swipeUp()
         }
     }
 
@@ -116,32 +138,29 @@ final class MIPVentaXiOSUITests: XCTestCase {
         cerrarToastSiVisible(app)
         let mas500 = app.buttons["billete-mas-500"]
         XCTAssertTrue(mas500.waitForExistence(timeout: 8))
-        desplazarHastaVisible(mas500, en: app, intentos: 4)
+        desplazarHastaVisible(mas500, en: app, intentos: 5, margenInferior: 220)
         mas500.tap()
         let mas100 = app.buttons["billete-mas-100"]
-        desplazarHastaVisible(mas100, en: app, intentos: 4)
+        desplazarHastaVisible(mas100, en: app, intentos: 5, margenInferior: 220)
         mas100.tap()
 
+        // El pie de resumen con btn-cerrar-turno permanece fijo encima del TabBar (safeAreaInset).
         let btnCerrar = app.buttons["btn-cerrar-turno"]
-        desplazarHastaVisible(btnCerrar, en: app, intentos: 12)
-        XCTAssertTrue(btnCerrar.exists && btnCerrar.isHittable, "btn-cerrar-turno frame=\(btnCerrar.frame)")
+        XCTAssertTrue(btnCerrar.waitForExistence(timeout: 8))
         btnCerrar.tap()
 
         let btnAbrirNuevo = app.buttons["btn-abrir-turno"]
-        if !btnAbrirNuevo.waitForExistence(timeout: 5) {
-            if btnCerrar.exists && btnCerrar.isHittable && btnCerrar.isEnabled {
-                btnCerrar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-            }
+        let toastInfo = {
+            [
+                app.staticTexts["toast-titulo"].exists ? app.staticTexts["toast-titulo"].label : "",
+                app.staticTexts["toast-detalle"].exists ? app.staticTexts["toast-detalle"].label : "",
+                app.staticTexts["toast-codigo"].exists ? app.staticTexts["toast-codigo"].label : ""
+            ].filter { !$0.isEmpty }.joined(separator: " / ")
         }
-        let toastInfo = [
-            app.staticTexts["toast-titulo"].exists ? app.staticTexts["toast-titulo"].label : "",
-            app.staticTexts["toast-detalle"].exists ? app.staticTexts["toast-detalle"].label : "",
-            app.staticTexts["toast-codigo"].exists ? app.staticTexts["toast-codigo"].label : ""
-        ].filter { !$0.isEmpty }.joined(separator: " / ")
         XCTAssertTrue(
-            btnAbrirNuevo.waitForExistence(timeout: 10),
-            "Sin btn-abrir-turno. btnCerrar(exists=\(btnCerrar.exists),enabled=\(btnCerrar.isEnabled),"
-                + "frame=\(btnCerrar.frame)) toast='\(toastInfo)'"
+            btnAbrirNuevo.waitForExistence(timeout: 12),
+            "Sin btn-abrir-turno. btnCerrar(exists=\(btnCerrar.exists),frame=\(btnCerrar.frame)) "
+                + "toast='\(toastInfo())'"
         )
 
         // 5. Verificar Ajustes (SEC-05 toggle + aislamiento FFI panic safety real)

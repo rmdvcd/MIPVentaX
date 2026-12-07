@@ -683,11 +683,13 @@ public struct PantallaTurno: View {
                     ) {
                         ForEach(denominacionesCup, id: \.self) { denom in
                             let cant = conteoBilletes[denom] ?? 0
-                            HStack {
+                            HStack(spacing: MIPVentaXEspaciado.xxs) {
                                 Text("\(denom) CUP")
-                                    .font(.body.weight(.semibold).monospacedDigit())
-                                    .frame(width: 88, alignment: .leading)
-                                Spacer()
+                                    .font(.subheadline.weight(.semibold).monospacedDigit())
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.8)
+                                    .frame(width: 72, alignment: .leading)
+                                Spacer(minLength: 4)
                                 Button {
                                     conteoBilletes[denom] = max(0, cant - 1)
                                 } label: {
@@ -701,7 +703,7 @@ public struct PantallaTurno: View {
 
                                 Text("\(cant)")
                                     .font(.headline.monospacedDigit())
-                                    .frame(minWidth: 32)
+                                    .frame(minWidth: 26)
                                     .accessibilityIdentifier("billete-cant-\(denom)")
 
                                 Button {
@@ -718,9 +720,11 @@ public struct PantallaTurno: View {
                                 .accessibilityIdentifier("billete-mas-\(denom)")
 
                                 Text(FormatoCup.formatear(denom * 100 * Int64(cant), conSufijo: false))
-                                    .font(.footnote.monospacedDigit())
+                                    .font(.caption.monospacedDigit())
                                     .foregroundStyle(paleta.textoSecundario)
-                                    .frame(width: 82, alignment: .trailing)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                                    .frame(width: 68, alignment: .trailing)
                             }
                         }
 
@@ -732,51 +736,12 @@ public struct PantallaTurno: View {
                             identificador: "turno-monedas"
                         )
 
-                        let dif = totalContadoCentavos - efectivoEsperadoCentavos
-                        HStack {
-                            Text("Contado: \(FormatoCup.formatear(totalContadoCentavos))")
-                                .font(.headline.monospacedDigit())
-                            Spacer()
-                            if dif == 0 {
-                                InsigniaEstado(Textos.t("turno_cuadrado"), icono: "checkmark.circle.fill", tono: .exito)
-                            } else if dif > 0 {
-                                InsigniaEstado(
-                                    Textos.f("turno_diferencia_sobrante", FormatoCup.formatear(dif)),
-                                    tono: .info
-                                )
-                            } else {
-                                InsigniaEstado(
-                                    Textos.f("turno_diferencia_faltante", FormatoCup.formatear(-dif)),
-                                    tono: .error
-                                )
-                            }
-                        }
-
                         CampoTextoEstilizado(
                             "Cerrado por",
                             placeholder: estado.perfil?.nombre ?? turno.abiertoPor,
                             texto: $responsable,
                             identificador: "turno-responsable"
                         )
-
-                        BotonPrimario(
-                            Textos.t("accion_cerrar_turno"),
-                            icono: "lock.fill",
-                            cargando: estado.mutando
-                        ) {
-                            let quien = responsable.isEmpty ? (estado.perfil?.nombre ?? turno.abiertoPor) : responsable
-                            Task {
-                                if await estado.cerrarTurno(
-                                    cerradoPor: quien,
-                                    conteoBilletes: conteoBilletes,
-                                    monedasTexto: monedasTexto
-                                ) {
-                                    conteoBilletes = [:]
-                                    monedasTexto = "0.00"
-                                }
-                            }
-                        }
-                        .accessibilityIdentifier("btn-cerrar-turno")
                     }
                 } else {
                     TarjetaSeccion(
@@ -854,15 +819,71 @@ public struct PantallaTurno: View {
                 }
             }
             .padding(MIPVentaXEspaciado.md)
-            .padding(.bottom, MIPVentaXEspaciado.xl * 2)
         }
         .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let turno = estado.turnoAbierto {
+                barraResumenCierre(turno: turno, paleta: paleta)
+            }
+        }
         .background(paleta.fondo)
         .navigationTitle(Textos.t("nav_turno"))
         .onAppear {
             if responsable.isEmpty {
                 responsable = estado.perfil?.nombre ?? ""
             }
+        }
+    }
+
+    private func barraResumenCierre(turno: TurnoUi, paleta: MIPVentaXPaleta) -> some View {
+        let dif = totalContadoCentavos - efectivoEsperadoCentavos
+        return VStack(spacing: MIPVentaXEspaciado.xs) {
+            HStack(spacing: MIPVentaXEspaciado.xs) {
+                Text("Contado: \(FormatoCup.formatear(totalContadoCentavos))")
+                    .font(.subheadline.weight(.bold).monospacedDigit())
+                    .foregroundStyle(paleta.textoPrimario)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                if dif == 0 {
+                    InsigniaEstado(Textos.t("turno_cuadrado"), icono: "checkmark.circle.fill", tono: .exito)
+                } else if dif > 0 {
+                    InsigniaEstado(
+                        Textos.f("turno_diferencia_sobrante", FormatoCup.formatear(dif)),
+                        tono: .info
+                    )
+                } else {
+                    InsigniaEstado(
+                        Textos.f("turno_diferencia_faltante", FormatoCup.formatear(-dif)),
+                        tono: .error
+                    )
+                }
+            }
+            BotonPrimario(
+                Textos.t("accion_cerrar_turno"),
+                icono: "lock.fill",
+                cargando: estado.mutando
+            ) {
+                let quien = responsable.isEmpty ? (estado.perfil?.nombre ?? turno.abiertoPor) : responsable
+                Task {
+                    if await estado.cerrarTurno(
+                        cerradoPor: quien,
+                        conteoBilletes: conteoBilletes,
+                        monedasTexto: monedasTexto
+                    ) {
+                        conteoBilletes = [:]
+                        monedasTexto = "0.00"
+                    }
+                }
+            }
+            .accessibilityIdentifier("btn-cerrar-turno")
+        }
+        .padding(.horizontal, MIPVentaXEspaciado.md)
+        .padding(.vertical, MIPVentaXEspaciado.sm)
+        .background(paleta.superficieElevada)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(paleta.bordeSutil)
+                .frame(height: 1)
         }
     }
 }
