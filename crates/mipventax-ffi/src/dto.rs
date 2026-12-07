@@ -1,0 +1,657 @@
+// FFI-04, FFI-09, FFI-10, ARQ-02, ARQ-06
+//! DTOs inmutables y estables compartidos entre Rust, Kotlin, Swift y Desktop/Tauri.
+//!
+//! Ningún DTO usa `f32`/`f64` ni expone tipos internos de `rusqlite`, `ed25519_dalek` o `chacha20`.
+//! Todos los importes monetarios viajan en **centavos enteros `i64` (CUP)** y las cantidades en
+//! **milésimas enteras `i64` (escala 3)**.
+
+use serde::{Deserialize, Serialize};
+
+/// Límite máximo de bytes aceptados en transferencias binarias de respaldo por FFI (64 MiB, `FFI-09`).
+pub const MAX_BYTES_RESPALDO_FFI: usize = 64 * 1024 * 1024;
+
+/// Rol en tiempo de ejecución del dispositivo (`FFI-10`, `ARQ-11`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, uniffi::Enum)]
+pub enum RolDto {
+    /// Dueño del negocio: acceso completo, consolidado multi-local, licencia y respaldo.
+    Principal,
+    /// Empleado: atado estrictamente a un `local_id` asignado.
+    Secundaria,
+}
+
+/// Modo de uso del negocio (`USR-01`, `USR-02`, `USR-05`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, uniffi::Enum)]
+pub enum ModoUsoDto {
+    /// Un único dispositivo sin sincronización.
+    MonoUsuario,
+    /// Un principal + N secundarias.
+    Multiusuario,
+}
+
+/// Configuración de inicialización de [`crate::MIPVentaXCore`] (`FFI-05`, `DB-20`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct ConfigCoreDto {
+    /// Ruta del archivo `SQLCipher`. `None` abre una base en memoria (`:memory:`).
+    pub ruta_bd: Option<String>,
+    /// Clave `AES-256` de 32 bytes codificada en 64 caracteres hexadecimales (Keystore/Keychain/DPAPI).
+    pub clave_bd_hex: String,
+    /// Rol inicial del dispositivo (`Principal` o `Secundaria`).
+    pub rol: RolDto,
+    /// Modo de uso (`MonoUsuario` o `Multiusuario`).
+    pub modo_uso: ModoUsoDto,
+    /// Identificador del local asignado (obligatorio si `rol == Secundaria`, `LOC-05`).
+    pub local_asignado_id: Option<String>,
+    /// Material estable de identificación del dispositivo o huella hex de 64 caracteres (`LIC-08`).
+    pub device_id: String,
+    /// JSON opcional de `TrustDirectory` personalizado; `None` usa `directorio-bootstrap.json`.
+    pub directorio_trust_json: Option<String>,
+    /// Época fija en ms UTC solo para pruebas deterministas (`None` usa `SystemClock`, `ARQ-07`).
+    pub epoch_ms_fijo: Option<i64>,
+}
+
+/// Diagnóstico seguro del núcleo activo (sin secretos ni claves).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct InfoNucleoDto {
+    /// Versión semántica del producto (`VERSION`).
+    pub version: String,
+    /// Versión actual del esquema `SQLCipher`.
+    pub version_esquema: u32,
+    /// Rol vigente en tiempo de ejecución.
+    pub rol: RolDto,
+    /// Modo de uso vigente.
+    pub modo_uso: ModoUsoDto,
+    /// `true` si ya se invocó `close()`.
+    pub cerrado: bool,
+    /// Zona horaria oficial (`America/Havana`).
+    pub zona_horaria: String,
+    /// `true` solo en compilaciones de depuración (`LIC-16`).
+    pub modo_desarrollo_disponible: bool,
+    /// Resumen corto no sensible del identificador del dispositivo para soporte (`LIC-08`).
+    pub resumen_dispositivo: String,
+}
+
+/// Entidad `Local` (`LOC-01`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct LocalDto {
+    /// Identificador único del local (`UUIDv4`).
+    pub id: String,
+    /// Nombre legible del local.
+    pub nombre: String,
+    /// Dirección opcional.
+    pub direccion: Option<String>,
+    /// `true` si el local está activo.
+    pub activo: bool,
+    /// Fecha de creación en milisegundos UTC.
+    pub creado_en_ms: i64,
+}
+
+/// Selección del local activo (`LOC-03`, `LOC-04`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+pub enum LocalActivoDto {
+    /// Vista filtrada a un único local.
+    Unico {
+        /// Identificador del local seleccionado.
+        local_id: String,
+    },
+    /// Vista consolidada `"Todos los locales"` (solo `Principal`).
+    TodosLosLocales,
+}
+
+/// Resumen operativo exacto de un local en un rango de fechas (`LOC-04`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct ResumenLocalDto {
+    /// Identificador del local.
+    pub local_id: String,
+    /// Nombre del local.
+    pub nombre: String,
+    /// Si el local está activo.
+    pub activo: bool,
+    /// Ventas totales en centavos CUP.
+    pub ventas_total_centavos: i64,
+    /// Ventas en efectivo en centavos CUP.
+    pub ventas_efectivo_centavos: i64,
+    /// Ventas por transferencia en centavos CUP.
+    pub ventas_transferencia_centavos: i64,
+    /// Cantidad de ventas del período.
+    pub cantidad_ventas: u64,
+    /// Cantidad de productos activos.
+    pub productos_activos: u64,
+    /// Existencia total en milésimas (escala 3).
+    pub stock_total_milesimas: i64,
+    /// Valor del inventario a precio de costo en centavos CUP.
+    pub valor_inventario_costo_centavos: i64,
+    /// Valor del inventario a precio de venta en centavos CUP.
+    pub valor_inventario_venta_centavos: i64,
+    /// `true` si el local tiene un turno abierto o pendiente de confirmación.
+    pub tiene_turno_abierto: bool,
+}
+
+/// Vista consolidada `"Todos los locales"` (`LOC-04`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct ConsolidadoDto {
+    /// Suma de ventas totales en centavos CUP.
+    pub ventas_total_centavos: i64,
+    /// Suma de ventas en efectivo en centavos CUP.
+    pub ventas_efectivo_centavos: i64,
+    /// Suma de ventas por transferencia en centavos CUP.
+    pub ventas_transferencia_centavos: i64,
+    /// Suma de cantidad de ventas.
+    pub cantidad_ventas: u64,
+    /// Suma de productos activos.
+    pub productos_activos: u64,
+    /// Suma de existencias en milésimas.
+    pub stock_total_milesimas: i64,
+    /// Valor total a costo en centavos CUP.
+    pub valor_inventario_costo_centavos: i64,
+    /// Valor total a venta en centavos CUP.
+    pub valor_inventario_venta_centavos: i64,
+    /// Cantidad de locales con turno abierto.
+    pub turnos_abiertos: u64,
+    /// Desglose ordenado por local.
+    pub por_local: Vec<ResumenLocalDto>,
+}
+
+/// Producto de inventario aislado por `local_id` (`MOD-04`, `MOD-07`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct ProductoDto {
+    /// Identificador único del producto.
+    pub id: String,
+    /// Local propietario.
+    pub local_id: String,
+    /// Categoría legible.
+    pub categoria: String,
+    /// Nombre del producto.
+    pub nombre: String,
+    /// Código de barras opcional.
+    pub codigo_barras: Option<String>,
+    /// Precio de costo en centavos CUP.
+    pub precio_costo_centavos: i64,
+    /// Precio de venta en centavos CUP.
+    pub precio_venta_centavos: i64,
+    /// Existencia en milésimas (escala 3).
+    pub cantidad_milesimas: i64,
+    /// Si está activo.
+    pub activo: bool,
+    /// Creación en ms UTC.
+    pub creado_en_ms: i64,
+}
+
+/// Entrada para crear un producto (`MOD-04`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct CrearProductoEntrada {
+    /// Local propietario.
+    pub local_id: String,
+    /// Categoría.
+    pub categoria: String,
+    /// Nombre del producto.
+    pub nombre: String,
+    /// Código de barras opcional.
+    pub codigo_barras: Option<String>,
+    /// Precio de costo en centavos CUP.
+    pub precio_costo_centavos: i64,
+    /// Precio de venta en centavos CUP.
+    pub precio_venta_centavos: i64,
+    /// Existencia inicial en milésimas (ej. `10_000` = `10.000`).
+    pub cantidad_milesimas: i64,
+}
+
+/// Respuesta de alta o cambio de precio con advertencias no bloqueantes (`ej. margen negativo`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct ResultadoProductoDto {
+    /// Producto guardado.
+    pub producto: ProductoDto,
+    /// Advertencias legibles en español (Cuba).
+    pub advertencias: Vec<String>,
+}
+
+/// Insumo para recetas y elaboración (`MOD-05`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct InsumoDto {
+    /// Identificador único.
+    pub id: String,
+    /// Local propietario.
+    pub local_id: String,
+    /// Nombre del insumo.
+    pub nombre: String,
+    /// Símbolo de unidad (`u`, `kg`, `g`, `lb`, `L`, `mL`, `m` o personalizada).
+    pub unidad: String,
+    /// Costo unitario en centavos CUP.
+    pub costo_centavos: i64,
+    /// Existencia en milésimas.
+    pub cantidad_milesimas: i64,
+    /// Si está activo.
+    pub activo: bool,
+}
+
+/// Entrada para crear un insumo (`MOD-05`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct CrearInsumoEntrada {
+    /// Local propietario.
+    pub local_id: String,
+    /// Nombre.
+    pub nombre: String,
+    /// Unidad (`u`, `kg`, `g`, `lb`, `L`, `mL`, `m` o texto libre).
+    pub unidad: String,
+    /// Costo en centavos CUP.
+    pub costo_centavos: i64,
+    /// Existencia inicial en milésimas.
+    pub cantidad_milesimas: i64,
+}
+
+/// Servicio comercial (`MOD-06`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct ServicioDto {
+    /// Identificador único.
+    pub id: String,
+    /// Local propietario.
+    pub local_id: String,
+    /// Nombre del servicio.
+    pub nombre: String,
+    /// Precio en centavos CUP.
+    pub precio_centavos: i64,
+    /// Si está activo.
+    pub activo: bool,
+}
+
+/// Entrada para crear un servicio (`MOD-06`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct CrearServicioEntrada {
+    /// Local propietario.
+    pub local_id: String,
+    /// Nombre del servicio.
+    pub nombre: String,
+    /// Precio en centavos CUP.
+    pub precio_centavos: i64,
+}
+
+/// Registro histórico de precio por local (`MOD-08`, `LOC-06`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct PrecioHistoricoDto {
+    /// Identificador del registro.
+    pub id: String,
+    /// Local.
+    pub local_id: String,
+    /// Producto.
+    pub producto_id: String,
+    /// Precio en centavos CUP.
+    pub precio_centavos: i64,
+    /// Inicio de vigencia en ms UTC.
+    pub vigente_desde_ms: i64,
+}
+
+/// Estado del ciclo de vida de un turno (`MOD-03`, `USR-08`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+pub enum EstadoTurnoDto {
+    /// Turno en curso.
+    Abierto,
+    /// Secundaria solicitó cierre *offline*; pendiente de confirmación del `Principal`.
+    PendienteConfirmacionCierre,
+    /// Turno cerrado definitivamente.
+    Cerrado,
+}
+
+/// Conteo de billetes CUP al cerrar turno (`MOD-03`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct DenominacionConteoDto {
+    /// Denominación en pesos CUP (`1`, `3`, `5`, `10`, `20`, `50`, `100`, `200`, `500`, `1000`).
+    pub pesos: i64,
+    /// Cantidad de billetes contados.
+    pub cantidad: u32,
+}
+
+/// Entrada para abrir un turno (`MOD-03`, `LOC-07`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct AbrirTurnoEntrada {
+    /// Local donde se abre el turno.
+    pub local_id: String,
+    /// Nombre de quien abre el turno.
+    pub abierto_por: String,
+    /// Fondo inicial en centavos CUP.
+    pub fondo_inicial_centavos: i64,
+}
+
+/// Entrada para cerrar o solicitar cierre de un turno (`MOD-03`, `USR-08`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct CerrarTurnoEntrada {
+    /// Local del turno.
+    pub local_id: String,
+    /// Identificador del turno abierto.
+    pub turno_id: String,
+    /// Nombre de quien cierra o solicita el cierre.
+    pub cerrado_por: String,
+    /// Billetes contados por denominación CUP.
+    pub billetes: Vec<DenominacionConteoDto>,
+    /// Monedas sueltas en centavos CUP.
+    pub monedas_centavos: i64,
+}
+
+/// Turno de caja (`MOD-03`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct TurnoDto {
+    /// Identificador del turno.
+    pub id: String,
+    /// Local del turno.
+    pub local_id: String,
+    /// Estado actual.
+    pub estado: EstadoTurnoDto,
+    /// Apertura en ms UTC.
+    pub abierto_en_ms: i64,
+    /// Quien abrió el turno.
+    pub abierto_por: String,
+    /// Cierre definitivo en ms UTC (si ya está cerrado).
+    pub cerrado_en_ms: Option<i64>,
+    /// Quien cerró el turno.
+    pub cerrado_por: Option<String>,
+    /// Fondo inicial en centavos CUP.
+    pub fondo_inicial_centavos: i64,
+    /// Total contado en caja en centavos CUP (si ya se registró conteo).
+    pub total_contado_centavos: Option<i64>,
+    /// Efectivo esperado en caja en centavos CUP (si ya tiene resumen).
+    pub efectivo_esperado_centavos: Option<i64>,
+}
+
+/// Método de pago de una venta (`MOD-02`, `MOD-11`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+pub enum MetodoPagoDto {
+    /// Pago en efectivo (CUP).
+    Efectivo,
+    /// Pago por transferencia electrónica (`Transfermóvil` / `EnZona`).
+    Transferencia {
+        /// Número de transacción obligatorio.
+        numero_transaccion: String,
+        /// Canal opcional (`Transfermóvil`, `EnZona`, etc.).
+        canal: Option<String>,
+        /// Teléfono origen opcional.
+        telefono_origen: Option<String>,
+    },
+}
+
+/// Línea de venta al registrar una venta (`MOD-02`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct LineaVentaEntrada {
+    /// Identificador del producto en el mismo local.
+    pub producto_id: String,
+    /// Cantidad vendida en milésimas (positiva).
+    pub cantidad_milesimas: i64,
+    /// Precio unitario opcional en centavos CUP (`None` usa el precio vigente del producto).
+    pub precio_unitario_centavos: Option<i64>,
+}
+
+/// Entrada idempotente para registrar una venta (`MOD-02`, `DB-06`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct RegistrarVentaEntrada {
+    /// Identificador de idempotencia (`UUIDv4`); si se repite, devuelve la venta original.
+    pub operacion_id: String,
+    /// Local de la venta.
+    pub local_id: String,
+    /// Turno abierto asociado.
+    pub turno_id: String,
+    /// Método de pago.
+    pub metodo_pago: MetodoPagoDto,
+    /// Líneas vendidas (no vacío).
+    pub lineas: Vec<LineaVentaEntrada>,
+    /// Cliente fijo opcional.
+    pub cliente_fijo_id: Option<String>,
+    /// Nombre del vendedor.
+    pub vendedor: String,
+}
+
+/// Detalle inmutable de una línea de venta.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct DetalleVentaDto {
+    /// Producto vendido.
+    pub producto_id: String,
+    /// Nombre congelado al momento de la venta.
+    pub nombre: String,
+    /// Categoría congelada.
+    pub categoria: String,
+    /// Cantidad en milésimas.
+    pub cantidad_milesimas: i64,
+    /// Precio unitario aplicado en centavos CUP.
+    pub precio_unitario_centavos: i64,
+    /// Subtotal en centavos CUP.
+    pub subtotal_centavos: i64,
+}
+
+/// Venta registrada (`MOD-02`, `MOD-09`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct VentaDto {
+    /// Identificador de la venta.
+    pub id: String,
+    /// Clave de idempotencia.
+    pub operacion_id: String,
+    /// Local.
+    pub local_id: String,
+    /// Turno.
+    pub turno_id: String,
+    /// Fecha en ms UTC.
+    pub fecha_ms: i64,
+    /// Método de pago.
+    pub metodo_pago: MetodoPagoDto,
+    /// Total en centavos CUP.
+    pub total_centavos: i64,
+    /// Ganancia bruta en centavos CUP.
+    pub ganancia_bruta_centavos: i64,
+    /// Cliente fijo opcional.
+    pub cliente_fijo_id: Option<String>,
+    /// Vendedor.
+    pub vendedor: String,
+    /// Líneas de la venta.
+    pub detalles: Vec<DetalleVentaDto>,
+}
+
+/// Cliente fijo con carné de identidad cubano de 11 dígitos (`DB-10`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct ClienteFijoDto {
+    /// Identificador único.
+    pub id: String,
+    /// Local propietario.
+    pub local_id: String,
+    /// Nombre completo.
+    pub nombre: String,
+    /// Carné de identidad cubano (11 dígitos).
+    pub ci: String,
+    /// Teléfono cubano opcional.
+    pub telefono: Option<String>,
+    /// Si está activo.
+    pub activo: bool,
+}
+
+/// Entrada para crear un cliente fijo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct CrearClienteEntrada {
+    /// Local propietario.
+    pub local_id: String,
+    /// Nombre completo.
+    pub nombre: String,
+    /// Carné de identidad (11 dígitos).
+    pub ci: String,
+    /// Teléfono opcional.
+    pub telefono: Option<String>,
+}
+
+/// Perfil único del negocio/dispositivo (`MOD-10`, `DB-11`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct PerfilDto {
+    /// Nombre del titular.
+    pub nombre: String,
+    /// Apellidos.
+    pub apellidos: String,
+    /// Carné de identidad opcional.
+    pub ci: Option<String>,
+    /// Teléfono opcional.
+    pub telefono: Option<String>,
+    /// Nombre del negocio.
+    pub nombre_negocio: String,
+    /// Ruta opcional del logotipo.
+    pub logo_path: Option<String>,
+    /// Tarjeta de cobro principal opcional.
+    pub tarjeta_pago_id: Option<String>,
+    /// Teléfono de cobro principal opcional.
+    pub telefono_pago_id: Option<String>,
+    /// Rol configurado.
+    pub rol: RolDto,
+    /// Modo de uso configurado.
+    pub modo_uso: ModoUsoDto,
+}
+
+/// Tarjeta de cobro electrónico (`MOD-11`, número enmascarado seguro).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct TarjetaCobroDto {
+    /// Identificador único.
+    pub id: String,
+    /// Local asociado.
+    pub local_id: String,
+    /// Número enmascarado seguro para mostrar en UI.
+    pub numero_enmascarado: String,
+    /// Etiqueta descriptiva.
+    pub etiqueta: String,
+}
+
+/// Teléfono de cobro electrónico (`MOD-11`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct TelefonoCobroDto {
+    /// Identificador único.
+    pub id: String,
+    /// Local asociado.
+    pub local_id: String,
+    /// Número validado.
+    pub numero: String,
+    /// Etiqueta descriptiva.
+    pub etiqueta: String,
+}
+
+/// Tipo de licencia comercial (`LIC-04`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+pub enum TipoLicenciaDto {
+    /// Licencia mensual (30 días).
+    Mensual,
+    /// Licencia trimestral (90 días).
+    Trimestral,
+    /// Licencia anual (365 días).
+    Anual,
+    /// Licencia perpetua (sin vencimiento).
+    Perpetua,
+}
+
+/// Puerta de navegación raíz (`LIC-11`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+pub enum DestinoRaizDto {
+    /// Permitir acceso a la aplicación principal.
+    Main,
+    /// Mostrar pantalla de bloqueo/activación de licencia.
+    Bloqueo,
+}
+
+/// Estado proyectado de la licencia (`LIC-03`, `LIC-11`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+pub enum EstadoLicenciaDto {
+    /// Período de prueba activo.
+    Trial {
+        /// Días restantes (`1..=15`).
+        dias_restantes: u32,
+        /// Vencimiento en ms UTC.
+        vence_ms: i64,
+        /// Destino raíz (`Main`).
+        destino: DestinoRaizDto,
+    },
+    /// Período de prueba vencido.
+    TrialExpired {
+        /// Vencimiento en ms UTC.
+        vencio_en_ms: i64,
+        /// Destino raíz (`Bloqueo`).
+        destino: DestinoRaizDto,
+    },
+    /// Licencia temporal activa.
+    Active {
+        /// Modalidad (`Mensual`, `Trimestral`, `Anual`).
+        tipo: TipoLicenciaDto,
+        /// Vencimiento en ms UTC.
+        vence_ms: i64,
+        /// Identificador único de la licencia.
+        lic_id: String,
+        /// Huella del emisor confiable.
+        huella_emisor: String,
+        /// Destino raíz (`Main`).
+        destino: DestinoRaizDto,
+    },
+    /// Licencia temporal vencida.
+    Expired {
+        /// Modalidad vencida.
+        tipo: TipoLicenciaDto,
+        /// Vencimiento en ms UTC.
+        vencio_en_ms: i64,
+        /// Identificador de la licencia.
+        lic_id: String,
+        /// Destino raíz (`Bloqueo`).
+        destino: DestinoRaizDto,
+    },
+    /// Licencia perpetua (**nunca bloquea**).
+    Perpetual {
+        /// Identificador único de la licencia.
+        lic_id: String,
+        /// Huella del emisor confiable.
+        huella_emisor: String,
+        /// Destino raíz (`Main`).
+        destino: DestinoRaizDto,
+    },
+    /// Licencia rechazada con motivo legible.
+    Rejected {
+        /// Descripción en español (Cuba) del motivo.
+        motivo: String,
+        /// Destino raíz (`Bloqueo`).
+        destino: DestinoRaizDto,
+    },
+    /// Sin licencia ni prueba iniciada.
+    None {
+        /// Destino raíz (`Bloqueo`).
+        destino: DestinoRaizDto,
+    },
+}
+
+/// Resultado de exportación o importación de respaldo `.mipventax` (`BKP-07`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct ResultadoRespaldoDto {
+    /// Nombre final con extensión `.mipventax`.
+    pub nombre_archivo: String,
+    /// Mensaje en español (Cuba) para la UI.
+    pub mensaje: String,
+    /// Tamaño total en bytes.
+    pub bytes_totales: u64,
+    /// Cantidad de locales incluidos o restaurados.
+    pub cantidad_locales: u64,
+    /// Advertencias opcionales.
+    pub advertencias: Vec<String>,
+}
+
+/// Resultado de exportación en bytes (acotado por [`MAX_BYTES_RESPALDO_FFI`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct RespaldoExportadoDto {
+    /// Metadatos legibles del respaldo.
+    pub resultado: ResultadoRespaldoDto,
+    /// Contenido binario `.mipventax` (con longitud verificada `<= MAX_BYTES_RESPALDO_FFI`).
+    pub bytes: Vec<u8>,
+}
+
+/// Entrada inmutable de auditoría (`DB-17`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct RegistroAuditoriaDto {
+    /// Identificador único.
+    pub id: String,
+    /// Entidad afectada (`venta`, `turno`, `producto`, `local`, etc.).
+    pub entidad: String,
+    /// ID de la entidad afectada.
+    pub entidad_id: String,
+    /// Local asociado.
+    pub local_id: String,
+    /// Acción registrada.
+    pub accion: String,
+    /// Instantánea JSON previa opcional.
+    pub antes_json: Option<String>,
+    /// Instantánea JSON posterior opcional.
+    pub despues_json: Option<String>,
+    /// Fecha en ms UTC.
+    pub fecha_ms: i64,
+    /// Autor.
+    pub autor: String,
+}

@@ -347,6 +347,21 @@ pub enum MIPVentaXError {
     #[error("Este dispositivo secundario solo puede operar en su local asignado.")]
     LocalNoAsignado,
 
+    /// Llamada a `MIPVentaXCore` después de haber invocado `close()` (`FFI-05`).
+    #[error("La sesión del núcleo ya fue cerrada. Reabre la aplicación para continuar.")]
+    InstanciaCerrada,
+
+    /// Pánico de Rust interceptado en la frontera FFI con `catch_unwind` (`FFI-09`, `SEC-10`).
+    #[error("Ocurrió un error interno controlado. Tus datos locales siguen protegidos.")]
+    PanicoInterno,
+
+    /// Búfer binario pasado por FFI excede el límite máximo seguro (`FFI-09`).
+    #[error("El archivo supera el tamaño máximo permitido ({max_bytes} bytes).")]
+    BufferFfiExcedido {
+        /// Límite máximo permitido en bytes.
+        max_bytes: usize,
+    },
+
     /// Error interno capturado sin tumbar la aplicación (`FFI-09`, `REG-11`).
     #[error(
         "Ocurrió un fallo inesperado. Tus datos locales están protegidos; inténtalo nuevamente."
@@ -418,6 +433,9 @@ impl MIPVentaXError {
             Self::RespaldoCorrupto => "MVX-BKP-005",
             Self::RespaldoCancelado => "MVX-BKP-006",
             Self::LocalNoAsignado => "MVX-LOC-004",
+            Self::InstanciaCerrada => "MVX-FFI-001",
+            Self::PanicoInterno => "MVX-FFI-002",
+            Self::BufferFfiExcedido { .. } => "MVX-FFI-003",
             Self::Interno => "MVX-INF-999",
         }
     }
@@ -427,6 +445,7 @@ impl MIPVentaXError {
     pub const fn categoria(&self) -> CategoriaError {
         match self {
             Self::ImporteNegativo
+            | Self::BufferFfiExcedido { .. }
             | Self::ImporteInvalido { .. }
             | Self::CantidadInvalida { .. }
             | Self::CantidadNoPositiva
@@ -488,6 +507,8 @@ impl MIPVentaXError {
             | Self::BaseDatosVersionFutura { .. }
             | Self::BaseDatosError
             | Self::RespaldoCancelado
+            | Self::InstanciaCerrada
+            | Self::PanicoInterno
             | Self::Interno => CategoriaError::Infraestructura,
         }
     }
@@ -629,6 +650,9 @@ mod tests {
             MIPVentaXError::RespaldoCorrupto,
             MIPVentaXError::RespaldoCancelado,
             MIPVentaXError::LocalNoAsignado,
+            MIPVentaXError::InstanciaCerrada,
+            MIPVentaXError::PanicoInterno,
+            MIPVentaXError::BufferFfiExcedido { max_bytes: 1024 },
             MIPVentaXError::Interno,
         ];
 

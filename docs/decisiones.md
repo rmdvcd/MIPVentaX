@@ -41,3 +41,7 @@ Control de decisiones vinculantes según `USE-04`, `USE-08` y `REG-12`. **Las 10
      3. **Apple Developer Enterprise** (solo distribución interna de una organización).
      4. **Side-load asistido** (AltStore / Sideloadly; sin cuenta de pago exige refirmar cada 7 días).
 10. **`SYN-04` (Relay por datos móviles):** El relay solo transportará sobres cifrados de extremo a extremo (E2EE) sin poder leer datos ni emitir licencias; requerirá definir hospedaje/URL del servicio liviano de relay al entrar en `FAS-11`.
+11. **`FAS-06` (`FFI-01`, `FFI-09`, `TST-10`) — Licencia `MPL-2.0` y `unsafe_code` en `mipventax-ffi`:**
+    - `uniffi 0.33.0` (`mozilla/uniffi-rs`) se distribuye bajo licencia `MPL-2.0` (copyleft débil a nivel de archivo, compatible con software propietario sin modificar sus fuentes). Se habilita `"MPL-2.0"` en `deny.toml` manteniendo `[advisories] ignore = []`.
+    - `tokio 1.54.1` resuelve `RUSTSEC-2026-0384` y `RUSTSEC-2026-0386`.
+    - Conforme a `rust.md` §5.6 (`#![forbid(unsafe_code)] salvo FFI justificado`), únicamente `crates/mipventax-ffi/Cargo.toml` configura `unsafe_code = "allow"` para la expansión de proc-macros `uniffi::setup_scaffolding!()` / `#[uniffi::export]`; `tools/verificar_arquitectura.py` (`[FFI-09]`) prohíbe cualquier bloque `unsafe` escrito a mano dentro de `crates/mipventax-{ffi,tauri,cli}/src/`. Todos los demás crates mantienen `#![forbid(unsafe_code)]`.
