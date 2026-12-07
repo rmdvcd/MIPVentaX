@@ -322,6 +322,7 @@ public struct CampoTextoEstilizado: View {
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(paleta.textoSecundario)
                 .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHidden(true)
             Group {
                 if seguro {
                     SecureField(placeholder.isEmpty ? etiqueta : placeholder, text: $texto)
@@ -335,6 +336,7 @@ public struct CampoTextoEstilizado: View {
             .font(decimal ? .body.monospacedDigit() : .body)
             .foregroundStyle(paleta.textoPrimario)
             .padding(.horizontal, MIPVentaXEspaciado.sm)
+            .padding(.vertical, MIPVentaXEspaciado.xs)
             .frame(minHeight: MIPVentaXTactil.minimo)
             .background(paleta.superficie)
             .clipShape(RoundedRectangle(cornerRadius: MIPVentaXRadios.sm, style: .continuous))
