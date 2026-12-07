@@ -240,12 +240,20 @@ Además, confirmar que los 14 `.md` de referencia no tienen modificaciones local
   ```bash
   cargo run -p mipventax-cli --locked -- --help
   ```
-- **Cuando exista `desktop/` (`FAS-07` — Tauri 2 + Svelte 5):**
+- **Desktop MVP (`FAS-07` — `desktop/`, Tauri 2 + Svelte 5 + Vite 8, ya disponible):**
   ```bash
-  cd desktop && npm ci && npm run check && npm run build && cd ..
-  cargo tauri build
+  cd desktop
+  npm ci
+  npm run check        # svelte-check (0 errors, 0 warnings)
+  npm run typecheck    # tsc --noEmit
+  npm run build        # compila desktop/dist (requerido antes de cargo build/test)
+  npx playwright install chromium && npm run test:e2e   # TST-08
+  cd ..
+  cargo test -p mipventax-desktop --locked
+  cargo build -p mipventax-desktop --release --locked   # verificar DIS-07 (< 15 MiB)
+  # Empaquetado nativo opcional (AppImage/deb/dmg/msi/nsis, DIS-01):
+  npx @tauri-apps/cli build
   ```
-  Verificar además `DIS-07`: tamaño del binario desktop `< 15 MB`.
 - **Cuando exista `android/` (`FAS-08` — Kotlin/Compose):**
   ```bash
   ./android/gradlew -p android ktlintCheck testDebugUnitTest assembleDebug

@@ -1,0 +1,26 @@
+{
+  "name": "mipventax-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Interfaz de escritorio offline-first MIPVentaX (Svelte 5 + TypeScript + Vite sobre Tauri 2).",
+  "scripts": {
+    "dev": "vite --port 1420 --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --port 4173 --host 0.0.0.0",
+    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "typecheck": "tsc --noEmit -p ./tsconfig.json",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "svelte": "5.60.2",
+    "svelte-check": "4.7.9",
+    "typescript": "5.9.3",
+    "vite": "8.4.1"
+  }
+}

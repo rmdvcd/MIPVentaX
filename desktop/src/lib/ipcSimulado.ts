@@ -1,0 +1,1367 @@
+// TST-08 — Adaptador efímero EN MEMORIA usado exclusivamente fuera de Tauri
+// (vista previa en navegador y pruebas E2E Playwright). Nunca persiste datos en
+// IndexedDB ni reemplaza a `MIPVentaXCore` dentro del binario desktop (`ARQ-04`).
+
+import {
+  formatearCup,
+  generarUuidV4,
+  multiplicarCupPorMilesimas,
+  parsearCupEntero,
+} from './formato';
+import type {
+  AbrirTurnoEntrada,
+  CerrarTurnoEntrada,
+  ClienteFijoDto,
+  ConsolidadoDto,
+  CrearClienteEntrada,
+  CrearInsumoEntrada,
+  CrearProductoEntrada,
+  CrearServicioEntrada,
+  ErrorComando,
+  EstadoLicenciaDto,
+  InfoNucleoDto,
+  InsumoDto,
+  LocalActivoDto,
+  LocalDto,
+  ModoUsoDto,
+  PerfilDto,
+  PrecioHistoricoDto,
+  ProductoDto,
+  RegistrarVentaEntrada,
+  RegistroAuditoriaDto,
+  ResultadoProductoDto,
+  ResultadoRespaldoDto,
+  ResumenLocalDto,
+  RolDto,
+  ServicioDto,
+  TarjetaCobroDto,
+  TelefonoCobroDto,
+  TurnoDto,
+  VentaDto,
+} from './tipos';
+
+function err(
+  code: string,
+  categoria: ErrorComando['categoria'],
+  mensaje: string,
+  reintentable = false,
+): never {
+  const e: ErrorComando = { code, categoria, mensaje, reintentable };
+  throw e;
+}
+
+const HORA_MS = 3_600_000;
+const DIA_MS = 86_400_000;
+
+interface EstadoSim {
+  cerrado: boolean;
+  rol: RolDto;
+  modo: ModoUsoDto;
+  localAsignadoId: string | null;
+  proteccionPantalla: boolean;
+  licencia: EstadoLicenciaDto;
+  localActivo: LocalActivoDto;
+  locales: LocalDto[];
+  productos: ProductoDto[];
+  preciosHist: PrecioHistoricoDto[];
+  insumos: InsumoDto[];
+  servicios: ServicioDto[];
+  turnos: TurnoDto[];
+  ventas: VentaDto[];
+  clientes: ClienteFijoDto[];
+  tarjetas: TarjetaCobroDto[];
+  telefonos: TelefonoCobroDto[];
+  perfil: PerfilDto;
+  auditoria: RegistroAuditoriaDto[];
+  respaldos: Map<string, { bytes: number; locales: number; creado_ms: number; contrasena: string }>;
+}
+
+function crearSemilla(): EstadoSim {
+  const ahora = Date.now();
+  const idVedado = '11111111-1111-4111-8111-111111111101';
+  const idPlaya = '11111111-1111-4111-8111-111111111102';
+  const idMiramar = '11111111-1111-4111-8111-111111111103';
+
+  const locales: LocalDto[] = [
+    {
+      id: idVedado,
+      nombre: 'Cafetería Vedado',
+      direccion: 'Calle 23 esq. L, Plaza de la Revolución',
+      activo: true,
+      creado_en_ms: ahora - 30 * DIA_MS,
+    },
+    {
+      id: idPlaya,
+      nombre: 'Mercado Playa',
+      direccion: '5ta Ave e/ 42 y 44, Playa',
+      activo: true,
+      creado_en_ms: ahora - 22 * DIA_MS,
+    },
+    {
+      id: idMiramar,
+      nombre: 'Bodega Miramar',
+      direccion: '3ra Ave #1804, Miramar',
+      activo: true,
+      creado_en_ms: ahora - 14 * DIA_MS,
+    },
+  ];
+
+  const productos: ProductoDto[] = [
+    {
+      id: 'p-ved-1',
+      local_id: idVedado,
+      categoria: 'Cafetería',
+      nombre: 'Café Cubita expreso',
+      codigo_barras: '850100100001',
+      precio_costo_centavos: 4_500,
+      precio_venta_centavos: 12_000,
+      cantidad_milesimas: 48_000,
+      activo: true,
+      creado_en_ms: ahora - 20 * DIA_MS,
+    },
+    {
+      id: 'p-ved-2',
+      local_id: idVedado,
+      categoria: 'Elaborados',
+      nombre: 'Sándwich cubano',
+      codigo_barras: '850100100002',
+      precio_costo_centavos: 24_000,
+      precio_venta_centavos: 45_000,
+      cantidad_milesimas: 14_000,
+      activo: true,
+      creado_en_ms: ahora - 19 * DIA_MS,
+    },
+    {
+      id: 'p-ved-3',
+      local_id: idVedado,
+      categoria: 'Bebidas',
+      nombre: 'Refresco TuKola 1.5 L',
+      codigo_barras: '850100100003',
+      precio_costo_centavos: 18_000,
+      precio_venta_centavos: 28_000,
+      cantidad_milesimas: 3_000,
+      activo: true,
+      creado_en_ms: ahora - 18 * DIA_MS,
+    },
+    {
+      id: 'p-ved-4',
+      local_id: idVedado,
+      categoria: 'Bebidas',
+      nombre: 'Malta Bucanero lata',
+      codigo_barras: '850100100004',
+      precio_costo_centavos: 14_000,
+      precio_venta_centavos: 22_000,
+      cantidad_milesimas: 26_000,
+      activo: true,
+      creado_en_ms: ahora - 17 * DIA_MS,
+    },
+    {
+      id: 'p-ved-5',
+      local_id: idVedado,
+      categoria: 'Elaborados',
+      nombre: 'Croquetas de jamón (x6)',
+      codigo_barras: '850100100005',
+      precio_costo_centavos: 15_000,
+      precio_venta_centavos: 30_000,
+      cantidad_milesimas: 18_000,
+      activo: true,
+      creado_en_ms: ahora - 15 * DIA_MS,
+    },
+    {
+      id: 'p-ved-6',
+      local_id: idVedado,
+      categoria: 'Panadería',
+      nombre: 'Pan suave artesanal',
+      codigo_barras: '850100100006',
+      precio_costo_centavos: 3_000,
+      precio_venta_centavos: 6_500,
+      cantidad_milesimas: 0,
+      activo: true,
+      creado_en_ms: ahora - 14 * DIA_MS,
+    },
+    {
+      id: 'p-pla-1',
+      local_id: idPlaya,
+      categoria: 'Bebidas',
+      nombre: 'Agua Ciego Montero 500 mL',
+      codigo_barras: '850200100001',
+      precio_costo_centavos: 6_000,
+      precio_venta_centavos: 11_000,
+      cantidad_milesimas: 60_000,
+      activo: true,
+      creado_en_ms: ahora - 12 * DIA_MS,
+    },
+    {
+      id: 'p-pla-2',
+      local_id: idPlaya,
+      categoria: 'Víveres',
+      nombre: 'Arroz criollo (1 kg)',
+      codigo_barras: '850200100002',
+      precio_costo_centavos: 19_000,
+      precio_venta_centavos: 29_500,
+      cantidad_milesimas: 22_500,
+      activo: true,
+      creado_en_ms: ahora - 10 * DIA_MS,
+    },
+    {
+      id: 'p-mir-1',
+      local_id: idMiramar,
+      categoria: 'Cafetería',
+      nombre: 'Café Serrano molido 250 g',
+      codigo_barras: '850300100001',
+      precio_costo_centavos: 38_000,
+      precio_venta_centavos: 56_000,
+      cantidad_milesimas: 15_000,
+      activo: true,
+      creado_en_ms: ahora - 8 * DIA_MS,
+    },
+  ];
+
+  const preciosHist: PrecioHistoricoDto[] = [
+    {
+      id: 'ph-1',
+      local_id: idVedado,
+      producto_id: 'p-ved-1',
+      precio_centavos: 10_000,
+      vigente_desde_ms: ahora - 20 * DIA_MS,
+    },
+    {
+      id: 'ph-2',
+      local_id: idVedado,
+      producto_id: 'p-ved-1',
+      precio_centavos: 12_000,
+      vigente_desde_ms: ahora - 5 * DIA_MS,
+    },
+    {
+      id: 'ph-3',
+      local_id: idVedado,
+      producto_id: 'p-ved-2',
+      precio_centavos: 45_000,
+      vigente_desde_ms: ahora - 19 * DIA_MS,
+    },
+  ];
+
+  const insumos: InsumoDto[] = [
+    {
+      id: 'ins-1',
+      local_id: idVedado,
+      nombre: 'Café en grano tostado',
+      unidad: 'kg',
+      costo_centavos: 145_000,
+      cantidad_milesimas: 6_500,
+      activo: true,
+    },
+    {
+      id: 'ins-2',
+      local_id: idVedado,
+      nombre: 'Azúcar refino',
+      unidad: 'kg',
+      costo_centavos: 32_000,
+      cantidad_milesimas: 12_000,
+      activo: true,
+    },
+    {
+      id: 'ins-3',
+      local_id: idVedado,
+      nombre: 'Jamón vicky lonjeado',
+      unidad: 'lb',
+      costo_centavos: 48_000,
+      cantidad_milesimas: 4_200,
+      activo: true,
+    },
+    {
+      id: 'ins-4',
+      local_id: idPlaya,
+      nombre: 'Bolsas biodegradables',
+      unidad: 'u',
+      costo_centavos: 800,
+      cantidad_milesimas: 250_000,
+      activo: true,
+    },
+  ];
+
+  const servicios: ServicioDto[] = [
+    {
+      id: 'srv-1',
+      local_id: idVedado,
+      nombre: 'Envío a domicilio (Vedado)',
+      precio_centavos: 15_000,
+      activo: true,
+    },
+    {
+      id: 'srv-2',
+      local_id: idVedado,
+      nombre: 'Empaque para regalo',
+      precio_centavos: 5_000,
+      activo: true,
+    },
+    {
+      id: 'srv-3',
+      local_id: idPlaya,
+      nombre: 'Entrega express Playa',
+      precio_centavos: 20_000,
+      activo: true,
+    },
+  ];
+
+  const turnos: TurnoDto[] = [
+    {
+      id: 'trn-ved-1',
+      local_id: idVedado,
+      estado: 'Abierto',
+      abierto_en_ms: ahora - 3 * HORA_MS,
+      abierto_por: 'Ana García',
+      cerrado_en_ms: null,
+      cerrado_por: null,
+      fondo_inicial_centavos: 50_000,
+      total_contado_centavos: null,
+      efectivo_esperado_centavos: null,
+    },
+    {
+      id: 'trn-ved-0',
+      local_id: idVedado,
+      estado: 'Cerrado',
+      abierto_en_ms: ahora - DIA_MS - 6 * HORA_MS,
+      abierto_por: 'Ana García',
+      cerrado_en_ms: ahora - DIA_MS,
+      cerrado_por: 'Ana García',
+      fondo_inicial_centavos: 50_000,
+      total_contado_centavos: 186_000,
+      efectivo_esperado_centavos: 186_000,
+    },
+    {
+      id: 'trn-pla-1',
+      local_id: idPlaya,
+      estado: 'Abierto',
+      abierto_en_ms: ahora - 2 * HORA_MS,
+      abierto_por: 'Carlos Pérez',
+      cerrado_en_ms: null,
+      cerrado_por: null,
+      fondo_inicial_centavos: 40_000,
+      total_contado_centavos: null,
+      efectivo_esperado_centavos: null,
+    },
+  ];
+
+  const ventas: VentaDto[] = [
+    {
+      id: 'vnt-1',
+      operacion_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
+      local_id: idVedado,
+      turno_id: 'trn-ved-1',
+      fecha_ms: ahora - 2 * HORA_MS,
+      metodo_pago: 'Efectivo',
+      total_centavos: 69_000,
+      ganancia_bruta_centavos: 36_000,
+      cliente_fijo_id: 'cli-1',
+      vendedor: 'Ana García',
+      detalles: [
+        {
+          producto_id: 'p-ved-1',
+          nombre: 'Café Cubita expreso',
+          categoria: 'Cafetería',
+          cantidad_milesimas: 2_000,
+          precio_unitario_centavos: 12_000,
+          subtotal_centavos: 24_000,
+        },
+        {
+          producto_id: 'p-ved-2',
+          nombre: 'Sándwich cubano',
+          categoria: 'Elaborados',
+          cantidad_milesimas: 1_000,
+          precio_unitario_centavos: 45_000,
+          subtotal_centavos: 45_000,
+        },
+      ],
+    },
+    {
+      id: 'vnt-2',
+      operacion_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2',
+      local_id: idVedado,
+      turno_id: 'trn-ved-1',
+      fecha_ms: ahora - HORA_MS,
+      metodo_pago: {
+        Transferencia: {
+          numero_transaccion: 'TM261206008812',
+          canal: 'Transfermóvil',
+          telefono_origen: '52881122',
+        },
+      },
+      total_centavos: 82_000,
+      ganancia_bruta_centavos: 38_000,
+      cliente_fijo_id: null,
+      vendedor: 'Ana García',
+      detalles: [
+        {
+          producto_id: 'p-ved-5',
+          nombre: 'Croquetas de jamón (x6)',
+          categoria: 'Elaborados',
+          cantidad_milesimas: 2_000,
+          precio_unitario_centavos: 30_000,
+          subtotal_centavos: 60_000,
+        },
+        {
+          producto_id: 'p-ved-4',
+          nombre: 'Malta Bucanero lata',
+          categoria: 'Bebidas',
+          cantidad_milesimas: 1_000,
+          precio_unitario_centavos: 22_000,
+          subtotal_centavos: 22_000,
+        },
+      ],
+    },
+    {
+      id: 'vnt-3',
+      operacion_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3',
+      local_id: idPlaya,
+      turno_id: 'trn-pla-1',
+      fecha_ms: ahora - 45 * 60_000,
+      metodo_pago: 'Efectivo',
+      total_centavos: 59_000,
+      ganancia_bruta_centavos: 21_000,
+      cliente_fijo_id: null,
+      vendedor: 'Carlos Pérez',
+      detalles: [
+        {
+          producto_id: 'p-pla-2',
+          nombre: 'Arroz criollo (1 kg)',
+          categoria: 'Víveres',
+          cantidad_milesimas: 2_000,
+          precio_unitario_centavos: 29_500,
+          subtotal_centavos: 59_000,
+        },
+      ],
+    },
+  ];
+
+  const clientes: ClienteFijoDto[] = [
+    {
+      id: 'cli-1',
+      local_id: idVedado,
+      nombre: 'Luis Hernández Morales',
+      ci: '88041234567',
+      telefono: '+53 52123456',
+      activo: true,
+    },
+    {
+      id: 'cli-2',
+      local_id: idPlaya,
+      nombre: 'Dayana López Castro',
+      ci: '94092165432',
+      telefono: '+53 53445566',
+      activo: true,
+    },
+  ];
+
+  const tarjetas: TarjetaCobroDto[] = [
+    {
+      id: 'tar-1',
+      local_id: idVedado,
+      numero_enmascarado: '9204 **** **** 3418',
+      etiqueta: 'BPA Principal CUP',
+    },
+    {
+      id: 'tar-2',
+      local_id: idPlaya,
+      numero_enmascarado: '9225 **** **** 7701',
+      etiqueta: 'Metropolitano Playa',
+    },
+  ];
+
+  const telefonos: TelefonoCobroDto[] = [
+    {
+      id: 'tel-1',
+      local_id: idVedado,
+      numero: '52110044',
+      etiqueta: 'Confirmar SMS Vedado',
+    },
+    {
+      id: 'tel-2',
+      local_id: idPlaya,
+      numero: '53992211',
+      etiqueta: 'Confirmar SMS Playa',
+    },
+  ];
+
+  const perfil: PerfilDto = {
+    nombre: 'Ana',
+    apellidos: 'García Valdés',
+    ci: '90011512345',
+    telefono: '+53 52110044',
+    nombre_negocio: 'MIPYME La Esmeralda S.R.L.',
+    logo_path: null,
+    tarjeta_pago_id: 'tar-1',
+    telefono_pago_id: 'tel-1',
+    rol: 'Principal',
+    modo_uso: 'Multiusuario',
+  };
+
+  const auditoria: RegistroAuditoriaDto[] = [
+    {
+      id: 'aud-1',
+      entidad: 'turno',
+      entidad_id: 'trn-ved-1',
+      local_id: idVedado,
+      accion: 'Crear',
+      antes_json: null,
+      despues_json: '{"fondo_inicial_centavos":50000}',
+      fecha_ms: ahora - 3 * HORA_MS,
+      autor: 'Ana García',
+    },
+    {
+      id: 'aud-2',
+      entidad: 'venta',
+      entidad_id: 'vnt-1',
+      local_id: idVedado,
+      accion: 'Crear',
+      antes_json: null,
+      despues_json: '{"total_centavos":69000,"metodo":"Efectivo"}',
+      fecha_ms: ahora - 2 * HORA_MS,
+      autor: 'Ana García',
+    },
+    {
+      id: 'aud-3',
+      entidad: 'producto',
+      entidad_id: 'p-ved-1',
+      local_id: idVedado,
+      accion: 'Actualizar',
+      antes_json: '{"precio_venta_centavos":10000}',
+      despues_json: '{"precio_venta_centavos":12000}',
+      fecha_ms: ahora - 5 * DIA_MS,
+      autor: 'Principal',
+    },
+  ];
+
+  return {
+    cerrado: false,
+    rol: 'Principal',
+    modo: 'Multiusuario',
+    localAsignadoId: null,
+    proteccionPantalla: true,
+    licencia: {
+      Trial: {
+        dias_restantes: 15,
+        vence_ms: ahora + 15 * DIA_MS,
+        destino: 'Main',
+      },
+    },
+    localActivo: { Unico: { local_id: idVedado } },
+    locales,
+    productos,
+    preciosHist,
+    insumos,
+    servicios,
+    turnos,
+    ventas,
+    clientes,
+    tarjetas,
+    telefonos,
+    perfil,
+    auditoria,
+    respaldos: new Map(),
+  };
+}
+
+let st: EstadoSim = crearSemilla();
+
+export function reiniciarSimulador(): void {
+  st = crearSemilla();
+}
+
+function exigirAbierto(): void {
+  if (st.cerrado) {
+    err(
+      'MVX-FFI-001',
+      'infraestructura',
+      'La sesión del núcleo ya fue cerrada. Reabre la aplicación para continuar.',
+    );
+  }
+}
+
+function exigirPrincipal(): void {
+  if (st.rol !== 'Principal') {
+    err(
+      'MVX-ROL-001',
+      'seguridad',
+      'Tu dispositivo con rol Secundaria no tiene permiso para esta acción.',
+    );
+  }
+}
+
+function exigirAccesoLocal(localId: string): void {
+  if (st.rol === 'Secundaria' && st.localAsignadoId !== localId) {
+    err(
+      'MVX-LOC-004',
+      'seguridad',
+      'Este dispositivo secundario solo puede operar en su local asignado.',
+    );
+  }
+}
+
+function resumirLocal(loc: LocalDto, desdeMs: number, hastaMs: number): ResumenLocalDto {
+  const ventasLoc = st.ventas.filter(
+    (v) => v.local_id === loc.id && v.fecha_ms >= desdeMs && v.fecha_ms <= hastaMs,
+  );
+  let total = 0;
+  let efec = 0;
+  let transf = 0;
+  for (const v of ventasLoc) {
+    total += v.total_centavos;
+    if (v.metodo_pago === 'Efectivo') efec += v.total_centavos;
+    else transf += v.total_centavos;
+  }
+  const prods = st.productos.filter((p) => p.local_id === loc.id && p.activo);
+  let stock = 0;
+  let valCosto = 0;
+  let valVenta = 0;
+  for (const p of prods) {
+    stock += p.cantidad_milesimas;
+    valCosto += multiplicarCupPorMilesimas(p.precio_costo_centavos, p.cantidad_milesimas);
+    valVenta += multiplicarCupPorMilesimas(p.precio_venta_centavos, p.cantidad_milesimas);
+  }
+  const tieneTurno = st.turnos.some(
+    (t) =>
+      t.local_id === loc.id &&
+      (t.estado === 'Abierto' || t.estado === 'PendienteConfirmacionCierre'),
+  );
+  return {
+    local_id: loc.id,
+    nombre: loc.nombre,
+    activo: loc.activo,
+    ventas_total_centavos: total,
+    ventas_efectivo_centavos: efec,
+    ventas_transferencia_centavos: transf,
+    cantidad_ventas: ventasLoc.length,
+    productos_activos: prods.length,
+    stock_total_milesimas: stock,
+    valor_inventario_costo_centavos: valCosto,
+    valor_inventario_venta_centavos: valVenta,
+    tiene_turno_abierto: tieneTurno,
+  };
+}
+
+function registrarAud(
+  entidad: string,
+  entidadId: string,
+  localId: string,
+  accion: string,
+  antes: string | null,
+  despues: string | null,
+  autor: string,
+): void {
+  st.auditoria.unshift({
+    id: generarUuidV4(),
+    entidad,
+    entidad_id: entidadId,
+    local_id: localId,
+    accion,
+    antes_json: antes,
+    despues_json: despues,
+    fecha_ms: Date.now(),
+    autor,
+  });
+}
+
+function enmascararTarjeta(raw: string): string {
+  const digitos = raw.replace(/\D/g, '');
+  if (digitos.length < 16 || digitos.length > 19) {
+    err(
+      'MVX-VAL-005',
+      'validacion',
+      'El número de tarjeta debe contener entre 16 y 19 dígitos.',
+    );
+  }
+  return `${digitos.slice(0, 4)} **** **** ${digitos.slice(-4)}`;
+}
+
+export async function invocarSimulado<T>(
+  cmd: string,
+  args: Record<string, unknown> = {},
+): Promise<T> {
+  switch (cmd) {
+    case 'cmd_formatear_cup':
+      return formatearCup(Number(args.centavos ?? 0)) as T;
+    case 'cmd_parsear_cup': {
+      const parsed = parsearCupEntero(String(args.entrada ?? ''));
+      if (parsed === null) {
+        err(
+          'MVX-DIN-002',
+          'validacion',
+          'El importe no tiene un formato válido. Usa dígitos y punto o coma decimal.',
+        );
+      }
+      return parsed as T;
+    }
+    case 'cmd_verificar_panic_safety':
+      if (args.detonar) {
+        err(
+          'MVX-FFI-002',
+          'infraestructura',
+          'Ocurrió un error interno controlado. Tus datos locales siguen protegidos.',
+        );
+      }
+      return 'ok' as T;
+    case 'cmd_proteccion_pantalla':
+      st.proteccionPantalla = Boolean(args.habilitada);
+      return true as T;
+    case 'cmd_rol':
+      return st.rol as T;
+    case 'cmd_cerrar':
+      st.cerrado = true;
+      return undefined as T;
+    case 'cmd_info_nucleo': {
+      exigirAbierto();
+      const info: InfoNucleoDto = {
+        version: '0.1.0',
+        version_esquema: 1,
+        rol: st.rol,
+        modo_uso: st.modo,
+        cerrado: st.cerrado,
+        zona_horaria: 'America/Havana',
+        modo_desarrollo_disponible: true,
+        resumen_dispositivo: 'DEV-CU-9F4A…72B1',
+      };
+      return info as T;
+    }
+    case 'cmd_cambiar_rol_y_modo': {
+      exigirAbierto();
+      const nuevoModo = args.nuevoModo as ModoUsoDto;
+      const nuevoRol = args.nuevoRol as RolDto;
+      const localAsig = (args.localAsignadoId as string | null) ?? null;
+      if (nuevoRol === 'Secundaria') {
+        if (!localAsig) {
+          err(
+            'MVX-LOC-004',
+            'validacion',
+            'Debes elegir un local asignado para el rol Secundaria.',
+          );
+        }
+        st.localAsignadoId = localAsig;
+        st.localActivo = { Unico: { local_id: localAsig } };
+      } else {
+        st.localAsignadoId = null;
+      }
+      st.modo = nuevoModo;
+      st.rol = nuevoRol;
+      st.perfil = { ...st.perfil, rol: nuevoRol, modo_uso: nuevoModo };
+      return invocarSimulado<T>('cmd_info_nucleo');
+    }
+    case 'cmd_locales_listar': {
+      exigirAbierto();
+      const soloActivos = Boolean(args.soloActivos);
+      const lista = st.locales.filter((l) => {
+        if (soloActivos && !l.activo) return false;
+        if (st.rol === 'Secundaria') return l.id === st.localAsignadoId;
+        return true;
+      });
+      return structuredClone(lista) as T;
+    }
+    case 'cmd_local_crear': {
+      exigirAbierto();
+      exigirPrincipal();
+      const nombre = String(args.nombre ?? '').trim();
+      if (!nombre) {
+        err('MVX-VAL-001', 'validacion', 'El campo nombre es obligatorio.');
+      }
+      const nuevo: LocalDto = {
+        id: generarUuidV4(),
+        nombre,
+        direccion: args.direccion ? String(args.direccion).trim() || null : null,
+        activo: true,
+        creado_en_ms: Date.now(),
+      };
+      st.locales.push(nuevo);
+      registrarAud('local', nuevo.id, nuevo.id, 'Crear', null, JSON.stringify({ nombre }), 'Principal');
+      return structuredClone(nuevo) as T;
+    }
+    case 'cmd_local_editar': {
+      exigirAbierto();
+      exigirPrincipal();
+      const loc = st.locales.find((l) => l.id === args.localId);
+      if (!loc) err('MVX-DB-004', 'negocio', 'No se encontró el local solicitado.');
+      const nuevoNombre = String(args.nuevoNombre ?? '').trim();
+      if (!nuevoNombre) err('MVX-VAL-001', 'validacion', 'El campo nombre es obligatorio.');
+      loc.nombre = nuevoNombre;
+      loc.direccion = args.nuevaDireccion ? String(args.nuevaDireccion).trim() || null : null;
+      return structuredClone(loc) as T;
+    }
+    case 'cmd_local_desactivar': {
+      exigirAbierto();
+      exigirPrincipal();
+      const activos = st.locales.filter((l) => l.activo);
+      if (activos.length <= 1) {
+        err('MVX-LOC-003', 'negocio', 'No puedes desactivar el último local activo.');
+      }
+      const loc = st.locales.find((l) => l.id === args.localId);
+      if (!loc) err('MVX-DB-004', 'negocio', 'No se encontró el local solicitado.');
+      loc.activo = false;
+      const primero = st.locales.find((l) => l.activo);
+      if (primero && st.localActivo !== 'TodosLosLocales' && st.localActivo.Unico.local_id === loc.id) {
+        st.localActivo = { Unico: { local_id: primero.id } };
+      }
+      return undefined as T;
+    }
+    case 'cmd_local_activo_obtener':
+      exigirAbierto();
+      return structuredClone(st.localActivo) as T;
+    case 'cmd_local_activo_seleccionar': {
+      exigirAbierto();
+      const sel = args.seleccion as LocalActivoDto;
+      if (sel === 'TodosLosLocales') {
+        exigirPrincipal();
+      } else {
+        exigirAccesoLocal(sel.Unico.local_id);
+      }
+      st.localActivo = sel;
+      return undefined as T;
+    }
+    case 'cmd_resumen_local': {
+      exigirAbierto();
+      const localId = String(args.localId);
+      exigirAccesoLocal(localId);
+      const loc = st.locales.find((l) => l.id === localId);
+      if (!loc) err('MVX-DB-004', 'negocio', 'No se encontró el local.');
+      return resumirLocal(loc, Number(args.desdeMs), Number(args.hastaMs)) as T;
+    }
+    case 'cmd_consolidado': {
+      exigirAbierto();
+      exigirPrincipal();
+      const soloActivos = Boolean(args.soloActivos);
+      const locs = st.locales.filter((l) => !soloActivos || l.activo);
+      const porLocal = locs.map((l) => resumirLocal(l, Number(args.desdeMs), Number(args.hastaMs)));
+      const cons: ConsolidadoDto = {
+        ventas_total_centavos: porLocal.reduce((a, b) => a + b.ventas_total_centavos, 0),
+        ventas_efectivo_centavos: porLocal.reduce((a, b) => a + b.ventas_efectivo_centavos, 0),
+        ventas_transferencia_centavos: porLocal.reduce(
+          (a, b) => a + b.ventas_transferencia_centavos,
+          0,
+        ),
+        cantidad_ventas: porLocal.reduce((a, b) => a + b.cantidad_ventas, 0),
+        productos_activos: porLocal.reduce((a, b) => a + b.productos_activos, 0),
+        stock_total_milesimas: porLocal.reduce((a, b) => a + b.stock_total_milesimas, 0),
+        valor_inventario_costo_centavos: porLocal.reduce(
+          (a, b) => a + b.valor_inventario_costo_centavos,
+          0,
+        ),
+        valor_inventario_venta_centavos: porLocal.reduce(
+          (a, b) => a + b.valor_inventario_venta_centavos,
+          0,
+        ),
+        turnos_abiertos: porLocal.filter((r) => r.tiene_turno_abierto).length,
+        por_local: porLocal,
+      };
+      return cons as T;
+    }
+    case 'cmd_productos_listar': {
+      exigirAbierto();
+      const localId = String(args.localId);
+      exigirAccesoLocal(localId);
+      const soloActivos = Boolean(args.soloActivos);
+      return structuredClone(
+        st.productos.filter((p) => p.local_id === localId && (!soloActivos || p.activo)),
+      ) as T;
+    }
+    case 'cmd_producto_crear': {
+      exigirAbierto();
+      const ent = args.entrada as CrearProductoEntrada;
+      exigirAccesoLocal(ent.local_id);
+      if (!ent.nombre.trim()) err('MVX-VAL-001', 'validacion', 'El nombre del producto es obligatorio.');
+      if (ent.precio_costo_centavos < 0 || ent.precio_venta_centavos < 0) {
+        err('MVX-DIN-001', 'validacion', 'El importe no puede ser negativo.');
+      }
+      const prod: ProductoDto = {
+        id: generarUuidV4(),
+        local_id: ent.local_id,
+        categoria: ent.categoria.trim() || 'General',
+        nombre: ent.nombre.trim(),
+        codigo_barras: ent.codigo_barras?.trim() || null,
+        precio_costo_centavos: ent.precio_costo_centavos,
+        precio_venta_centavos: ent.precio_venta_centavos,
+        cantidad_milesimas: ent.cantidad_milesimas,
+        activo: true,
+        creado_en_ms: Date.now(),
+      };
+      st.productos.unshift(prod);
+      st.preciosHist.unshift({
+        id: generarUuidV4(),
+        local_id: prod.local_id,
+        producto_id: prod.id,
+        precio_centavos: prod.precio_venta_centavos,
+        vigente_desde_ms: Date.now(),
+      });
+      const advertencias: string[] = [];
+      if (prod.precio_venta_centavos < prod.precio_costo_centavos) {
+        advertencias.push(
+          `El precio de venta es menor que el costo (${formatearCup(prod.precio_costo_centavos)}). Revisa antes de vender.`,
+        );
+      }
+      registrarAud('producto', prod.id, prod.local_id, 'Crear', null, JSON.stringify({ nombre: prod.nombre }), st.rol);
+      const res: ResultadoProductoDto = { producto: structuredClone(prod), advertencias };
+      return res as T;
+    }
+    case 'cmd_precio_cambiar': {
+      exigirAbierto();
+      exigirPrincipal();
+      const localId = String(args.localId);
+      const productoId = String(args.productoId);
+      const nuevo = Number(args.nuevoPrecioCentavos);
+      if (nuevo < 0) err('MVX-DIN-001', 'validacion', 'El importe no puede ser negativo.');
+      const prod = st.productos.find((p) => p.id === productoId && p.local_id === localId);
+      if (!prod) err('MVX-DB-004', 'negocio', 'No se encontró el producto.');
+      const antes = prod.precio_venta_centavos;
+      prod.precio_venta_centavos = nuevo;
+      st.preciosHist.unshift({
+        id: generarUuidV4(),
+        local_id: localId,
+        producto_id: productoId,
+        precio_centavos: nuevo,
+        vigente_desde_ms: Date.now(),
+      });
+      const advertencias: string[] = [];
+      if (nuevo < prod.precio_costo_centavos) {
+        advertencias.push(
+          `El precio de venta es menor que el costo (${formatearCup(prod.precio_costo_centavos)}).`,
+        );
+      }
+      registrarAud(
+        'producto',
+        prod.id,
+        localId,
+        'Actualizar',
+        JSON.stringify({ precio_venta_centavos: antes }),
+        JSON.stringify({ precio_venta_centavos: nuevo }),
+        'Principal',
+      );
+      return { producto: structuredClone(prod), advertencias } as T;
+    }
+    case 'cmd_precios_historial': {
+      exigirAbierto();
+      const localId = String(args.localId);
+      exigirAccesoLocal(localId);
+      const productoId = String(args.productoId);
+      return structuredClone(
+        st.preciosHist.filter((h) => h.local_id === localId && h.producto_id === productoId),
+      ) as T;
+    }
+    case 'cmd_insumos_listar': {
+      exigirAbierto();
+      const localId = String(args.localId);
+      exigirAccesoLocal(localId);
+      return structuredClone(
+        st.insumos.filter((i) => i.local_id === localId && (!args.soloActivos || i.activo)),
+      ) as T;
+    }
+    case 'cmd_insumo_crear': {
+      exigirAbierto();
+      const ent = args.entrada as CrearInsumoEntrada;
+      exigirAccesoLocal(ent.local_id);
+      if (!ent.nombre.trim()) err('MVX-VAL-001', 'validacion', 'El nombre del insumo es obligatorio.');
+      const nuevo: InsumoDto = {
+        id: generarUuidV4(),
+        local_id: ent.local_id,
+        nombre: ent.nombre.trim(),
+        unidad: ent.unidad.trim() || 'u',
+        costo_centavos: ent.costo_centavos,
+        cantidad_milesimas: ent.cantidad_milesimas,
+        activo: true,
+      };
+      st.insumos.unshift(nuevo);
+      return structuredClone(nuevo) as T;
+    }
+    case 'cmd_servicios_listar': {
+      exigirAbierto();
+      const localId = String(args.localId);
+      exigirAccesoLocal(localId);
+      return structuredClone(
+        st.servicios.filter((s) => s.local_id === localId && (!args.soloActivos || s.activo)),
+      ) as T;
+    }
+    case 'cmd_servicio_crear': {
+      exigirAbierto();
+      const ent = args.entrada as CrearServicioEntrada;
+      exigirAccesoLocal(ent.local_id);
+      if (!ent.nombre.trim()) err('MVX-VAL-001', 'validacion', 'El nombre del servicio es obligatorio.');
+      const nuevo: ServicioDto = {
+        id: generarUuidV4(),
+        local_id: ent.local_id,
+        nombre: ent.nombre.trim(),
+        precio_centavos: ent.precio_centavos,
+        activo: true,
+      };
+      st.servicios.unshift(nuevo);
+      return structuredClone(nuevo) as T;
+    }
+    case 'cmd_turno_obtener_abierto': {
+      exigirAbierto();
+      const localId = String(args.localId);
+      exigirAccesoLocal(localId);
+      const t = st.turnos.find(
+        (x) =>
+          x.local_id === localId &&
+          (x.estado === 'Abierto' || x.estado === 'PendienteConfirmacionCierre'),
+      );
+      return (t ? structuredClone(t) : null) as T;
+    }
+    case 'cmd_turnos_listar': {
+      exigirAbierto();
+      const localId = String(args.localId);
+      exigirAccesoLocal(localId);
+      return structuredClone(st.turnos.filter((x) => x.local_id === localId)) as T;
+    }
+    case 'cmd_turno_abrir': {
+      exigirAbierto();
+      const ent = args.entrada as AbrirTurnoEntrada;
+      exigirAccesoLocal(ent.local_id);
+      if (
+        st.turnos.some(
+          (t) =>
+            t.local_id === ent.local_id &&
+            (t.estado === 'Abierto' || t.estado === 'PendienteConfirmacionCierre'),
+        )
+      ) {
+        err('MVX-TRN-001', 'negocio', 'Ya existe un turno abierto en este local.');
+      }
+      if (!ent.abierto_por.trim()) {
+        err('MVX-VAL-001', 'validacion', 'Indica quién abre el turno.');
+      }
+      const nuevo: TurnoDto = {
+        id: generarUuidV4(),
+        local_id: ent.local_id,
+        estado: 'Abierto',
+        abierto_en_ms: Date.now(),
+        abierto_por: ent.abierto_por.trim(),
+        cerrado_en_ms: null,
+        cerrado_por: null,
+        fondo_inicial_centavos: ent.fondo_inicial_centavos,
+        total_contado_centavos: null,
+        efectivo_esperado_centavos: null,
+      };
+      st.turnos.unshift(nuevo);
+      registrarAud('turno', nuevo.id, ent.local_id, 'Crear', null, null, nuevo.abierto_por);
+      return structuredClone(nuevo) as T;
+    }
+    case 'cmd_turno_cerrar': {
+      exigirAbierto();
+      const ent = args.entrada as CerrarTurnoEntrada;
+      exigirAccesoLocal(ent.local_id);
+      const turno = st.turnos.find((t) => t.id === ent.turno_id && t.local_id === ent.local_id);
+      if (!turno) err('MVX-DB-004', 'negocio', 'No se encontró el turno.');
+      if (turno.estado === 'Cerrado') {
+        err('MVX-TRN-002', 'negocio', 'Este turno ya fue cerrado y no admite nuevos cambios.');
+      }
+      const billetesCentavos = ent.billetes.reduce((acc, b) => acc + b.pesos * 100 * b.cantidad, 0);
+      const contado = billetesCentavos + ent.monedas_centavos;
+      const ventasEfec = st.ventas
+        .filter((v) => v.turno_id === turno.id && v.metodo_pago === 'Efectivo')
+        .reduce((acc, v) => acc + v.total_centavos, 0);
+      turno.total_contado_centavos = contado;
+      turno.efectivo_esperado_centavos = turno.fondo_inicial_centavos + ventasEfec;
+      turno.cerrado_por = ent.cerrado_por.trim() || st.perfil.nombre;
+      if (st.rol === 'Secundaria') {
+        turno.estado = 'PendienteConfirmacionCierre';
+      } else {
+        turno.estado = 'Cerrado';
+        turno.cerrado_en_ms = Date.now();
+      }
+      registrarAud('turno', turno.id, ent.local_id, 'Cerrar', null, null, turno.cerrado_por);
+      return structuredClone(turno) as T;
+    }
+    case 'cmd_venta_registrar': {
+      exigirAbierto();
+      const ent = args.entrada as RegistrarVentaEntrada;
+      exigirAccesoLocal(ent.local_id);
+      const existente = st.ventas.find((v) => v.operacion_id === ent.operacion_id);
+      if (existente) return structuredClone(existente) as T;
+
+      if (ent.lineas.length === 0) {
+        err(
+          'MVX-VNT-001',
+          'validacion',
+          'Agrega al menos un producto o servicio antes de registrar la venta.',
+        );
+      }
+      if (
+        ent.metodo_pago !== 'Efectivo' &&
+        !ent.metodo_pago.Transferencia.numero_transaccion.trim()
+      ) {
+        err(
+          'MVX-VNT-003',
+          'validacion',
+          'Ingresa el número de transacción para ventas por transferencia.',
+        );
+      }
+      const turno = st.turnos.find((t) => t.id === ent.turno_id && t.local_id === ent.local_id);
+      if (!turno || turno.estado !== 'Abierto') {
+        err('MVX-TRN-002', 'negocio', 'Abre un turno antes de registrar ventas en este local.');
+      }
+
+      const detalles = ent.lineas.map((l) => {
+        const prod = st.productos.find((p) => p.id === l.producto_id && p.local_id === ent.local_id);
+        if (!prod) err('MVX-DB-004', 'negocio', 'No se encontró el producto.');
+        if (l.cantidad_milesimas <= 0) {
+          err('MVX-CNT-002', 'validacion', 'La cantidad debe ser mayor que cero.');
+        }
+        if (prod.cantidad_milesimas < l.cantidad_milesimas) {
+          err(
+            'MVX-STK-001',
+            'negocio',
+            `No hay suficiente existencia de ${prod.nombre}.`,
+          );
+        }
+        const precioU = l.precio_unitario_centavos ?? prod.precio_venta_centavos;
+        const subtotal = multiplicarCupPorMilesimas(precioU, l.cantidad_milesimas);
+        const costoSub = multiplicarCupPorMilesimas(prod.precio_costo_centavos, l.cantidad_milesimas);
+        return {
+          prod,
+          costoSub,
+          dto: {
+            producto_id: prod.id,
+            nombre: prod.nombre,
+            categoria: prod.categoria,
+            cantidad_milesimas: l.cantidad_milesimas,
+            precio_unitario_centavos: precioU,
+            subtotal_centavos: subtotal,
+          },
+        };
+      });
+
+      for (const d of detalles) {
+        d.prod.cantidad_milesimas -= d.dto.cantidad_milesimas;
+      }
+      const total = detalles.reduce((a, b) => a + b.dto.subtotal_centavos, 0);
+      const costoTotal = detalles.reduce((a, b) => a + b.costoSub, 0);
+      const venta: VentaDto = {
+        id: generarUuidV4(),
+        operacion_id: ent.operacion_id,
+        local_id: ent.local_id,
+        turno_id: ent.turno_id,
+        fecha_ms: Date.now(),
+        metodo_pago: ent.metodo_pago,
+        total_centavos: total,
+        ganancia_bruta_centavos: total - costoTotal,
+        cliente_fijo_id: ent.cliente_fijo_id,
+        vendedor: ent.vendedor.trim() || st.perfil.nombre,
+        detalles: detalles.map((d) => d.dto),
+      };
+      st.ventas.unshift(venta);
+      registrarAud(
+        'venta',
+        venta.id,
+        venta.local_id,
+        'Crear',
+        null,
+        JSON.stringify({ total_centavos: total }),
+        venta.vendedor,
+      );
+      return structuredClone(venta) as T;
+    }
+    case 'cmd_ventas_listar': {
+      exigirAbierto();
+      const localId = String(args.localId);
+      exigirAccesoLocal(localId);
+      const d = Number(args.desdeMs);
+      const h = Number(args.hastaMs);
+      return structuredClone(
+        st.ventas.filter((v) => v.local_id === localId && v.fecha_ms >= d && v.fecha_ms <= h),
+      ) as T;
+    }
+    case 'cmd_clientes_listar': {
+      exigirAbierto();
+      const localId = String(args.localId);
+      exigirAccesoLocal(localId);
+      return structuredClone(
+        st.clientes.filter((c) => c.local_id === localId && (!args.soloActivos || c.activo)),
+      ) as T;
+    }
+    case 'cmd_cliente_crear': {
+      exigirAbierto();
+      const ent = args.entrada as CrearClienteEntrada;
+      exigirAccesoLocal(ent.local_id);
+      if (!ent.nombre.trim()) err('MVX-VAL-001', 'validacion', 'El nombre del cliente es obligatorio.');
+      if (!/^\d{11}$/.test(ent.ci.trim())) {
+        err(
+          'MVX-VAL-003',
+          'validacion',
+          'El carnet de identidad debe tener exactamente 11 dígitos numéricos.',
+        );
+      }
+      const nuevo: ClienteFijoDto = {
+        id: generarUuidV4(),
+        local_id: ent.local_id,
+        nombre: ent.nombre.trim(),
+        ci: ent.ci.trim(),
+        telefono: ent.telefono?.trim() || null,
+        activo: true,
+      };
+      st.clientes.unshift(nuevo);
+      return structuredClone(nuevo) as T;
+    }
+    case 'cmd_perfil_obtener':
+      exigirAbierto();
+      return structuredClone(st.perfil) as T;
+    case 'cmd_perfil_guardar': {
+      exigirAbierto();
+      exigirPrincipal();
+      const ent = args.entrada as PerfilDto;
+      if (!ent.nombre.trim() || !ent.nombre_negocio.trim()) {
+        err('MVX-VAL-001', 'validacion', 'Nombre y nombre del negocio son obligatorios.');
+      }
+      if (ent.ci && !/^\d{11}$/.test(ent.ci.trim())) {
+        err(
+          'MVX-VAL-003',
+          'validacion',
+          'El carnet de identidad debe tener exactamente 11 dígitos numéricos.',
+        );
+      }
+      st.perfil = structuredClone({ ...ent, rol: st.rol, modo_uso: st.modo });
+      return structuredClone(st.perfil) as T;
+    }
+    case 'cmd_tarjetas_listar': {
+      exigirAbierto();
+      const localId = String(args.localId);
+      exigirAccesoLocal(localId);
+      return structuredClone(st.tarjetas.filter((t) => t.local_id === localId)) as T;
+    }
+    case 'cmd_tarjeta_guardar': {
+      exigirAbierto();
+      exigirPrincipal();
+      const localId = String(args.localId);
+      const etiqueta = String(args.etiqueta ?? '').trim();
+      if (!etiqueta) err('MVX-VAL-001', 'validacion', 'Ingresa una etiqueta para la tarjeta.');
+      const dto: TarjetaCobroDto = {
+        id: generarUuidV4(),
+        local_id: localId,
+        numero_enmascarado: enmascararTarjeta(String(args.numero ?? '')),
+        etiqueta,
+      };
+      st.tarjetas.unshift(dto);
+      return structuredClone(dto) as T;
+    }
+    case 'cmd_telefonos_listar': {
+      exigirAbierto();
+      const localId = String(args.localId);
+      exigirAccesoLocal(localId);
+      return structuredClone(st.telefonos.filter((t) => t.local_id === localId)) as T;
+    }
+    case 'cmd_telefono_guardar': {
+      exigirAbierto();
+      exigirPrincipal();
+      const localId = String(args.localId);
+      const numero = String(args.numero ?? '').replace(/[^\d+]/g, '');
+      const etiqueta = String(args.etiqueta ?? '').trim();
+      if (numero.replace(/\D/g, '').length < 8) {
+        err('MVX-VAL-004', 'validacion', 'Ingresa un número telefónico cubano válido (8 dígitos).');
+      }
+      if (!etiqueta) err('MVX-VAL-001', 'validacion', 'Ingresa una etiqueta para el teléfono.');
+      const dto: TelefonoCobroDto = {
+        id: generarUuidV4(),
+        local_id: localId,
+        numero,
+        etiqueta,
+      };
+      st.telefonos.unshift(dto);
+      return structuredClone(dto) as T;
+    }
+    case 'cmd_licencia_estado':
+      exigirAbierto();
+      return structuredClone(st.licencia) as T;
+    case 'cmd_licencia_iniciar_trial':
+      exigirAbierto();
+      exigirPrincipal();
+      st.licencia = {
+        Trial: {
+          dias_restantes: 15,
+          vence_ms: Date.now() + 15 * DIA_MS,
+          destino: 'Main',
+        },
+      };
+      return structuredClone(st.licencia) as T;
+    case 'cmd_licencia_activar': {
+      exigirAbierto();
+      exigirPrincipal();
+      const raw = String(args.entrada ?? '').trim();
+      if (!raw.startsWith('GL1.') || raw.split('.').length !== 3) {
+        err(
+          'MVX-LIC-001',
+          'validacion',
+          'El código de licencia no tiene formato GL1.<payload>.<firma> válido.',
+        );
+      }
+      err(
+        'MVX-LIC-002',
+        'seguridad',
+        'La verificación criptográfica solo se ejecuta en el núcleo Rust nativo (Tauri).',
+      );
+    }
+    case 'cmd_respaldo_exportar': {
+      exigirAbierto();
+      exigirPrincipal();
+      const ruta = String(args.rutaDestino ?? '').trim();
+      const pass = String(args.contrasena ?? '');
+      if (!ruta) err('MVX-VAL-001', 'validacion', 'Indica la ruta o nombre del respaldo.');
+      if (pass.length < 8) {
+        err(
+          'MVX-BKP-002',
+          'validacion',
+          'Por seguridad, la contraseña del respaldo debe tener al menos 8 caracteres.',
+        );
+      }
+      const nombre = ruta.endsWith('.mipventax') ? ruta : `${ruta}.mipventax`;
+      const baseNombre = nombre.split(/[\\/]/).pop() ?? nombre;
+      const bytes = 16_384 + st.productos.length * 412 + st.ventas.length * 640;
+      st.respaldos.set(baseNombre, {
+        bytes,
+        locales: st.locales.length,
+        creado_ms: Date.now(),
+        contrasena: pass,
+      });
+      const res: ResultadoRespaldoDto = {
+        nombre_archivo: baseNombre,
+        mensaje: `Respaldo cifrado guardado correctamente: ${baseNombre}`,
+        bytes_totales: bytes,
+        cantidad_locales: st.locales.length,
+        advertencias: [],
+      };
+      return res as T;
+    }
+    case 'cmd_respaldo_importar': {
+      exigirAbierto();
+      exigirPrincipal();
+      const ruta = String(args.rutaOrigen ?? '').trim();
+      const pass = String(args.contrasena ?? '');
+      if (!ruta) err('MVX-VAL-001', 'validacion', 'Indica el archivo .mipventax a restaurar.');
+      const baseNombre = ruta.split(/[\\/]/).pop() ?? ruta;
+      const guardado = st.respaldos.get(baseNombre);
+      if (!guardado) {
+        err(
+          'MVX-BKP-005',
+          'negocio',
+          'No se encontró el archivo de respaldo en esta sesión de vista previa.',
+        );
+      }
+      if (guardado.contrasena !== pass) {
+        err(
+          'MVX-CRI-003',
+          'seguridad',
+          'No se pudieron descifrar los datos. Verifica la contraseña o si el archivo está dañado.',
+        );
+      }
+      const res: ResultadoRespaldoDto = {
+        nombre_archivo: baseNombre,
+        mensaje: `Respaldo restaurado atómicamente: ${baseNombre}`,
+        bytes_totales: guardado.bytes,
+        cantidad_locales: guardado.locales,
+        advertencias: [],
+      };
+      return res as T;
+    }
+    case 'cmd_auditoria_listar': {
+      exigirAbierto();
+      const localId = String(args.localId);
+      exigirAccesoLocal(localId);
+      return structuredClone(st.auditoria.filter((a) => a.local_id === localId)) as T;
+    }
+    default:
+      err('MVX-INF-999', 'infraestructura', `Comando no reconocido: ${cmd}`);
+  }
+}

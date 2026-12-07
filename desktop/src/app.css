@@ -1,0 +1,680 @@
+/* ARQ-10, UI-13, UI-14 — Claridad de mostrador (consume tokens generados sin colores literales). */
+@import '@generated/theme/tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--mvx-color-fondo);
+  color: var(--mvx-color-texto-primario);
+  font-family: var(--mvx-fuente-base);
+  font-size: var(--mvx-texto-cuerpo-tamano);
+  line-height: var(--mvx-texto-cuerpo-linea);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+:focus-visible {
+  outline: var(--mvx-foco-ancho) solid var(--mvx-color-borde-foco);
+  outline-offset: var(--mvx-foco-offset);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: fixed;
+  top: -100px;
+  left: var(--mvx-espacio-md);
+  z-index: 9999;
+  padding: var(--mvx-espacio-sm) var(--mvx-espacio-md);
+  border-radius: var(--mvx-radio-sm);
+  background: var(--mvx-color-acento);
+  color: var(--mvx-color-sobre-acento);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.skip-link:focus {
+  top: var(--mvx-espacio-md);
+}
+
+/* ── Shell principal (navegación lateral fija + cabecera + contenido) ── */
+.mvx-shell {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.mvx-sidebar {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--mvx-color-superficie);
+  border-right: 1px solid var(--mvx-color-borde-sutil);
+  padding: var(--mvx-espacio-md) var(--mvx-espacio-sm);
+  gap: var(--mvx-espacio-md);
+}
+
+.mvx-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--mvx-espacio-sm);
+  padding: var(--mvx-espacio-xs) var(--mvx-espacio-xs);
+}
+
+.mvx-brand-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--mvx-radio-sm);
+  background-color: var(--mvx-color-acento);
+  color: var(--mvx-color-sobre-acento);
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: var(--mvx-texto-titulo-tamano);
+  flex-shrink: 0;
+}
+
+.mvx-brand-title {
+  font-weight: 700;
+  font-size: var(--mvx-texto-titulo-tamano);
+  letter-spacing: var(--mvx-texto-titulo-tracking);
+  line-height: 1.15;
+}
+
+.mvx-brand-sub {
+  font-size: var(--mvx-texto-pie-tamano);
+  color: var(--mvx-color-texto-apagado);
+}
+
+.mvx-nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mvx-espacio-xxs);
+}
+
+.mvx-nav-label {
+  font-size: var(--mvx-texto-pie-tamano);
+  font-weight: 600;
+  color: var(--mvx-color-texto-apagado);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: var(--mvx-espacio-xs) var(--mvx-espacio-sm) var(--mvx-espacio-xxs);
+}
+
+.mvx-nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--mvx-espacio-sm);
+  width: 100%;
+  min-height: var(--mvx-tactil-min);
+  padding: var(--mvx-espacio-xs) var(--mvx-espacio-sm);
+  border: 1px solid transparent;
+  border-radius: var(--mvx-radio-sm);
+  background: transparent;
+  color: var(--mvx-color-texto-secundario);
+  font-size: var(--mvx-texto-cuerpo-pequeno-tamano);
+  font-weight: 500;
+  text-align: left;
+  transition: background-color var(--mvx-mov-micro) ease, color var(--mvx-mov-micro) ease;
+}
+
+.mvx-nav-item:hover {
+  background-color: var(--mvx-color-superficie-sutil);
+  color: var(--mvx-color-texto-primario);
+}
+
+.mvx-nav-item[aria-current='page'] {
+  background-color: var(--mvx-color-acento-contenedor);
+  color: var(--mvx-color-sobre-acento-contenedor);
+  font-weight: 600;
+}
+
+.mvx-nav-badge {
+  margin-left: auto;
+  font-size: var(--mvx-texto-pie-tamano);
+  padding: 2px var(--mvx-espacio-xs);
+  border-radius: var(--mvx-radio-pildora);
+  background-color: var(--mvx-color-superficie-sutil);
+  color: var(--mvx-color-texto-secundario);
+}
+
+.mvx-sidebar-footer {
+  margin-top: auto;
+  padding-top: var(--mvx-espacio-sm);
+  border-top: 1px solid var(--mvx-color-borde-sutil);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mvx-espacio-xs);
+  font-size: var(--mvx-texto-pie-tamano);
+  color: var(--mvx-color-texto-apagado);
+}
+
+.mvx-main-wrap {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.mvx-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--mvx-espacio-sm);
+  padding: var(--mvx-espacio-sm) var(--mvx-espacio-lg);
+  background-color: var(--mvx-color-superficie);
+  border-bottom: 1px solid var(--mvx-color-borde-sutil);
+}
+
+.mvx-topbar-left,
+.mvx-topbar-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--mvx-espacio-sm);
+}
+
+.mvx-content {
+  padding: var(--mvx-espacio-lg);
+  max-width: 1440px;
+  width: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mvx-espacio-lg);
+}
+
+/* ── Tipografía ── */
+.mvx-h1 {
+  margin: 0;
+  font-size: var(--mvx-texto-h1-tamano);
+  line-height: var(--mvx-texto-h1-linea);
+  font-weight: var(--mvx-texto-h1-peso);
+  letter-spacing: var(--mvx-texto-h1-tracking);
+}
+
+.mvx-h2 {
+  margin: 0;
+  font-size: var(--mvx-texto-h2-tamano);
+  line-height: var(--mvx-texto-h2-linea);
+  font-weight: var(--mvx-texto-h2-peso);
+  letter-spacing: var(--mvx-texto-h2-tracking);
+}
+
+.mvx-h3 {
+  margin: 0;
+  font-size: var(--mvx-texto-h3-tamano);
+  line-height: var(--mvx-texto-h3-linea);
+  font-weight: var(--mvx-texto-h3-peso);
+  letter-spacing: var(--mvx-texto-h3-tracking);
+}
+
+.mvx-titulo {
+  margin: 0;
+  font-size: var(--mvx-texto-titulo-tamano);
+  line-height: var(--mvx-texto-titulo-linea);
+  font-weight: var(--mvx-texto-titulo-peso);
+}
+
+.mvx-hero-monto {
+  margin: 0;
+  font-size: var(--mvx-texto-monto-hero-tamano);
+  line-height: var(--mvx-texto-monto-hero-linea);
+  font-weight: var(--mvx-texto-monto-hero-peso);
+  letter-spacing: var(--mvx-texto-monto-hero-tracking);
+  font-variant-numeric: tabular-nums;
+}
+
+.mvx-sub {
+  margin: 0;
+  font-size: var(--mvx-texto-cuerpo-pequeno-tamano);
+  color: var(--mvx-color-texto-secundario);
+}
+
+.mvx-pie {
+  font-size: var(--mvx-texto-pie-tamano);
+  color: var(--mvx-color-texto-apagado);
+}
+
+.mvx-mono {
+  font-family: var(--mvx-fuente-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.mvx-page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--mvx-espacio-md);
+}
+
+/* ── Tarjetas y superficies (sin sombras negras; elevación por tono y borde sutil) ── */
+.mvx-card {
+  background-color: var(--mvx-color-superficie);
+  border: 1px solid var(--mvx-color-borde-sutil);
+  border-radius: var(--mvx-radio-lg);
+  padding: var(--mvx-espacio-lg);
+}
+
+.mvx-card-elevada {
+  background-color: var(--mvx-color-superficie-elevada);
+  border: 1px solid var(--mvx-color-borde-sutil);
+  border-radius: var(--mvx-radio-lg);
+  padding: var(--mvx-espacio-lg);
+}
+
+.mvx-card-compact {
+  background-color: var(--mvx-color-superficie);
+  border: 1px solid var(--mvx-color-borde-sutil);
+  border-radius: var(--mvx-radio-md);
+  padding: var(--mvx-espacio-md);
+}
+
+/* ── Botones (objetivo táctil >= 44px WCAG AA) ── */
+.mvx-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--mvx-espacio-xs);
+  min-height: var(--mvx-tactil-min);
+  padding: var(--mvx-espacio-xs) var(--mvx-espacio-md);
+  border-radius: var(--mvx-radio-sm);
+  border: 1px solid var(--mvx-color-borde);
+  background-color: var(--mvx-color-superficie-elevada);
+  color: var(--mvx-color-texto-primario);
+  font-size: var(--mvx-texto-cuerpo-pequeno-tamano);
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color var(--mvx-mov-micro) ease, border-color var(--mvx-mov-micro) ease;
+  white-space: nowrap;
+}
+
+.mvx-btn:hover:not(:disabled) {
+  background-color: var(--mvx-color-superficie-sutil);
+}
+
+.mvx-btn-primario {
+  background-color: var(--mvx-color-acento);
+  border-color: var(--mvx-color-acento);
+  color: var(--mvx-color-sobre-acento);
+}
+
+.mvx-btn-primario:hover:not(:disabled) {
+  background-color: var(--mvx-color-acento-hover);
+  border-color: var(--mvx-color-acento-hover);
+}
+
+.mvx-btn-tonal {
+  background-color: var(--mvx-color-acento-contenedor);
+  border-color: transparent;
+  color: var(--mvx-color-sobre-acento-contenedor);
+}
+
+.mvx-btn-tonal:hover:not(:disabled) {
+  border-color: var(--mvx-color-acento);
+}
+
+.mvx-btn-peligro {
+  background-color: var(--mvx-color-error-fondo);
+  border-color: var(--mvx-color-error);
+  color: var(--mvx-color-error);
+}
+
+.mvx-btn-icono {
+  min-width: var(--mvx-tactil-min);
+  padding: var(--mvx-espacio-xs);
+}
+
+/* ── Campos y formularios (etiqueta visible persistente encima) ── */
+.mvx-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mvx-espacio-xxs);
+  text-align: left;
+}
+
+.mvx-field label {
+  font-size: var(--mvx-texto-etiqueta-tamano);
+  font-weight: 500;
+  color: var(--mvx-color-texto-secundario);
+}
+
+.mvx-input,
+.mvx-select,
+.mvx-textarea {
+  min-height: var(--mvx-tactil-min);
+  padding: var(--mvx-espacio-xs) var(--mvx-espacio-sm);
+  border-radius: var(--mvx-radio-sm);
+  border: 1px solid var(--mvx-color-borde);
+  background-color: var(--mvx-color-superficie-elevada);
+  color: var(--mvx-color-texto-primario);
+  font-size: var(--mvx-texto-cuerpo-pequeno-tamano);
+  width: 100%;
+}
+
+.mvx-textarea {
+  min-height: 88px;
+  resize: vertical;
+  padding-top: var(--mvx-espacio-sm);
+}
+
+.mvx-input::placeholder,
+.mvx-textarea::placeholder {
+  color: var(--mvx-color-texto-apagado);
+}
+
+/* ── Píldoras y chips semánticos (siempre icono + texto + color) ── */
+.mvx-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: var(--mvx-espacio-xxs) var(--mvx-espacio-sm);
+  border-radius: var(--mvx-radio-pildora);
+  font-size: var(--mvx-texto-etiqueta-tamano);
+  font-weight: 600;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.mvx-pill-exito {
+  background-color: var(--mvx-color-exito-fondo);
+  color: var(--mvx-color-exito);
+}
+
+.mvx-pill-advertencia {
+  background-color: var(--mvx-color-advertencia-fondo);
+  color: var(--mvx-color-advertencia);
+}
+
+.mvx-pill-error {
+  background-color: var(--mvx-color-error-fondo);
+  color: var(--mvx-color-error);
+}
+
+.mvx-pill-info {
+  background-color: var(--mvx-color-info-fondo);
+  color: var(--mvx-color-info);
+}
+
+.mvx-pill-offline {
+  background-color: var(--mvx-color-offline-fondo);
+  color: var(--mvx-color-offline);
+}
+
+.mvx-pill-neutro {
+  background-color: var(--mvx-color-superficie-sutil);
+  color: var(--mvx-color-texto-secundario);
+}
+
+.mvx-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--mvx-tactil-min);
+  padding: var(--mvx-espacio-xs) var(--mvx-espacio-md);
+  border-radius: var(--mvx-radio-pildora);
+  border: 1px solid var(--mvx-color-borde-sutil);
+  background-color: var(--mvx-color-superficie);
+  color: var(--mvx-color-texto-secundario);
+  font-size: var(--mvx-texto-cuerpo-pequeno-tamano);
+  font-weight: 500;
+}
+
+.mvx-chip[aria-pressed='true'],
+.mvx-chip[aria-selected='true'] {
+  background-color: var(--mvx-color-acento-contenedor);
+  border-color: var(--mvx-color-acento);
+  color: var(--mvx-color-sobre-acento-contenedor);
+  font-weight: 600;
+}
+
+/* ── Rejillas reutilizables ── */
+.mvx-grid-kpi {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: var(--mvx-espacio-md);
+}
+
+.mvx-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mvx-espacio-lg);
+}
+
+.mvx-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--mvx-espacio-md);
+}
+
+.mvx-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: var(--mvx-espacio-md);
+  align-items: end;
+}
+
+.mvx-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--mvx-espacio-sm);
+}
+
+.mvx-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--mvx-espacio-sm);
+}
+
+.mvx-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mvx-espacio-md);
+}
+
+.mvx-stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mvx-espacio-xs);
+}
+
+/* ── Tablas accesibles y limpias ── */
+.mvx-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--mvx-color-borde-sutil);
+  border-radius: var(--mvx-radio-md);
+  background-color: var(--mvx-color-superficie);
+}
+
+.mvx-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--mvx-texto-cuerpo-pequeno-tamano);
+  text-align: left;
+}
+
+.mvx-table th {
+  padding: var(--mvx-espacio-sm) var(--mvx-espacio-md);
+  font-size: var(--mvx-texto-etiqueta-tamano);
+  font-weight: 600;
+  color: var(--mvx-color-texto-secundario);
+  background-color: var(--mvx-color-superficie-sutil);
+  border-bottom: 1px solid var(--mvx-color-borde-sutil);
+  white-space: nowrap;
+}
+
+.mvx-table td {
+  padding: var(--mvx-espacio-sm) var(--mvx-espacio-md);
+  border-bottom: 1px solid var(--mvx-color-borde-sutil);
+  vertical-align: middle;
+}
+
+.mvx-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.mvx-table tbody tr:hover {
+  background-color: var(--mvx-color-fondo);
+}
+
+.mvx-num-col {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ── Split POS Venta 68% catálogo / 32% carrito (ipv-pos.md §8.4) ── */
+.mvx-pos-split {
+  display: grid;
+  grid-template-columns: minmax(0, 68fr) minmax(320px, 32fr);
+  gap: var(--mvx-espacio-lg);
+  align-items: start;
+}
+
+.mvx-pos-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: var(--mvx-espacio-sm);
+}
+
+.mvx-pos-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--mvx-espacio-xs);
+  min-height: var(--mvx-tarjeta-pos-min);
+  padding: var(--mvx-espacio-md);
+  border-radius: var(--mvx-radio-md);
+  border: 1px solid var(--mvx-color-borde-sutil);
+  background-color: var(--mvx-color-superficie-elevada);
+  text-align: left;
+  transition: border-color var(--mvx-mov-micro) ease, background-color var(--mvx-mov-micro) ease;
+}
+
+.mvx-pos-tile:hover:not(:disabled) {
+  border-color: var(--mvx-color-acento);
+  background-color: var(--mvx-color-superficie);
+}
+
+.mvx-pos-cart {
+  position: sticky;
+  top: 76px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mvx-espacio-md);
+  background-color: var(--mvx-color-superficie-elevada);
+  border: 1px solid var(--mvx-color-borde-sutil);
+  border-radius: var(--mvx-radio-lg);
+  padding: var(--mvx-espacio-lg);
+}
+
+/* ── Modales y velo de privacidad (SEC-05) ── */
+.mvx-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: var(--mvx-espacio-lg);
+  background-color: color-mix(in srgb, var(--mvx-color-texto-primario) 48%, transparent);
+}
+
+.mvx-modal {
+  width: min(640px, 100%);
+  max-height: 90vh;
+  overflow-y: auto;
+  background-color: var(--mvx-color-superficie-elevada);
+  border: 1px solid var(--mvx-color-borde-sutil);
+  border-radius: var(--mvx-radio-xl);
+  padding: var(--mvx-espacio-xl);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mvx-espacio-lg);
+}
+
+.mvx-privacidad-velo {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  background-color: var(--mvx-color-fondo);
+  padding: var(--mvx-espacio-xl);
+  text-align: center;
+}
+
+@media (max-width: 1080px) {
+  .mvx-shell {
+    grid-template-columns: 208px minmax(0, 1fr);
+  }
+  .mvx-grid-2,
+  .mvx-pos-split {
+    grid-template-columns: 1fr;
+  }
+  .mvx-pos-cart {
+    position: static;
+  }
+}
+
+/* Soporte zoom 200% sin recorte horizontal (UI-13) */
+@media (max-width: 720px) {
+  .mvx-shell {
+    grid-template-columns: 1fr;
+  }
+  .mvx-sidebar {
+    position: static;
+    height: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--mvx-color-borde-sutil);
+  }
+  .mvx-content {
+    padding: var(--mvx-espacio-md);
+  }
+}

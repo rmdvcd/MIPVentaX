@@ -80,7 +80,16 @@ fn ipc_tauri_comandos_e2e() {
     .unwrap();
     assert_eq!(local.nombre, "Miramar");
 
-    // 4. Panic safety serializado como `ErrorComando { code: "MVX-FFI-002" }` sin tumbar Tauri.
+    // 4. Protección de pantalla SEC-05 (`cmd_proteccion_pantalla`).
+    let _protegida: bool = get_ipc_response(
+        &webview,
+        invocar_req("cmd_proteccion_pantalla", json!({ "habilitada": true })),
+    )
+    .unwrap()
+    .deserialize()
+    .unwrap();
+
+    // 5. Panic safety serializado como `ErrorComando { code: "MVX-FFI-002" }` sin tumbar Tauri.
     let err_val = get_ipc_response(
         &webview,
         invocar_req("cmd_verificar_panic_safety", json!({ "detonar": true })),
@@ -89,7 +98,7 @@ fn ipc_tauri_comandos_e2e() {
     let err_cmd: ErrorComando = serde_json::from_value(err_val).unwrap();
     assert_eq!(err_cmd.code, "MVX-FFI-002");
 
-    // 5. Doble cierre idempotente y error MVX-FFI-001 posterior.
+    // 6. Doble cierre idempotente y error MVX-FFI-001 posterior.
     get_ipc_response(&webview, invocar_req("cmd_cerrar", json!({}))).unwrap();
     get_ipc_response(&webview, invocar_req("cmd_cerrar", json!({}))).unwrap();
     let err_cerrado: ErrorComando = serde_json::from_value(
