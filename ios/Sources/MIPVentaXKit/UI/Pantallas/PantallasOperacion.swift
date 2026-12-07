@@ -409,7 +409,7 @@ public struct PantallaVenta: View {
                     Text(prod.categoria)
                         .font(.caption2.weight(.semibold))
                         .foregroundStyle(paleta.textoSecundario)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     if agotado {
                         InsigniaEstado(Textos.t("inventario_sin_stock"), tono: .error)
@@ -420,8 +420,8 @@ public struct PantallaVenta: View {
                 Text(prod.nombre)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(paleta.textoPrimario)
-                    .lineLimit(2)
                     .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 4)
                 Text(FormatoCup.formatear(prod.precioVentaCentavos))
                     .font(.headline.weight(.bold).monospacedDigit())

@@ -76,24 +76,36 @@ final class MIPVentaXiOSUITests: XCTestCase {
         }
     }
 
+    private func escribir(_ texto: String, en campo: XCUIElement) {
+        XCTAssertTrue(campo.waitForExistence(timeout: 10), "No existe el campo \(campo.identifier)")
+        let predicadoFoco = NSPredicate(format: "hasKeyboardFocus == true")
+        for _ in 0..<4 {
+            campo.tap()
+            let espera = XCTNSPredicateExpectation(predicate: predicadoFoco, object: campo)
+            if XCTWaiter.wait(for: [espera], timeout: 2.0) == .completed {
+                break
+            }
+            campo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            if (campo.value(forKey: "hasKeyboardFocus") as? Bool) == true {
+                break
+            }
+        }
+        campo.typeText(texto + "\n")
+    }
+
     func testOnboardingInicialCreaLocalEIniciaTrial() throws {
         let app = XCUIApplication()
         app.launchArguments = ["-UITEST_MEMORIA"]
         app.launch()
 
         let campoNegocio = app.textFields["onb-negocio"]
-        XCTAssertTrue(campoNegocio.waitForExistence(timeout: 10), "Debe mostrarse onboarding al iniciar sin locales")
-        campoNegocio.tap()
-        campoNegocio.typeText("Cafetería Vedado")
+        escribir("Cafetería Vedado", en: campoNegocio)
 
         let campoTitular = app.textFields["onb-titular"]
-        campoTitular.tap()
-        campoTitular.typeText("Ana")
+        escribir("Ana", en: campoTitular)
 
         let btnCompletar = app.buttons["btn-onboarding-completar"]
-        if !btnCompletar.isHittable {
-            app.swipeUp()
-        }
+        desplazarHastaVisible(btnCompletar, en: app, intentos: 5, margenInferior: 80)
         XCTAssertTrue(btnCompletar.waitForExistence(timeout: 5))
         btnCompletar.tap()
 
@@ -120,17 +132,17 @@ final class MIPVentaXiOSUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["btn-cerrar-turno"].waitForExistence(timeout: 8))
 
-        // 3. Ir a Venta POS, agregar Café Cubita (100 CUP) y cobrar en efectivo
+        // 3. Ir a Venta POS, auditar en reposo (sin scroll parcial), agregar Café Cubita (100 CUP) y cobrar
         app.tabBars.buttons["Venta"].tap()
         let btnCafe = app.buttons["pos-prod-Café Cubita"]
         XCTAssertTrue(btnCafe.waitForExistence(timeout: 8))
+        try auditarAccesibilidadSiDisponible(app, pantalla: "Venta")
         btnCafe.tap()
 
         let btnCobrar = app.buttons["btn-cobrar"]
         cerrarToastSiVisible(app)
         desplazarHastaVisible(btnCobrar, en: app)
         XCTAssertTrue(btnCobrar.waitForExistence(timeout: 8))
-        try auditarAccesibilidadSiDisponible(app, pantalla: "Venta")
         btnCobrar.tap()
 
         // 4. Volver a Turno, contar 500 + 100 = 600 CUP y cerrar cuadrado
