@@ -955,6 +955,7 @@ export async function invocarSimulado<T>(
         clave_publica_hex: pk.toLowerCase(),
         creado_en_ms: Date.now(),
         revocada_en_ms: null,
+        revocacion_confirmada_en_ms: null,
         activa: true,
       };
       st.vinculaciones = [...st.vinculaciones, creada];
@@ -1014,6 +1015,7 @@ export async function invocarSimulado<T>(
         ...st.vinculaciones[idx],
         activa: false,
         revocada_en_ms: Date.now(),
+        revocacion_confirmada_en_ms: null,
       };
       st.vinculaciones = st.vinculaciones.map((v, i) => (i === idx ? rev : v));
       return structuredClone(rev) as T;
@@ -1850,6 +1852,7 @@ export async function invocarSimulado<T>(
     }
     case 'cmd_sync_conflictos': {
       exigirAbierto();
+      exigirPrincipal();
       const solo = Boolean(args.soloPendientes);
       return structuredClone(
         solo ? st.syncConflictos.filter((c) => c.resolucion === null) : st.syncConflictos,
@@ -1857,6 +1860,7 @@ export async function invocarSimulado<T>(
     }
     case 'cmd_sync_resolver_conflicto': {
       exigirAbierto();
+      exigirPrincipal();
       const cid = String(args.conflictoId);
       const res = args.resolucion as ResolucionConflictoDto;
       const item = st.syncConflictos.find((c) => c.id === cid);
@@ -1866,6 +1870,7 @@ export async function invocarSimulado<T>(
     }
     case 'cmd_sync_cierre_remoto': {
       exigirAbierto();
+      exigirPrincipal();
       return undefined as T;
     }
     default:

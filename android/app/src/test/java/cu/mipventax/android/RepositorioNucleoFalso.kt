@@ -241,6 +241,7 @@ class RepositorioNucleoFalso(
             clavePublicaHex = pk,
             creadoEnMs = ahoraMs,
             revocadaEnMs = null,
+            revocacionConfirmadaEnMs = null,
             activa = true,
         )
         vinculaciones.add(v)
@@ -276,7 +277,11 @@ class RepositorioNucleoFalso(
         }
         val idx = vinculaciones.indexOfFirst { it.dispositivoId == dispositivoId && it.localId == localId }
         if (idx < 0) throw ExcepcionNucleoUi(ErrorUi("MVX-DB-001", "negocio", "Vinculación no encontrada"))
-        val rev = vinculaciones[idx].copy(activa = false, revocadaEnMs = ahoraMs)
+        val rev = vinculaciones[idx].copy(
+            activa = false,
+            revocadaEnMs = ahoraMs,
+            revocacionConfirmadaEnMs = null,
+        )
         vinculaciones[idx] = rev
         return rev
     }
@@ -644,8 +649,16 @@ class RepositorioNucleoFalso(
         (localId == null || it.localId == localId) && (estadoFiltro == null || it.estado == estadoFiltro)
     }
 
-    override suspend fun listarConflictosSync(soloPendientes: Boolean): List<ConflictoSyncUi> =
-        if (soloPendientes) conflictosSyncLista.filter { it.resolucion == null } else conflictosSyncLista.toList()
+    override suspend fun listarConflictosSync(soloPendientes: Boolean): List<ConflictoSyncUi> {
+        if (rol != RolUi.PRINCIPAL) {
+            throw ExcepcionNucleoUi(ErrorUi("MVX-ROL-001", "negocio", "Solo Principal"))
+        }
+        return if (soloPendientes) {
+            conflictosSyncLista.filter { it.resolucion == null }
+        } else {
+            conflictosSyncLista.toList()
+        }
+    }
 
     override suspend fun resolverConflictoSync(
         conflictoId: String,

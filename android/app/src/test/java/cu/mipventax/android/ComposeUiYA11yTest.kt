@@ -258,6 +258,45 @@ class ComposeUiYA11yTest {
         vm.close()
     }
 
+    @Test
+    fun fas_12_empleados_qr_revocacion_y_perfil_solo_lectura() {
+        val fake = RepositorioNucleoFalso()
+        val vm = crearVm(fake)
+        var rootView: View? = null
+
+        compose.setContent {
+            rootView = LocalView.current
+            AppMIPVentaX(vm = vm, rutaRespaldoSugerida = "/tmp/respaldo.mipventax")
+        }
+        compose.waitForIdle()
+
+        vm.migrarAMultiusuario()
+        vm.crearLocal("Sucursal Sur", null)
+        vm.navegar(RutaApp.EMPLEADOS)
+        compose.waitForIdle()
+
+        compose.onNodeWithTag("card-invitar-qr-empleado").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("btn-generar-qr-empleado").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("txt-emp-qr-info").performScrollTo().assertIsDisplayed()
+
+        vm.vincularSecundaria("Luis Pérez", "loc-1", "android-luis-02", null)
+        vm.revocarSecundaria("loc-1", "android-luis-02", "Luis Pérez")
+        compose.waitForIdle()
+        compose.onNodeWithTag("estado-rev-android-luis-02").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("btn-reenviar-cierre-android-luis-02").performScrollTo().performClick()
+        compose.waitForIdle()
+
+        verificarAccesibilidadBasica("EMPLEADOS", rootView)
+
+        // USR-04: Secundaria no ve botón Guardar en Perfil
+        vm.revincularDispositivo(ModoUsoUi.MULTIUSUARIO, RolUi.SECUNDARIA, "loc-1", confirmarCambioRol = true)
+        vm.navegar(RutaApp.PERFIL)
+        compose.waitForIdle()
+        compose.onNodeWithTag("btn-guardar-perfil").assertDoesNotExist()
+        vm.close()
+    }
+
     /**
      * TST-06 / UI-13 / UI-14 — Ejecuta Google Accessibility Test Framework (ATF) sobre la jerarquía
      * Android y audita el árbol semántico Compose:

@@ -973,7 +973,8 @@ public actor RepositorioNucleoFalso: PuenteNucleo {
     }
 
     public func listarConflictosSync(soloPendientes: Bool) async throws -> [ConflictoSyncUi] {
-        soloPendientes ? conflictosSyncLista.filter { $0.resolucion == nil } : conflictosSyncLista
+        try exigirPrincipal()
+        return soloPendientes ? conflictosSyncLista.filter { $0.resolucion == nil } : conflictosSyncLista
     }
 
     public func resolverConflictoSync(

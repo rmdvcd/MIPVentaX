@@ -232,7 +232,9 @@ public final class AppEstado: ObservableObject {
             perfil = try await puente.obtenerPerfil()
             estadoSync = (try? await puente.estadoSync()) ?? EstadoSyncUi()
             bandejaSync = (try? await puente.listarBandejaSync(localId: nil, estadoFiltro: nil)) ?? []
-            conflictosSync = (try? await puente.listarConflictosSync(soloPendientes: true)) ?? []
+            conflictosSync = esPrincipal
+                ? ((try? await puente.listarConflictosSync(soloPendientes: true)) ?? [])
+                : []
 
             guard let locId = localOperativoId else {
                 limpiarDatosLocal()
@@ -1214,6 +1216,21 @@ public final class AppEstado: ObservableObject {
             )
             await self.recargarDatos()
             self.publicarToast(nivel: .exito, titulo: "Turno cerrado", detalle: "Confirmación encolada.")
+        }
+    }
+
+    public func reenviarCierreRemoto(dispositivoId: String, nombreEmpleado: String) async -> Bool {
+        await ejecutarMutacion {
+            try await self.puente.enviarCierreRemoto(
+                dispositivoId: dispositivoId,
+                motivo: "Acceso revocado por el dispositivo principal.",
+                revocarAcceso: true
+            )
+            self.publicarToast(
+                nivel: .info,
+                titulo: "Cierre remoto reprogramado",
+                detalle: "Se entregará a \(nombreEmpleado) en su próxima conexión."
+            )
         }
     }
 

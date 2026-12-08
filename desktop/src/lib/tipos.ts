@@ -56,6 +56,7 @@ export interface VinculacionDto {
   clave_publica_hex: string;
   creado_en_ms: number;
   revocada_en_ms: number | null;
+  revocacion_confirmada_en_ms: number | null;
   activa: boolean;
 }
 

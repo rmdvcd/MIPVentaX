@@ -272,4 +272,58 @@ final class FlujosEstadoYA11yTests: XCTestCase {
         XCTAssertEqual(estado.hotspotSync?.esProgramatico, false)
         XCTAssertEqual(estado.hotspotSync?.ssid, "MIPVentaX-iOS")
     }
+
+    func testFas12EmpleadosQrEstadoRevocacionYPermisos() async {
+        let falso = RepositorioNucleoFalso()
+        let estado = AppEstado(puente: falso, persistirPreferencias: false)
+        await estado.arrancar()
+
+        let okMig = await estado.migrarAMultiusuario()
+        XCTAssertTrue(okMig)
+        let localId = estado.locales.first?.id ?? "loc-1"
+        let okQr = await estado.generarQrVinculacion(localId: localId)
+        XCTAssertTrue(okQr)
+        XCTAssertNotNil(estado.qrSync)
+
+        let okVinc = await estado.vincularSecundaria(
+            nombreEmpleado: "Luis Pérez",
+            localId: localId,
+            dispositivoId: "ios-luis-02",
+            clavePublicaHex: nil
+        )
+        XCTAssertTrue(okVinc)
+        let okRev = await estado.revocarSecundaria(
+            localId: localId,
+            dispositivoId: "ios-luis-02",
+            nombreEmpleado: "Luis Pérez"
+        )
+        XCTAssertTrue(okRev)
+        let rev = estado.vinculaciones.first { $0.dispositivoId == "ios-luis-02" }
+        XCTAssertEqual(rev?.activa, false)
+        XCTAssertNotNil(rev?.revocadaEnMs)
+        XCTAssertNil(rev?.revocacionConfirmadaEnMs)
+
+        let okReenv = await estado.reenviarCierreRemoto(
+            dispositivoId: "ios-luis-02",
+            nombreEmpleado: "Luis Pérez"
+        )
+        XCTAssertTrue(okReenv)
+
+        // USR-04: conflictos de sync exclusivos del Principal
+        let okSec = await estado.revincularDispositivo(
+            nuevoModo: .multiusuario,
+            nuevoRol: .secundaria,
+            localAsignadoId: localId,
+            confirmarCambioRol: true
+        )
+        XCTAssertTrue(okSec)
+        do {
+            _ = try await falso.listarConflictosSync(soloPendientes: true)
+            XCTFail("Secundaria no debe listar conflictos")
+        } catch let ex as ExcepcionNucleoUi {
+            XCTAssertEqual(ex.error.code, "MVX-ROL-001")
+        } catch {
+            XCTFail("Error inesperado: \(error)")
+        }
+    }
 }

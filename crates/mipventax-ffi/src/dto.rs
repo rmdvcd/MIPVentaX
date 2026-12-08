@@ -129,6 +129,8 @@ pub struct VinculacionDto {
     pub creado_en_ms: i64,
     /// Fecha UTC de revocación (ms), `None` si sigue activa (`USR-07`).
     pub revocada_en_ms: Option<i64>,
+    /// Fecha UTC (ms) en que la secundaria recibió `CierreRemoto` al sincronizar (`SEC-11`).
+    pub revocacion_confirmada_en_ms: Option<i64>,
     /// `true` mientras no haya sido revocada.
     pub activa: bool,
 }

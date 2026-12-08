@@ -34,6 +34,7 @@ const CLAVE_SECRETOS_VINC_JSON: &str = "sync_secretos_vinc_json";
 const CLAVE_EMPAREJAMIENTO_SEC_JSON: &str = "sync_emparejamiento_sec_json";
 const CLAVE_VERSION_REVOCADOS: &str = "sync_version_revocados";
 const CLAVE_ORDENES_CIERRE_JSON: &str = "sync_ordenes_cierre_json";
+const CLAVE_REVOCACIONES_ENTREGADAS_JSON: &str = "sync_revocaciones_entregadas_json";
 const CLAVE_TRANSPORTE_PREF: &str = "sync_transporte_preferido";
 const CLAVE_POLITICA_CONFLICTO: &str = "sync_politica_conflicto";
 const CLAVE_RELAY_URL: &str = "sync_relay_url";
@@ -469,6 +470,9 @@ pub fn atender_sesion_principal<S: Read + Write>(
         canal.cerrar();
         let json = serde_json::to_string(&ordenes).map_err(|_| MIPVentaXError::BaseDatosError)?;
         bd.config().establecer(CLAVE_ORDENES_CIERRE_JSON, &json)?;
+        if revocar || esta_revocada {
+            marcar_rev_entregada(bd, &peer.dispositivo_id, ahora)?;
+        }
         return Ok(ResultadoCicloSync {
             cierre_remoto_aplicado: true,
             peer_dispositivo_id: peer.dispositivo_id,
@@ -491,6 +495,7 @@ pub fn atender_sesion_principal<S: Read + Write>(
             lista_revocados,
         })?;
         canal.cerrar();
+        marcar_rev_entregada(bd, &peer.dispositivo_id, ahora)?;
         return Ok(ResultadoCicloSync {
             cierre_remoto_aplicado: true,
             peer_dispositivo_id: peer.dispositivo_id,
@@ -586,7 +591,9 @@ pub fn atender_sesion_principal<S: Read + Write>(
         acuses.push(acuse);
     }
 
-    let copia_base = if solicitar_copia_base {
+    let local_cambio = local_asignado.as_str() != peer.local_id;
+    let requiere_copia = solicitar_copia_base || local_cambio;
+    let copia_base = if requiere_copia {
         res.copia_base_aplicada = true;
         Some(CopiaBaseSync::generar_para_local(
             bd,
@@ -599,7 +606,7 @@ pub fn atender_sesion_principal<S: Read + Write>(
         None
     };
 
-    let comandos_principal = if solicitar_copia_base {
+    let comandos_principal = if requiere_copia {
         Vec::new()
     } else {
         BandejaComandos::nueva(bd).listar_deltas_para_secundaria(
@@ -705,6 +712,10 @@ pub fn ejecutar_sesion_secundaria<S: Read + Write>(
                     .establecer(CLAVE_REVOCADO_LOCAL_MS, &ahora.epoch_ms().to_string())?;
                 let _ = bd.config().eliminar(CLAVE_EMPAREJAMIENTO_SEC_JSON);
             }
+            bd.config().establecer(
+                CLAVE_VERSION_REVOCADOS,
+                &lista_revocados.version.to_string(),
+            )?;
             let msg_cierre = format!("Cierre remoto: {}", orden.motivo);
             bd.config().establecer(CLAVE_ULTIMO_MENSAJE, &msg_cierre)?;
             secreto_actual.zeroize();
@@ -900,6 +911,23 @@ fn leer_ordenes_cierre(bd: &BaseDatos) -> AppResult<BTreeMap<String, (String, bo
         .obtener(CLAVE_ORDENES_CIERRE_JSON)?
         .and_then(|s| serde_json::from_str(&s).ok())
         .unwrap_or_default())
+}
+
+/// Devuelve el mapa `dispositivo_id -> epoch_ms` de órdenes `CierreRemoto` entregadas (`SEC-11`).
+pub fn leer_revocaciones_entregadas(bd: &BaseDatos) -> AppResult<BTreeMap<String, i64>> {
+    Ok(bd
+        .config()
+        .obtener(CLAVE_REVOCACIONES_ENTREGADAS_JSON)?
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default())
+}
+
+fn marcar_rev_entregada(bd: &BaseDatos, dispositivo_id: &str, ahora: Instante) -> AppResult<()> {
+    let mut mapa = leer_revocaciones_entregadas(bd)?;
+    mapa.insert(dispositivo_id.to_owned(), ahora.epoch_ms());
+    let json = serde_json::to_string(&mapa).map_err(|_| MIPVentaXError::BaseDatosError)?;
+    bd.config()
+        .establecer(CLAVE_REVOCACIONES_ENTREGADAS_JSON, &json)
 }
 
 fn leer_version_revocados(bd: &BaseDatos) -> AppResult<u64> {

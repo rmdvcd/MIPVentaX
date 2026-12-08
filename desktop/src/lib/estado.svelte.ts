@@ -449,7 +449,7 @@ class AlmacenApp {
     const [est, bandeja, conflictos] = await Promise.all([
       api.estadoSync(),
       api.listarBandejaSync(null, null),
-      api.listarConflictosSync(true),
+      this.esPrincipal ? api.listarConflictosSync(true) : Promise.resolve([]),
     ]);
     this.estadoSync = est;
     this.bandejaSync = bandeja;

@@ -44,6 +44,7 @@ import cu.mipventax.android.datos.ModoUsoUi
 import cu.mipventax.android.datos.NivelToast
 import cu.mipventax.android.datos.PerfilUi
 import cu.mipventax.android.datos.RolUi
+import cu.mipventax.android.datos.RutaApp
 import cu.mipventax.android.datos.SeleccionLocalUi
 import cu.mipventax.android.estado.AppViewModel
 import cu.mipventax.android.estado.EstadoAppUi
@@ -458,6 +459,13 @@ fun PantallaPerfil(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = M
         verticalArrangement = Arrangement.spacedBy(MIPVentaXEspaciado.md),
     ) {
         CabeceraPantalla("Perfil", "Identidad del negocio y responsable en comprobantes locales")
+        if (!estado.esPrincipal) {
+            BannerEstado(
+                tipo = TipoBanner.INFO,
+                titulo = "Solo lectura",
+                mensaje = "Solo lectura en dispositivo secundario. Únicamente el principal puede editar el perfil.",
+            )
+        }
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
@@ -466,37 +474,82 @@ fun PantallaPerfil(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = M
                 modifier = Modifier.padding(MIPVentaXEspaciado.md),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                OutlinedTextField(negocio, { negocio = it }, label = { Text("Nombre del negocio *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(nombre, { nombre = it }, label = { Text("Nombre *") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(apellidos, { apellidos = it }, label = { Text("Apellidos") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(ci, { ci = it }, label = { Text("Carné de identidad (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(telefono, { telefono = it }, label = { Text("Teléfono (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Button(
-                    onClick = {
-                        if (nombre.isBlank() || negocio.isBlank()) {
-                            vm.notificar(NivelToast.ERROR, "Campos requeridos", "Completa nombre y nombre del negocio.")
-                        } else {
-                            vm.guardarPerfil(
-                                PerfilUi(
-                                    nombre = nombre.trim(),
-                                    apellidos = apellidos.trim(),
-                                    ci = ci.trim().ifEmpty { null },
-                                    telefono = telefono.trim().ifEmpty { null },
-                                    nombreNegocio = negocio.trim(),
-                                    logoPath = estado.perfil?.logoPath,
-                                    tarjetaPagoId = estado.perfil?.tarjetaPagoId,
-                                    telefonoPagoId = estado.perfil?.telefonoPagoId,
-                                    rol = estado.info?.rol ?: RolUi.PRINCIPAL,
-                                    modoUso = estado.info?.modoUso ?: ModoUsoUi.MONO_USUARIO,
-                                ),
+                OutlinedTextField(
+                    value = negocio,
+                    onValueChange = { negocio = it },
+                    label = { Text("Nombre del negocio *") },
+                    singleLine = true,
+                    enabled = estado.esPrincipal,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = nombre,
+                    onValueChange = { nombre = it },
+                    label = { Text("Nombre *") },
+                    singleLine = true,
+                    enabled = estado.esPrincipal,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = apellidos,
+                    onValueChange = { apellidos = it },
+                    label = { Text("Apellidos") },
+                    singleLine = true,
+                    enabled = estado.esPrincipal,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = ci,
+                    onValueChange = { ci = it },
+                    label = { Text("Carné de identidad (opcional)") },
+                    singleLine = true,
+                    enabled = estado.esPrincipal,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = telefono,
+                    onValueChange = { telefono = it },
+                    label = { Text("Teléfono (opcional)") },
+                    singleLine = true,
+                    enabled = estado.esPrincipal,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (estado.esPrincipal) {
+                    Button(
+                        onClick = {
+                            if (nombre.isBlank() || negocio.isBlank()) {
+                                vm.notificar(
+                                    NivelToast.ERROR,
+                                    "Campos requeridos",
+                                    "Completa nombre y nombre del negocio.",
+                                )
+                            } else {
+                                vm.guardarPerfil(
+                                    PerfilUi(
+                                        nombre = nombre.trim(),
+                                        apellidos = apellidos.trim(),
+                                        ci = ci.trim().ifEmpty { null },
+                                        telefono = telefono.trim().ifEmpty { null },
+                                        nombreNegocio = negocio.trim(),
+                                        logoPath = estado.perfil?.logoPath,
+                                        tarjetaPagoId = estado.perfil?.tarjetaPagoId,
+                                        telefonoPagoId = estado.perfil?.telefonoPagoId,
+                                        rol = estado.info?.rol ?: RolUi.PRINCIPAL,
+                                        modoUso = estado.info?.modoUso ?: ModoUsoUi.MONO_USUARIO,
+                                    ),
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(
+                                minWidth = MIPVentaXTactil.minimo,
+                                minHeight = MIPVentaXTactil.minimo,
                             )
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
-                ) {
-                    Text("Guardar perfil")
+                            .testTag("btn-guardar-perfil"),
+                    ) {
+                        Text("Guardar perfil")
+                    }
                 }
             }
         }
@@ -665,8 +718,15 @@ fun PantallaEmpleados(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier 
     var nombreEmp by rememberSaveable { mutableStateOf("") }
     var dispositivoId by rememberSaveable { mutableStateOf("") }
     var claveHex by rememberSaveable { mutableStateOf("") }
-    var localSel by rememberSaveable(localesActivos.size) { mutableStateOf(localesActivos.firstOrNull()?.id ?: "") }
-    var mostrarRevocadas by rememberSaveable { mutableStateOf(true) }
+    var localSel by rememberSaveable(localesActivos.size) {
+        mutableStateOf(localesActivos.firstOrNull()?.id ?: "")
+    }
+    var localQrSel by rememberSaveable(localesActivos.size) {
+        mutableStateOf(localesActivos.firstOrNull()?.id ?: "")
+    }
+    var filtroLocalId by rememberSaveable { mutableStateOf("") }
+    var busqueda by rememberSaveable { mutableStateOf("") }
+    var filtroEstado by rememberSaveable { mutableStateOf("todas") }
     var reasignandoDisp by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmRevocarDisp by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -674,10 +734,31 @@ fun PantallaEmpleados(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier 
         if (localSel.isEmpty() && localesActivos.isNotEmpty()) {
             localSel = localesActivos.first().id
         }
+        if (localQrSel.isEmpty() && localesActivos.isNotEmpty()) {
+            localQrSel = localesActivos.first().id
+        }
     }
 
-    val lista = remember(estado.vinculaciones, mostrarRevocadas) {
-        if (mostrarRevocadas) estado.vinculaciones else estado.vinculaciones.filter { it.activa }
+    val lista = remember(estado.vinculaciones, filtroEstado, filtroLocalId, busqueda) {
+        val q = busqueda.trim().lowercase()
+        estado.vinculaciones.filter { v ->
+            val okEstado = when (filtroEstado) {
+                "activas" -> v.activa
+                "revocadas" -> !v.activa
+                else -> true
+            }
+            val okLocal = filtroLocalId.isEmpty() || v.localId == filtroLocalId
+            val okTexto = q.isEmpty() ||
+                v.nombreEmpleado.lowercase().contains(q) ||
+                v.dispositivoId.lowercase().contains(q) ||
+                v.localNombre.lowercase().contains(q)
+            okEstado && okLocal && okTexto
+        }
+    }
+    val totalActivas = remember(estado.vinculaciones) { estado.vinculaciones.count { it.activa } }
+    val totalRevocadas = remember(estado.vinculaciones) { estado.vinculaciones.count { !it.activa } }
+    val totalRevPend = remember(estado.vinculaciones) {
+        estado.vinculaciones.count { !it.activa && it.revocacionConfirmadaEnMs == null }
     }
 
     Column(
@@ -708,7 +789,9 @@ fun PantallaEmpleados(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier 
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("card-migrar-multi"),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ),
             ) {
                 Column(
                     modifier = Modifier.padding(MIPVentaXEspaciado.md),
@@ -717,14 +800,18 @@ fun PantallaEmpleados(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier 
                     PildoraEstado("Un solo dispositivo", TipoBanner.INFO)
                     Text("Activa el modo varios dispositivos", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "Ahora operas en un solo dispositivo. Puedes migrar a varios dispositivos sin perder ningún dato; la licencia del dueño cubre todas las secundarias.",
+                        "Ahora operas en un solo dispositivo. Puedes migrar a varios dispositivos sin perder " +
+                            "ningún dato; la licencia del dueño cubre todas las secundarias.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Button(
                         onClick = { vm.migrarAMultiusuario() },
                         modifier = Modifier
-                            .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
+                            .defaultMinSize(
+                                minWidth = MIPVentaXTactil.minimo,
+                                minHeight = MIPVentaXTactil.minimo,
+                            )
                             .testTag("btn-migrar-multi"),
                     ) {
                         Text("Activar varios dispositivos")
@@ -734,17 +821,104 @@ fun PantallaEmpleados(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier 
             return
         }
 
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            PildoraEstado("$totalActivas activa(s)", TipoBanner.EXITO)
+            if (totalRevocadas > 0) {
+                PildoraEstado("$totalRevocadas revocada(s)", TipoBanner.ERROR)
+            }
+            if (totalRevPend > 0) {
+                PildoraEstado("$totalRevPend pendiente(s) de sync", TipoBanner.ADVERTENCIA)
+            }
+        }
+
         Card(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("form-vincular-empleado"),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                .testTag("card-invitar-qr-empleado"),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ),
         ) {
             Column(
                 modifier = Modifier.padding(MIPVentaXEspaciado.md),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text("Vincular dispositivo secundario", style = MaterialTheme.typography.titleMedium)
+                Text("Invitar empleado por código QR", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Elige el local y genera un código QR efímero (15 min) para vincular la caja secundaria.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    localesActivos.forEach { loc ->
+                        FilterChip(
+                            selected = localQrSel == loc.id,
+                            onClick = { localQrSel = loc.id },
+                            label = { Text(loc.nombre) },
+                            modifier = Modifier.defaultMinSize(
+                                minWidth = MIPVentaXTactil.minimo,
+                                minHeight = MIPVentaXTactil.minimo,
+                            ),
+                        )
+                    }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { if (localQrSel.isNotEmpty()) vm.generarQrVinculacion(localQrSel) },
+                        enabled = localQrSel.isNotEmpty(),
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = MIPVentaXTactil.minimo,
+                                minHeight = MIPVentaXTactil.minimo,
+                            )
+                            .testTag("btn-generar-qr-empleado"),
+                    ) {
+                        Text("Generar QR de vinculación")
+                    }
+                    OutlinedButton(
+                        onClick = { vm.navegar(RutaApp.SINCRONIZACION) },
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = MIPVentaXTactil.minimo,
+                                minHeight = MIPVentaXTactil.minimo,
+                            )
+                            .testTag("btn-emp-ir-sync"),
+                    ) {
+                        Text("Sincronización")
+                    }
+                }
+                estado.qrSync?.let { qr ->
+                    MatrizQrOffline(
+                        contenido = qr.qrTexto,
+                        etiqueta = "QR de invitación para ${qr.localNombre}",
+                        tamano = 148.dp,
+                    )
+                    Text(
+                        text = "${qr.localNombre} · Token ${qr.tokenResumen} · " +
+                            "Expira: ${formatearFechaHora(qr.expiraEnMs)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.testTag("txt-emp-qr-info"),
+                    )
+                }
+            }
+        }
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("form-vincular-empleado"),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            ),
+        ) {
+            Column(
+                modifier = Modifier.padding(MIPVentaXEspaciado.md),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("Registro manual de dispositivo", style = MaterialTheme.typography.titleMedium)
                 OutlinedTextField(
                     value = nombreEmp,
                     onValueChange = { nombreEmp = it },
@@ -780,14 +954,22 @@ fun PantallaEmpleados(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier 
                             selected = localSel == loc.id,
                             onClick = { localSel = loc.id },
                             label = { Text(loc.nombre) },
-                            modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
+                            modifier = Modifier.defaultMinSize(
+                                minWidth = MIPVentaXTactil.minimo,
+                                minHeight = MIPVentaXTactil.minimo,
+                            ),
                         )
                     }
                 }
                 Button(
                     onClick = {
                         if (nombreEmp.isNotBlank() && dispositivoId.isNotBlank() && localSel.isNotBlank()) {
-                            vm.vincularSecundaria(nombreEmp, localSel, dispositivoId, claveHex.ifBlank { null })
+                            vm.vincularSecundaria(
+                                nombreEmp,
+                                localSel,
+                                dispositivoId,
+                                claveHex.ifBlank { null },
+                            )
                             nombreEmp = ""
                             dispositivoId = ""
                             claveHex = ""
@@ -795,7 +977,10 @@ fun PantallaEmpleados(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier 
                     },
                     enabled = nombreEmp.isNotBlank() && dispositivoId.isNotBlank() && localSel.isNotBlank(),
                     modifier = Modifier
-                        .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
+                        .defaultMinSize(
+                            minWidth = MIPVentaXTactil.minimo,
+                            minHeight = MIPVentaXTactil.minimo,
+                        )
                         .testTag("btn-vincular-empleado"),
                 ) {
                     Text("Vincular dispositivo")
@@ -803,19 +988,69 @@ fun PantallaEmpleados(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier 
             }
         }
 
+        OutlinedTextField(
+            value = busqueda,
+            onValueChange = { busqueda = it },
+            label = { Text("Buscar empleado o dispositivo") },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("campo-emp-buscar"),
+        )
+
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
-                selected = mostrarRevocadas,
-                onClick = { mostrarRevocadas = true },
+                selected = filtroEstado == "todas",
+                onClick = { filtroEstado = "todas" },
                 label = { Text("Todas (${estado.vinculaciones.size})") },
-                modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
+                modifier = Modifier.defaultMinSize(
+                    minWidth = MIPVentaXTactil.minimo,
+                    minHeight = MIPVentaXTactil.minimo,
+                ),
             )
             FilterChip(
-                selected = !mostrarRevocadas,
-                onClick = { mostrarRevocadas = false },
-                label = { Text("Activas (${estado.vinculaciones.count { it.activa }})") },
-                modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
+                selected = filtroEstado == "activas",
+                onClick = { filtroEstado = "activas" },
+                label = { Text("Activas ($totalActivas)") },
+                modifier = Modifier.defaultMinSize(
+                    minWidth = MIPVentaXTactil.minimo,
+                    minHeight = MIPVentaXTactil.minimo,
+                ),
             )
+            FilterChip(
+                selected = filtroEstado == "revocadas",
+                onClick = { filtroEstado = "revocadas" },
+                label = { Text("Revocadas ($totalRevocadas)") },
+                modifier = Modifier.defaultMinSize(
+                    minWidth = MIPVentaXTactil.minimo,
+                    minHeight = MIPVentaXTactil.minimo,
+                ),
+            )
+        }
+
+        if (estado.locales.size > 1) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = filtroLocalId.isEmpty(),
+                    onClick = { filtroLocalId = "" },
+                    label = { Text("Todos los locales") },
+                    modifier = Modifier.defaultMinSize(
+                        minWidth = MIPVentaXTactil.minimo,
+                        minHeight = MIPVentaXTactil.minimo,
+                    ),
+                )
+                estado.locales.forEach { loc ->
+                    FilterChip(
+                        selected = filtroLocalId == loc.id,
+                        onClick = { filtroLocalId = loc.id },
+                        label = { Text(loc.nombre) },
+                        modifier = Modifier.defaultMinSize(
+                            minWidth = MIPVentaXTactil.minimo,
+                            minHeight = MIPVentaXTactil.minimo,
+                        ),
+                    )
+                }
+            }
         }
 
         if (lista.isEmpty()) {
@@ -831,7 +1066,11 @@ fun PantallaEmpleados(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier 
                         .testTag("fila-emp-${v.dispositivoId}"),
                     border = BorderStroke(
                         1.dp,
-                        if (v.activa) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.error,
+                        if (v.activa) {
+                            MaterialTheme.colorScheme.outlineVariant
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
                     ),
                 ) {
                     Column(
@@ -867,10 +1106,40 @@ fun PantallaEmpleados(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier 
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        if (v.activa) {
+                        if (!v.activa) {
+                            val textoRev = v.revocacionConfirmadaEnMs?.let {
+                                "Bloqueo confirmado en sync (${formatearFecha(it)})"
+                            } ?: "Pendiente del próximo sync"
+                            Text(
+                                text = textoRev,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (v.revocacionConfirmadaEnMs != null) {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                } else {
+                                    MaterialTheme.colorScheme.error
+                                },
+                                modifier = Modifier.testTag("estado-rev-${v.dispositivoId}"),
+                            )
+                            if (v.revocacionConfirmadaEnMs == null) {
+                                OutlinedButton(
+                                    onClick = { vm.reenviarCierreRemoto(v.dispositivoId, v.nombreEmpleado) },
+                                    modifier = Modifier
+                                        .defaultMinSize(
+                                            minWidth = MIPVentaXTactil.minimo,
+                                            minHeight = MIPVentaXTactil.minimo,
+                                        )
+                                        .testTag("btn-reenviar-cierre-${v.dispositivoId}"),
+                                ) {
+                                    Text("Reenviar cierre remoto")
+                                }
+                            }
+                        } else {
                             HorizontalDivider()
                             if (reasignandoDisp == v.dispositivoId) {
-                                Text("Elige el nuevo local:", style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    "Elige el nuevo local (recibirá copia cifrada al sincronizar):",
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     localesActivos.forEach { loc ->
                                         FilledTonalButton(
@@ -879,7 +1148,10 @@ fun PantallaEmpleados(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier 
                                                 reasignandoDisp = null
                                             },
                                             modifier = Modifier
-                                                .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
+                                                .defaultMinSize(
+                                                    minWidth = MIPVentaXTactil.minimo,
+                                                    minHeight = MIPVentaXTactil.minimo,
+                                                )
                                                 .testTag("btn-mover-${v.dispositivoId}-${loc.id}"),
                                         ) {
                                             Text(loc.nombre)
@@ -887,12 +1159,16 @@ fun PantallaEmpleados(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier 
                                     }
                                     TextButton(
                                         onClick = { reasignandoDisp = null },
-                                        modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
+                                        modifier = Modifier.defaultMinSize(
+                                            minWidth = MIPVentaXTactil.minimo,
+                                            minHeight = MIPVentaXTactil.minimo,
+                                        ),
                                     ) { Text("Cancelar") }
                                 }
                             } else if (confirmRevocarDisp == v.dispositivoId) {
                                 Text(
-                                    text = "¿Confirmas revocar el acceso de ${v.nombreEmpleado}?",
+                                    text = "¿Confirmas revocar el acceso de ${v.nombreEmpleado}? " +
+                                        "Se bloqueará en su próximo sync.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.error,
                                 )
@@ -903,12 +1179,18 @@ fun PantallaEmpleados(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier 
                                             confirmRevocarDisp = null
                                         },
                                         modifier = Modifier
-                                            .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
+                                            .defaultMinSize(
+                                                minWidth = MIPVentaXTactil.minimo,
+                                                minHeight = MIPVentaXTactil.minimo,
+                                            )
                                             .testTag("btn-confirmar-revocar-${v.dispositivoId}"),
                                     ) { Text("Revocar acceso") }
                                     TextButton(
                                         onClick = { confirmRevocarDisp = null },
-                                        modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
+                                        modifier = Modifier.defaultMinSize(
+                                            minWidth = MIPVentaXTactil.minimo,
+                                            minHeight = MIPVentaXTactil.minimo,
+                                        ),
                                     ) { Text("Cancelar") }
                                 }
                             } else {
@@ -917,14 +1199,20 @@ fun PantallaEmpleados(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier 
                                         OutlinedButton(
                                             onClick = { reasignandoDisp = v.dispositivoId },
                                             modifier = Modifier
-                                                .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
+                                                .defaultMinSize(
+                                                    minWidth = MIPVentaXTactil.minimo,
+                                                    minHeight = MIPVentaXTactil.minimo,
+                                                )
                                                 .testTag("btn-reasignar-${v.dispositivoId}"),
                                         ) { Text("Reasignar local") }
                                     }
                                     TextButton(
                                         onClick = { confirmRevocarDisp = v.dispositivoId },
                                         modifier = Modifier
-                                            .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
+                                            .defaultMinSize(
+                                                minWidth = MIPVentaXTactil.minimo,
+                                                minHeight = MIPVentaXTactil.minimo,
+                                            )
                                             .testTag("btn-revocar-${v.dispositivoId}"),
                                     ) { Text("Revocar acceso") }
                                 }

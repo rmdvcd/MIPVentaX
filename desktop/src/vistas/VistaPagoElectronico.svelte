@@ -80,6 +80,13 @@
       mensaje="Selecciona un local específico para administrar sus medios de cobro electrónico."
     />
   {:else}
+    {#if !app.esPrincipal}
+      <EstadoBanner
+        tipo="info"
+        titulo="Solo lectura"
+        mensaje={t('solo_lectura_secundaria')}
+      />
+    {/if}
     <div class="mvx-grid-2">
       <!-- Tarjetas -->
       <section class="mvx-card mvx-stack">
@@ -104,30 +111,32 @@
             {/each}
           </div>
         {/if}
-        <form class="mvx-stack-sm" onsubmit={guardarTarjeta}>
-          <div class="mvx-field">
-            <label for="pe-t-num">Número de tarjeta (16 dígitos)</label>
-            <input
-              id="pe-t-num"
-              class="mvx-input mvx-mono"
-              required
-              placeholder="9205 1234 5678 9012"
-              bind:value={numTarjeta}
-            />
-          </div>
-          <div class="mvx-field">
-            <label for="pe-t-etq">Etiqueta</label>
-            <input
-              id="pe-t-etq"
-              class="mvx-input"
-              placeholder="Ej. BPA Mostrador CUP"
-              bind:value={etqTarjeta}
-            />
-          </div>
-          <button type="submit" class="mvx-btn mvx-btn-primario" disabled={guardandoT}>
-            {guardandoT ? 'Guardando…' : 'Guardar tarjeta'}
-          </button>
-        </form>
+        {#if app.esPrincipal}
+          <form class="mvx-stack-sm" onsubmit={guardarTarjeta} data-testid="form-guardar-tarjeta">
+            <div class="mvx-field">
+              <label for="pe-t-num">Número de tarjeta (16 dígitos)</label>
+              <input
+                id="pe-t-num"
+                class="mvx-input mvx-mono"
+                required
+                placeholder="9205 1234 5678 9012"
+                bind:value={numTarjeta}
+              />
+            </div>
+            <div class="mvx-field">
+              <label for="pe-t-etq">Etiqueta</label>
+              <input
+                id="pe-t-etq"
+                class="mvx-input"
+                placeholder="Ej. BPA Mostrador CUP"
+                bind:value={etqTarjeta}
+              />
+            </div>
+            <button type="submit" class="mvx-btn mvx-btn-primario" disabled={guardandoT}>
+              {guardandoT ? 'Guardando…' : 'Guardar tarjeta'}
+            </button>
+          </form>
+        {/if}
       </section>
 
       <!-- Teléfonos -->
@@ -153,30 +162,32 @@
             {/each}
           </div>
         {/if}
-        <form class="mvx-stack-sm" onsubmit={guardarTelefono}>
-          <div class="mvx-field">
-            <label for="pe-tel-num">Teléfono</label>
-            <input
-              id="pe-tel-num"
-              class="mvx-input mvx-mono"
-              required
-              placeholder="+53 51234567"
-              bind:value={numTel}
-            />
-          </div>
-          <div class="mvx-field">
-            <label for="pe-tel-etq">Etiqueta</label>
-            <input
-              id="pe-tel-etq"
-              class="mvx-input"
-              placeholder="Ej. Caja 1 Transfermóvil"
-              bind:value={etqTel}
-            />
-          </div>
-          <button type="submit" class="mvx-btn mvx-btn-primario" disabled={guardandoTel}>
-            {guardandoTel ? 'Guardando…' : 'Guardar teléfono'}
-          </button>
-        </form>
+        {#if app.esPrincipal}
+          <form class="mvx-stack-sm" onsubmit={guardarTelefono} data-testid="form-guardar-telefono">
+            <div class="mvx-field">
+              <label for="pe-tel-num">Teléfono</label>
+              <input
+                id="pe-tel-num"
+                class="mvx-input mvx-mono"
+                required
+                placeholder="+53 51234567"
+                bind:value={numTel}
+              />
+            </div>
+            <div class="mvx-field">
+              <label for="pe-tel-etq">Etiqueta</label>
+              <input
+                id="pe-tel-etq"
+                class="mvx-input"
+                placeholder="Ej. Caja 1 Transfermóvil"
+                bind:value={etqTel}
+              />
+            </div>
+            <button type="submit" class="mvx-btn mvx-btn-primario" disabled={guardandoTel}>
+              {guardandoTel ? 'Guardando…' : 'Guardar teléfono'}
+            </button>
+          </form>
+        {/if}
       </section>
     </div>
 
