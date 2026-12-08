@@ -1307,7 +1307,7 @@ async fn fas_12_permisos_sync_reasignacion_y_persistencia_revocacion() {
     assert!(!rev.activa);
     assert!(rev.revocacion_confirmada_en_ms.is_none());
     let err_reasig = principal
-        .reasignar_local_secundaria("disp-sec-fas12".to_owned(), loc_norte.id.clone())
+        .reasignar_local_secundaria(disp_sec, loc_norte.id.clone())
         .await
         .unwrap_err();
     assert_eq!(err_reasig.code(), "MVX-ROL-003");
