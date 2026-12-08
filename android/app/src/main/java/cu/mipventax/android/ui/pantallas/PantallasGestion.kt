@@ -442,45 +442,42 @@ fun BloqueoActualizacionOverlay(vm: AppViewModel, modifier: Modifier = Modifier)
         (act.estado == EstadoActualizacionUi.BLOQUEADA_OBLIGATORIA ||
             act.estado == EstadoActualizacionUi.LISTO_PARA_REINICIAR)
     ) {
-        Surface(
-            modifier = modifier.fillMaxSize().testTag("bloqueo-actualizacion"),
-            color = MaterialTheme.colorScheme.surface,
+        Column(
+            modifier = modifier.fillMaxSize().padding(24.dp).testTag("bloqueo-actualizacion"),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
         ) {
-            Column(
-                modifier = Modifier.fillMaxSize().padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
-            ) {
+            Text(
+                text = "Actualización obligatoria requerida",
+                style = MaterialTheme.typography.headlineSmall,
+            )
+            Text(
+                text = "Debes instalar esta versión para continuar usando MIPVentaX.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = "v${act.versionActual} -> v${act.versionDisponible ?: "—"}",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (act.respaldoPrevioRuta != null) {
                 Text(
-                    text = "Actualización obligatoria requerida",
-                    style = MaterialTheme.typography.headlineSmall,
+                    text = "Respaldo automático previo (SEC-09): ${act.respaldoPrevioRuta}",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag("respaldo-previo-badge"),
                 )
-                Text(
-                    text = "Debes instalar esta versión para continuar usando MIPVentaX.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Text(
-                    text = "v${act.versionActual} -> v${act.versionDisponible ?: "—"}",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                if (act.respaldoPrevioRuta != null) {
-                    Text(
-                        text = "Respaldo automático previo (SEC-09): ${act.respaldoPrevioRuta}",
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.testTag("respaldo-previo-badge"),
-                    )
+            }
+            if (act.estado == EstadoActualizacionUi.BLOQUEADA_OBLIGATORIA) {
+                Button(
+                    onClick = { vm.instalarActualizacion() },
+                    modifier = Modifier.testTag("btn-blq-instalar-actualizacion"),
+                ) {
+                    Text("Descargar e instalar")
                 }
-                if (act.estado == EstadoActualizacionUi.BLOQUEADA_OBLIGATORIA) {
-                    BotonPrimario(
-                        texto = "Descargar e instalar",
-                        onClick = { vm.instalarActualizacion() },
-                        modifier = Modifier.testTag("btn-blq-instalar-actualizacion"),
-                    )
-                } else {
-                    BotonPrimario(
-                        texto = "Reiniciar para aplicar",
-                        onClick = { vm.reiniciarTrasActualizar() },
-                        modifier = Modifier.testTag("btn-blq-reiniciar-actualizacion"),
-                    )
+            } else {
+                Button(
+                    onClick = { vm.reiniciarTrasActualizar() },
+                    modifier = Modifier.testTag("btn-blq-reiniciar-actualizacion"),
+                ) {
+                    Text("Reiniciar para aplicar")
                 }
             }
         }
