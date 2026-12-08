@@ -812,12 +812,12 @@ public struct BloqueoActualizacionView: View {
                         .accessibilityIdentifier("respaldo-previo-badge")
                 }
                 if estado.actualizacion.estado == .bloqueadaObligatoria {
-                    BotonPrimario(titulo: Textos.t("actualizacion_btn_descargar")) {
+                    BotonPrimario(Textos.t("actualizacion_btn_descargar")) {
                         Task { _ = await estado.instalarActualizacion() }
                     }
                     .accessibilityIdentifier("btn-blq-instalar-actualizacion")
                 } else {
-                    BotonPrimario(titulo: Textos.t("actualizacion_btn_reiniciar")) {
+                    BotonPrimario(Textos.t("actualizacion_btn_reiniciar")) {
                         Task { _ = await estado.reiniciarTrasActualizar() }
                     }
                     .accessibilityIdentifier("btn-blq-reiniciar-actualizacion")

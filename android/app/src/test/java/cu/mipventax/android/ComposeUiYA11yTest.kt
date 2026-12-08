@@ -27,7 +27,6 @@ import cu.mipventax.android.datos.SeleccionLocalUi
 import cu.mipventax.android.estado.AppViewModel
 import cu.mipventax.android.ui.AppMIPVentaX
 import cu.mipventax.android.ui.pantallas.BloqueoActualizacionOverlay
-import cu.mipventax.android.ui.tema.TemaMIPVentaX
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -368,9 +367,7 @@ class ComposeUiYA11yTest {
         val repo = RepositorioNucleoFalso()
         val vm = AppViewModel(repo)
         compose.setContent {
-            TemaMIPVentaX {
-                BloqueoActualizacionOverlay(vm = vm)
-            }
+            BloqueoActualizacionOverlay(vm = vm)
         }
         vm.comprobarActualizacion("""{"version":"9.9.0","obligatoria":true}""")
         compose.waitUntil(3_000) {
