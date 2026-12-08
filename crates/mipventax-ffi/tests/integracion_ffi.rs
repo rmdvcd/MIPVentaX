@@ -1193,8 +1193,8 @@ async fn fas_12_permisos_sync_reasignacion_y_persistencia_revocacion() {
         })
         .await
         .unwrap_err()
-            .code()
-            .to_owned(),
+        .code()
+        .to_owned(),
         sec.reasignar_local_secundaria("disp-sec-fas12".to_owned(), loc_sur.id.clone())
             .await
             .unwrap_err()
@@ -1212,8 +1212,8 @@ async fn fas_12_permisos_sync_reasignacion_y_persistencia_revocacion() {
         )
         .await
         .unwrap_err()
-            .code()
-            .to_owned(),
+        .code()
+        .to_owned(),
         sec.guardar_telefono_cobro(loc_norte.id.clone(), tel_num, "No".to_owned())
             .await
             .unwrap_err()
@@ -1257,8 +1257,8 @@ async fn fas_12_permisos_sync_reasignacion_y_persistencia_revocacion() {
         )
         .await
         .unwrap_err()
-            .code()
-            .to_owned(),
+        .code()
+        .to_owned(),
         sec.enviar_cierre_remoto("disp-sec-fas12".to_owned(), "no".to_owned(), true)
             .await
             .unwrap_err()
@@ -1267,7 +1267,8 @@ async fn fas_12_permisos_sync_reasignacion_y_persistencia_revocacion() {
         sec.confirmar_cierre_turno(loc_norte.id.clone(), "t-1".to_owned(), "Carlos".to_owned())
             .await
             .unwrap_err()
-            .code(),
+            .code()
+            .to_owned(),
     ];
     for cod in denegados {
         assert_eq!(cod, "MVX-ROL-001");
