@@ -480,20 +480,17 @@ impl<S: Read + Write> CanalCifrado<S> {
     }
 }
 
+fn err_transporte(detalle: String) -> MIPVentaXError {
+    MIPVentaXError::SyncTransporte { detalle }
+}
+
 /// Conecta un `TcpStream` con timeout seguro (`SYN-06`).
 pub fn conectar_tcp(direccion: &str, timeout_ms: u64) -> AppResult<TcpStream> {
-    let addr: SocketAddr = direccion
-        .trim()
-        .parse()
-        .map_err(|_| MIPVentaXError::SyncTransporte {
-            detalle: "dirección inválida".to_owned(),
-        })?;
+    let parsed = direccion.trim().parse::<SocketAddr>();
+    let addr = parsed.map_err(|_| err_transporte("dirección inválida".to_owned()))?;
     let espera = Duration::from_millis(timeout_ms.clamp(200, 15_000));
-    let stream = TcpStream::connect_timeout(&addr, espera).map_err(|e| {
-        MIPVentaXError::SyncTransporte {
-            detalle: e.kind().to_string(),
-        }
-    })?;
+    let conn = TcpStream::connect_timeout(&addr, espera);
+    let stream = conn.map_err(|e| err_transporte(e.kind().to_string()))?;
     let _ = stream.set_read_timeout(Some(TIMEOUT_SOCKET));
     let _ = stream.set_write_timeout(Some(TIMEOUT_SOCKET));
     Ok(stream)
@@ -507,32 +504,21 @@ pub fn conectar_via_relay(
     sala_hex: &str,
     timeout_ms: u64,
 ) -> AppResult<TcpStream> {
-    let sala = Hex::decodificar_fijo::<32>(sala_hex.trim())
-        .map_err(|_| MIPVentaXError::SyncTransporte {
-            detalle: "sala relay inválida".to_owned(),
-        })?;
+    let sala_res = Hex::decodificar_fijo::<32>(sala_hex.trim());
+    let sala = sala_res.map_err(|_| err_transporte("sala relay inválida".to_owned()))?;
     let mut stream = conectar_tcp(relay_addr, timeout_ms)?;
     let mut cabecera = Vec::with_capacity(PREFIJO_RELAY_JOIN.len() + 32);
     cabecera.extend_from_slice(PREFIJO_RELAY_JOIN);
     cabecera.extend_from_slice(&sala);
-    stream
-        .write_all(&cabecera)
-        .map_err(|e| MIPVentaXError::SyncTransporte {
-            detalle: e.kind().to_string(),
-        })?;
-    stream.flush().map_err(|e| MIPVentaXError::SyncTransporte {
-        detalle: e.kind().to_string(),
-    })?;
+    let wr = stream.write_all(&cabecera);
+    wr.map_err(|e| err_transporte(e.kind().to_string()))?;
+    let fl = stream.flush();
+    fl.map_err(|e| err_transporte(e.kind().to_string()))?;
     let mut ack = [0_u8; 2];
-    stream
-        .read_exact(&mut ack)
-        .map_err(|e| MIPVentaXError::SyncTransporte {
-            detalle: e.kind().to_string(),
-        })?;
+    let rd = stream.read_exact(&mut ack);
+    rd.map_err(|e| err_transporte(e.kind().to_string()))?;
     if &ack != b"OK" {
-        return Err(MIPVentaXError::SyncTransporte {
-            detalle: "relay rechazó sala".to_owned(),
-        });
+        return Err(err_transporte("relay rechazó sala".to_owned()));
     }
     Ok(stream)
 }
@@ -549,15 +535,11 @@ pub struct RelayTcpServidor {
 impl RelayTcpServidor {
     /// Arranca un servidor relay en `bind_addr` (p. ej. `"127.0.0.1:0"`).
     pub fn iniciar(bind_addr: &str, capturar_muestra: bool) -> AppResult<Self> {
-        let listener = TcpListener::bind(bind_addr).map_err(|e| MIPVentaXError::SyncTransporte {
-            detalle: e.kind().to_string(),
-        })?;
+        let bound = TcpListener::bind(bind_addr);
+        let listener = bound.map_err(|e| err_transporte(e.kind().to_string()))?;
         let _ = listener.set_nonblocking(true);
-        let direccion = listener
-            .local_addr()
-            .map_err(|e| MIPVentaXError::SyncTransporte {
-                detalle: e.kind().to_string(),
-            })?;
+        let addr_res = listener.local_addr();
+        let direccion = addr_res.map_err(|e| err_transporte(e.kind().to_string()))?;
         let activo = Arc::new(std::sync::atomic::AtomicBool::new(true));
         let activo_hilo = Arc::clone(&activo);
         let salas: Arc<Mutex<HashMap<[u8; 32], TcpStream>>> = Arc::new(Mutex::new(HashMap::new()));
@@ -638,12 +620,9 @@ impl Drop for RelayTcpServidor {
     }
 }
 
-fn puente_bidireccional(
-    a: TcpStream,
-    b: TcpStream,
-    capturar: bool,
-    muestra: &Arc<Mutex<Vec<u8>>>,
-) {
+type MuestraRelay = Arc<Mutex<Vec<u8>>>;
+
+fn puente_bidireccional(a: TcpStream, b: TcpStream, capturar: bool, muestra: &MuestraRelay) {
     if let (Ok(mut a_r), Ok(mut b_w), Ok(mut b_r), Ok(mut a_w)) =
         (a.try_clone(), b.try_clone(), b.try_clone(), a.try_clone())
     {

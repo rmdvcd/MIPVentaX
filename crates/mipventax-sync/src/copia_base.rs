@@ -98,12 +98,10 @@ impl CopiaBaseSync {
         secreto_vinculacion: &[u8; 32],
         ahora: Instante,
     ) -> AppResult<Self> {
-        let local = bd
-            .locales()
-            .obtener(local_id)?
-            .ok_or_else(|| MIPVentaXError::NoEncontrado {
-                entidad: "local".to_owned(),
-            })?;
+        let local_opt = bd.locales().obtener(local_id)?;
+        let local = local_opt.ok_or_else(|| MIPVentaXError::NoEncontrado {
+            entidad: "local".to_owned(),
+        })?;
         let perfil = bd.perfil().obtener_perfil()?;
         let productos = bd.productos().listar(local_id, false)?;
         let insumos = bd.insumos().listar(local_id, false)?;
@@ -220,13 +218,28 @@ impl CopiaBaseSync {
         if contenido.v != VERSION_COPIA_BASE || contenido.local.id() != local_esperado {
             return Err(MIPVentaXError::SyncCopiaBaseInvalida);
         }
-        // Defensa en profundidad multi-local (`SYN-14`): ninguna entidad puede pertenecer a otro local.
-        if contenido.productos.iter().any(|p| p.local_id() != local_esperado)
-            || contenido.insumos.iter().any(|i| i.local_id() != local_esperado)
-            || contenido.servicios.iter().any(|s| s.local_id() != local_esperado)
-            || contenido.clientes.iter().any(|c| c.local_id() != local_esperado)
-            || contenido.turnos.iter().any(|t| t.local_id() != local_esperado)
-        {
+        // Defensa en profundidad multi-local (`SYN-14`): ninguna entidad puede ser de otro local.
+        let prod_ajeno = contenido
+            .productos
+            .iter()
+            .any(|p| p.local_id() != local_esperado);
+        let ins_ajeno = contenido
+            .insumos
+            .iter()
+            .any(|i| i.local_id() != local_esperado);
+        let srv_ajeno = contenido
+            .servicios
+            .iter()
+            .any(|s| s.local_id() != local_esperado);
+        let cli_ajeno = contenido
+            .clientes
+            .iter()
+            .any(|c| c.local_id() != local_esperado);
+        let trn_ajeno = contenido
+            .turnos
+            .iter()
+            .any(|t| t.local_id() != local_esperado);
+        if prod_ajeno || ins_ajeno || srv_ajeno || cli_ajeno || trn_ajeno {
             return Err(MIPVentaXError::LocalNoAsignado);
         }
         Ok(contenido)
@@ -291,8 +304,7 @@ impl CopiaBaseSync {
                 if matches!(
                     turno.estado(),
                     mipventax_domain::model::EstadoTurno::PendienteConfirmacionCierre
-                )
-                {
+                ) {
                     let _ = bd.turnos().solicitar_cierre_offline(turno);
                 } else if turno.estado() == mipventax_domain::model::EstadoTurno::Cerrado {
                     let _ = bd.turnos().cerrar(turno);

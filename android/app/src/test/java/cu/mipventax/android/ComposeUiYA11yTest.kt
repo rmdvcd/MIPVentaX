@@ -231,7 +231,7 @@ class ComposeUiYA11yTest {
 
         compose.setContent {
             rootView = LocalView.current
-            AppMIPVentaX(vm = vm, flagSecureInicial = true, onCambiarFlagSecure = {})
+            AppMIPVentaX(vm = vm, rutaRespaldoSugerida = "/tmp/respaldo.mipventax")
         }
         compose.waitForIdle()
 

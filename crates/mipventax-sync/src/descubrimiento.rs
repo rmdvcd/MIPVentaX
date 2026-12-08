@@ -562,8 +562,8 @@ fn leer_nombre_dns(pkt: &[u8], off: &mut usize) -> AppResult<String> {
         if pos + l > pkt.len() {
             return Err(MIPVentaXError::SyncFrameInvalido);
         }
-        let txt =
-            std::str::from_utf8(&pkt[pos..pos + l]).map_err(|_| MIPVentaXError::SyncFrameInvalido)?;
+        let utf8 = std::str::from_utf8(&pkt[pos..pos + l]);
+        let txt = utf8.map_err(|_| MIPVentaXError::SyncFrameInvalido)?;
         partes.push(txt.to_owned());
         pos += l;
     }

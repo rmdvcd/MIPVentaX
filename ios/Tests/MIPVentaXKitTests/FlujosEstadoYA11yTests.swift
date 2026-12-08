@@ -238,8 +238,8 @@ final class FlujosEstadoYA11yTests: XCTestCase {
 
     func testFlujoSincronizacionMod14YHotspotAsistido() async {
         let falso = RepositorioNucleoFalso()
-        let estado = AppEstado(puente: falso)
-        await estado.iniciar()
+        let estado = AppEstado(puente: falso, persistirPreferencias: false)
+        await estado.arrancar()
 
         XCTAssertTrue(estado.rutasVisibles.contains(.sincronizacion))
         XCTAssertEqual(estado.estadoSync.aviso, .sinConexion)
