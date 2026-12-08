@@ -365,23 +365,23 @@ class ComposeUiYA11yTest {
         val repo = RepositorioNucleoFalso()
         val vm = AppViewModel(repo)
         vm.comprobarActualizacion("""{"version":"9.9.0","obligatoria":true}""")
-        regla.waitUntil(3_000) {
+        compose.waitUntil(3_000) {
             vm.actualizacion.value.estado == EstadoActualizacionUi.BLOQUEADA_OBLIGATORIA
         }
 
-        regla.setContent {
+        compose.setContent {
             MIPVentaXTheme {
                 BloqueoActualizacionOverlay(vm = vm)
             }
         }
-        regla.onNodeWithTag("bloqueo-actualizacion").assertIsDisplayed()
-        regla.onNodeWithTag("btn-blq-instalar-actualizacion").performClick()
-        regla.waitUntil(3_000) {
+        compose.onNodeWithTag("bloqueo-actualizacion").assertIsDisplayed()
+        compose.onNodeWithTag("btn-blq-instalar-actualizacion").performClick()
+        compose.waitUntil(3_000) {
             vm.actualizacion.value.estado == EstadoActualizacionUi.LISTO_PARA_REINICIAR
         }
-        regla.onNodeWithTag("respaldo-previo-badge").assertIsDisplayed()
-        regla.onNodeWithTag("btn-blq-reiniciar-actualizacion").performClick()
-        regla.waitUntil(3_000) {
+        compose.onNodeWithTag("respaldo-previo-badge").assertIsDisplayed()
+        compose.onNodeWithTag("btn-blq-reiniciar-actualizacion").performClick()
+        compose.waitUntil(3_000) {
             vm.actualizacion.value.estado == EstadoActualizacionUi.AL_DIA
         }
         assertEquals("9.9.0", vm.actualizacion.value.versionActual)

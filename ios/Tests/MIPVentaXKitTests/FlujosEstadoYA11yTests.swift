@@ -327,6 +327,7 @@ final class FlujosEstadoYA11yTests: XCTestCase {
         }
     }
 
+    @MainActor
     func testFas13ActualizacionRespaldoPrevioYBloqueoObligatorio() async {
         let repo = RepositorioNucleoFalso()
         let estado = AppEstado(repo: repo)
