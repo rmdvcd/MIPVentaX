@@ -472,15 +472,15 @@ class RepositorioNucleoFfi(
     }
 
     override suspend fun comprobarActualizacion(manifiestoJson: String?): InfoActualizacionUi = ejecutar {
-        core.comprobarActualizacion(manifiestoJson).aUi()
+        core.comprobarActualizacion(manifiestoJson).aActualizacionUi()
     }
 
     override suspend fun instalarActualizacion(): InfoActualizacionUi = ejecutar {
-        core.instalarActualizacion().aUi()
+        core.instalarActualizacion().aActualizacionUi()
     }
 
     override suspend fun reiniciarTrasActualizar(): InfoActualizacionUi = ejecutar {
-        core.reiniciarTrasActualizar().aUi()
+        core.reiniciarTrasActualizar().aActualizacionUi()
     }
 
     override suspend fun resolverConflictoSync(
@@ -889,7 +889,7 @@ private fun ConflictoSyncDto.aUi() = ConflictoSyncUi(
     resolucion = resolucion?.aUi(),
 )
 
-private fun uniffi.mipventax_ffi.InfoActualizacionDto.aUi(): InfoActualizacionUi = InfoActualizacionUi(
+private fun uniffi.mipventax_ffi.InfoActualizacionDto.aActualizacionUi(): InfoActualizacionUi = InfoActualizacionUi(
     versionActual = versionActual,
     versionDisponible = versionDisponible,
     obligatoria = obligatoria,

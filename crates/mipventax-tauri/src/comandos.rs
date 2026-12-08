@@ -9,13 +9,12 @@ use mipventax_ffi::{
     CerrarTurnoEntrada, ClienteFijoDto, ComandoSyncDto, ConfigHotspotDto, ConfigurarSyncEntrada,
     ConflictoSyncDto, ConsolidadoDto, CrearClienteEntrada, CrearInsumoEntrada,
     CrearProductoEntrada, CrearServicioEntrada, EstadoComandoSyncDto, EstadoLicenciaDto,
-    EstadoSyncDto, InfoNucleoDto, InsumoDto, LocalActivoDto, LocalDto, ModoUsoDto, PerfilDto,
-    PrecioHistoricoDto, ProductoDto, QrVinculacionDto, RegistrarVentaEntrada, RegistroAuditoriaDto,
-    ResolucionConflictoDto, ResultadoProductoDto, ResultadoRespaldoDto, ResultadoSyncDto,
-    ResumenLocalDto, RevincularEntrada, RolDto, ServicioDto, TarjetaCobroDto, TelefonoCobroDto,
-    TurnoDto, VentaDto, VinculacionDto, VincularSecundariaEntrada,
+    EstadoSyncDto, InfoActualizacionDto, InfoNucleoDto, InsumoDto, LocalActivoDto, LocalDto,
+    ModoUsoDto, PerfilDto, PrecioHistoricoDto, ProductoDto, QrVinculacionDto, RegistrarVentaEntrada,
+    RegistroAuditoriaDto, ResolucionConflictoDto, ResultadoProductoDto, ResultadoRespaldoDto,
+    ResultadoSyncDto, ResumenLocalDto, RevincularEntrada, RolDto, ServicioDto, TarjetaCobroDto,
+    TelefonoCobroDto, TurnoDto, VentaDto, VinculacionDto, VincularSecundariaEntrada,
 };
-use mipventax_ffi::InfoActualizacionDto;
 use tauri::{AppHandle, Runtime, State};
 
 use crate::estado::{
