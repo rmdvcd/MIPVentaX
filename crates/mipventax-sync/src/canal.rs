@@ -211,8 +211,8 @@ impl<S: Read + Write> CanalCifrado<S> {
         if tipo != TIPO_HANDSHAKE {
             return Err(MIPVentaXError::SyncHandshakeFallido);
         }
-        let srv: ServerHello =
-            serde_json::from_slice(&resp_bytes).map_err(|_| MIPVentaXError::SyncHandshakeFallido)?;
+        let srv_res = serde_json::from_slice::<ServerHello>(&resp_bytes);
+        let srv = srv_res.map_err(|_| MIPVentaXError::SyncHandshakeFallido)?;
         if srv.v != 1 {
             return Err(MIPVentaXError::SyncHandshakeFallido);
         }

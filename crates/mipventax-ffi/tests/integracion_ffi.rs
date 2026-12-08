@@ -992,9 +992,6 @@ async fn sincronizacion_tcp_e2e_qr_copia_venta_turno_y_cierre_remoto() {
             local_id: loc_a.id.clone(),
             turno_id: turno_s.id.clone(),
             metodo_pago: MetodoPagoDto::Efectivo,
-            numero_transaccion: None,
-            canal_transferencia: None,
-            telefono_origen: None,
             cliente_fijo_id: None,
             vendedor: "Ana".to_owned(),
             lineas: vec![LineaVentaEntrada {
@@ -1015,7 +1012,8 @@ async fn sincronizacion_tcp_e2e_qr_copia_venta_turno_y_cierre_remoto() {
         })
         .await
         .unwrap();
-    assert_eq!(turno_pend.estado, EstadoTurnoDto::PendienteConfirmacionCierre);
+    let estado_pend = turno_pend.estado;
+    assert_eq!(estado_pend, EstadoTurnoDto::PendienteConfirmacionCierre);
 
     // 3 comandos auto-encolados en `PENDIENTE`.
     let st_pre = secundaria.estado_sync().await.unwrap();
@@ -1026,7 +1024,10 @@ async fn sincronizacion_tcp_e2e_qr_copia_venta_turno_y_cierre_remoto() {
     assert_eq!(r2.enviados_aplicados, 3);
 
     // Principal refleja stock 10 - 3 = 7.000 y turno `PendienteConfirmacionCierre`.
-    let prods_p = principal.listar_productos(loc_a.id.clone(), true).await.unwrap();
+    let prods_p = principal
+        .listar_productos(loc_a.id.clone(), true)
+        .await
+        .unwrap();
     assert_eq!(prods_p[0].cantidad_milesimas, 7_000);
     let turno_p = principal
         .obtener_turno_abierto(loc_a.id.clone())
@@ -1046,8 +1047,8 @@ async fn sincronizacion_tcp_e2e_qr_copia_venta_turno_y_cierre_remoto() {
     let turnos_sec = secundaria.listar_turnos(loc_a.id.clone()).await.unwrap();
     assert_eq!(turnos_sec[0].estado, EstadoTurnoDto::Cerrado);
 
-    // Principal revoca secundaria → próxima sync entrega `CierreRemoto` y bloquea (`SYN-11`, `SEC-11`).
-    let vincs = principal.listar_vinculaciones(true).await.unwrap();
+    // Principal revoca secundaria → próxima sync entrega `CierreRemoto` y bloquea (`SYN-11`).
+    let vincs = principal.listar_vinculaciones(None, true).await.unwrap();
     assert_eq!(vincs.len(), 1);
     let _ = principal
         .revocar_secundaria(loc_a.id.clone(), vincs[0].dispositivo_id.clone())
@@ -1055,8 +1056,11 @@ async fn sincronizacion_tcp_e2e_qr_copia_venta_turno_y_cierre_remoto() {
         .unwrap();
     let r4 = secundaria.sincronizar_ahora(None, false).await.unwrap();
     assert!(r4.cierre_remoto_aplicado);
-    let err = secundaria.listar_productos(loc_a.id, true).await.unwrap_err();
-    assert_eq!(err.codigo(), "MVX-ROL-003");
+    let err = secundaria
+        .listar_productos(loc_a.id, true)
+        .await
+        .unwrap_err();
+    assert_eq!(err.code(), "MVX-ROL-003");
 
     let _ = principal.detener_servidor_sync().await.unwrap();
     let _ = principal.close();

@@ -160,7 +160,7 @@ impl EstadoInterno {
         Ok(())
     }
 
-    fn etiqueta_licencia(&self) -> &'static str {
+    fn etiqueta_licencia(&mut self) -> &'static str {
         match self.licencias.estado_actual(self.reloj.como_clock()) {
             LicenseState::Trial { .. } => "prueba",
             LicenseState::TrialExpired { .. } => "prueba_expirada",
@@ -2196,17 +2196,14 @@ impl MIPVentaXCore {
                             let _ = stream.set_nonblocking(false);
                             let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
                             let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
-                            if let Ok(guard) = estado_tcp.lock() {
-                                if let Some(st) = guard.as_ref() {
+                            if let Ok(mut guard) = estado_tcp.lock() {
+                                if let Some(st) = guard.as_mut() {
                                     let ahora = st.reloj.como_clock().ahora();
                                     let lic = st.etiqueta_licencia();
-                                    if let Err(err) = atender_sesion_principal(
-                                        &st.bd,
-                                        stream,
-                                        &prin_tcp,
-                                        lic,
-                                        ahora,
-                                    ) {
+                                    let res = atender_sesion_principal(
+                                        &st.bd, stream, &prin_tcp, lic, ahora,
+                                    );
+                                    if let Err(err) = res {
                                         registrar_error_sync(&st.bd, &err.mensaje_usuario());
                                     }
                                 }
@@ -2291,10 +2288,9 @@ impl MIPVentaXCore {
                 return Err(MIPVentaXError::ModoMultiusuarioRequerido);
             }
             let loc_id = LocalId::parsear(local_id)?;
-            let local = st.bd.locales().obtener(&loc_id)?.ok_or_else(|| {
-                MIPVentaXError::NoEncontrado {
-                    entidad: "local".to_owned(),
-                }
+            let local_opt = st.bd.locales().obtener(&loc_id)?;
+            let local = local_opt.ok_or_else(|| MIPVentaXError::NoEncontrado {
+                entidad: "local".to_owned(),
             })?;
             let negocio = st
                 .bd
@@ -2358,7 +2354,7 @@ impl MIPVentaXCore {
             let qr = QrVinculacion::decodificar(&qr_texto)?;
             let emp =
                 guardar_emparejamiento_desde_qr(&st.bd, &qr, nombre_empleado.as_deref(), ahora)?;
-            let loc_id = LocalId::parsear(emp.local_id)?;
+            let loc_id = LocalId::parsear(emp.local_id.clone())?;
             st.contexto = ContextoDispositivo::Secundaria {
                 local_asignado: loc_id.clone(),
             };
@@ -2390,8 +2386,8 @@ impl MIPVentaXCore {
     ) -> FfiResult<ResultadoSyncDto> {
         self.con_estado(move |st| {
             st.exigir_no_revocado()?;
-            let emp = obtener_emparejamiento(&st.bd)?
-                .ok_or(MIPVentaXError::SyncHandshakeFallido)?;
+            let emp_opt = obtener_emparejamiento(&st.bd)?;
+            let emp = emp_opt.ok_or(MIPVentaXError::SyncHandshakeFallido)?;
             let transporte = leer_transporte_preferido(&st.bd)?;
             let ahora = st.reloj.como_clock().ahora();
             let disp_id = st.licencias.device_id().as_str().to_owned();

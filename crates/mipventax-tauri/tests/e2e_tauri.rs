@@ -156,11 +156,9 @@ fn ipc_tauri_comandos_e2e() {
     assert!(!vinc_rev.activa);
 
     // 4b. Sincronización IPC (`FAS-11`: estado, asistente hotspot ARQ-17, QR firmado SYN-05).
-    let st_sync: EstadoSyncDto =
-        get_ipc_response(&webview, invocar_req("cmd_sync_estado", json!({})))
-        .unwrap()
-        .deserialize()
-        .unwrap();
+    let req_sync = invocar_req("cmd_sync_estado", json!({}));
+    let resp_sync = get_ipc_response(&webview, req_sync).unwrap();
+    let st_sync: EstadoSyncDto = resp_sync.deserialize().unwrap();
     assert_eq!(st_sync.clave_publica_local_hex.len(), 64);
 
     let hotspot: ConfigHotspotDto = get_ipc_response(

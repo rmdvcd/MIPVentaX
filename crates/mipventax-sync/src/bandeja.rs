@@ -35,13 +35,8 @@ impl<'a> BandejaComandos<'a> {
         let local_id = LocalId::parsear(sobre.local_id.clone())?;
         let origen = DispositivoId::parsear(sobre.origen_dispositivo_id.clone())?;
         let payload_json = sobre.a_json()?;
-        let comando = ComandoSync::nuevo(
-            EntidadId::nuevo(),
-            huella,
-            local_id,
-            origen,
-            &payload_json,
-        )?;
+        let cmd_id = EntidadId::nuevo();
+        let comando = ComandoSync::nuevo(cmd_id, huella, local_id, origen, &payload_json)?;
 
         let insertado = if let Some(ctx) = contexto {
             LocalManager::nuevo(self.bd, ctx.clone()).validar_y_encolar_comando_sync(&comando)?
