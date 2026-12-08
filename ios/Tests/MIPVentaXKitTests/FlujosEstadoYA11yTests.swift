@@ -349,4 +349,23 @@ final class FlujosEstadoYA11yTests: XCTestCase {
         XCTAssertEqual(estado.actualizacion.versionActual, "9.9.0")
         XCTAssertFalse(estado.actualizacion.obligatoria)
     }
+
+    @MainActor
+    func testFas14OnboardingAyudaYNotificaciones() {
+        let repo = RepositorioNucleoFalso()
+        let estado = AppEstado(repo: repo)
+        XCTAssertFalse(estado.onboardingCompletado)
+        for _ in 0..<4 {
+            estado.avanzarOnboarding(totalPasos: 5)
+        }
+        estado.avanzarOnboarding(totalPasos: 5)
+        XCTAssertTrue(estado.onboardingCompletado)
+        XCTAssertFalse(estado.centroNotificaciones.isEmpty)
+        if let primera = estado.centroNotificaciones.first {
+            estado.marcarNotificacionLeida(id: primera.id)
+            XCTAssertTrue(estado.centroNotificaciones.first?.leida ?? false)
+        }
+        estado.limpiarNotificacionesCentro()
+        XCTAssertTrue(estado.centroNotificaciones.isEmpty)
+    }
 }

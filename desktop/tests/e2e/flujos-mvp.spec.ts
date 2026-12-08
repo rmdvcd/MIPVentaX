@@ -297,4 +297,19 @@ test.describe('MIPVentaX Desktop MVP (FAS-07)', () => {
     await page.getByTestId('btn-comprobar-actualizacion').click();
     await expect(page.getByTestId('estado-actualizacion')).toContainText('al día');
   });
+
+  test('fas_14_onboarding_ayuda_y_notificaciones', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('nav-ayuda').click();
+    await expect(page.getByTestId('onboarding-panel')).toBeVisible();
+    await expect(page.getByTestId('ficha-tecnica-soporte')).toBeVisible();
+    await expect(page.getByTestId('centro-notificaciones')).toBeVisible();
+
+    for (let i = 0; i < 4; i++) {
+      await page.getByTestId('btn-onboarding-siguiente').click();
+    }
+    await page.getByTestId('btn-onboarding-completar').click();
+    await expect(page.getByTestId('onboarding-badge-completado')).toBeVisible();
+    await expect(page.getByTestId('centro-notificaciones')).toContainText('Onboarding completado');
+  });
 });

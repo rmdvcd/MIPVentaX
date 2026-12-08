@@ -514,3 +514,18 @@ data class InfoActualizacionUi(
     val respaldoPrevioRuta: String? = null,
     val requiereReiniciar: Boolean = false,
 )
+
+enum class TipoNotificacionCentroUi {
+    SYNC,
+    TURNO,
+    OPERACION,
+}
+
+data class NotificacionCentroUi(
+    val id: String,
+    val tipo: TipoNotificacionCentroUi,
+    val titulo: String,
+    val mensaje: String,
+    val creadoEnMs: Long,
+    val leida: Boolean = false,
+)

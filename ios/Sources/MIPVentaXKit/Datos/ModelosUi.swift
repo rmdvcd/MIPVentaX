@@ -1237,3 +1237,18 @@ public struct InfoActualizacionUi: Sendable, Equatable {
         self.requiereReiniciar = requiereReiniciar
     }
 }
+
+public enum TipoNotificacionCentroUi: String, Sendable, Equatable {
+    case sync
+    case turno
+    case operacion
+}
+
+public struct NotificacionCentroUi: Identifiable, Sendable, Equatable {
+    public let id: String
+    public let tipo: TipoNotificacionCentroUi
+    public let titulo: String
+    public let mensaje: String
+    public let creadoEnMs: Int64
+    public var leida: Bool = false
+}
