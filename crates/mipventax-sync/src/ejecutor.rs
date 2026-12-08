@@ -200,10 +200,11 @@ impl<'a> EjecutorComandos<'a> {
                         .registrar_movimiento_y_actualizar_producto(mov);
                     match res {
                         Ok(_) => {
-                            let _ = self
-                                .bd
-                                .gestion()
-                                .marcar_sincronizado(local_cmd, mov.id(), ahora);
+                            let _ = self.bd.gestion().marcar_sincronizado(
+                                local_cmd,
+                                mov.operacion_id(),
+                                ahora,
+                            );
                         }
                         Err(MIPVentaXError::RegistroDuplicado { .. }) => {}
                         Err(MIPVentaXError::NoEncontrado { .. }) => {
@@ -235,10 +236,11 @@ impl<'a> EjecutorComandos<'a> {
                 };
                 match r {
                     Ok(()) => {
-                        let _ =
-                            self.bd
-                                .gestion()
-                                .marcar_sincronizado(local_cmd, movimiento.id(), ahora);
+                        let _ = self.bd.gestion().marcar_sincronizado(
+                            local_cmd,
+                            movimiento.operacion_id(),
+                            ahora,
+                        );
                         Ok(EstadoAcuse::Aplicado)
                     }
                     Err(MIPVentaXError::RegistroDuplicado { .. }) => Ok(EstadoAcuse::Duplicado),

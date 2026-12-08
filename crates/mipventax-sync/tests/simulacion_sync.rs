@@ -875,12 +875,15 @@ fn flujo_turno_offline_pendiente_y_confirmacion_principal() -> AppResult<()> {
             resumen: ResumenTurno {
                 fondo_inicial: Cup::desde_centavos(50_000),
                 ventas_efectivo: Cup::desde_centavos(20_000),
-                ventas_transferencia: Cup::cero(),
-                entradas_caja: Cup::cero(),
-                salidas_caja: Cup::cero(),
+                ventas_transferencia: Cup::CERO,
+                entradas_caja: Cup::CERO,
+                salidas_caja: Cup::CERO,
                 cantidad_ventas: 2,
             },
-            conteo: None,
+            conteo: mipventax_domain::model::ConteoCaja::nuevo(
+                std::collections::BTreeMap::new(),
+                Cup::CERO,
+            )?,
         },
     )?;
     assert_eq!(

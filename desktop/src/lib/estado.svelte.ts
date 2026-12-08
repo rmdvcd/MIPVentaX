@@ -379,15 +379,15 @@ class AlmacenApp {
       ]);
       this.consolidado = cons;
       this.vinculaciones = vincs;
+    } else {
+      this.consolidado = null;
+      this.vinculaciones = [];
     }
 
     try {
       await this.cargarSync();
     } catch {
       // Estado de sync no bloquea el resto de la app offline.
-    } else {
-      this.consolidado = null;
-      this.vinculaciones = [];
     }
 
     const locId = this.localOperativoId;

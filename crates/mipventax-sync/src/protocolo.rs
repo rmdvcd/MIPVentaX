@@ -64,8 +64,8 @@ pub enum TipoComandoPayload {
         solicitado_por: String,
         /// Resumen calculado por la caja.
         resumen: ResumenTurno,
-        /// Conteo opcional de billetes.
-        conteo: Option<ConteoCaja>,
+        /// Conteo de billetes y monedas.
+        conteo: ConteoCaja,
     },
     /// Confirmación definitiva de cierre emitida exclusivamente por el Principal (`USR-08`).
     ConfirmarCierreTurno {
