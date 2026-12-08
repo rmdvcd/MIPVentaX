@@ -19,7 +19,7 @@ public actor RepositorioNucleoFalso: PuenteNucleo {
     public var telefonos: [TelefonoUi] = []
     public var auditoria: [AuditoriaUi] = []
     public var ahoraMs: Int64
-    private var secuencia = 0
+    private var secuencia = 10
 
     public init(
         rol: RolUi = .principal,

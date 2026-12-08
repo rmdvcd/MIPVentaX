@@ -322,23 +322,27 @@ public struct PantallaAjustes: View {
                         .accessibilityIdentifier("btn-migrar-multi-ajustes")
                     }
 
-                    HStack(spacing: MIPVentaXEspaciado.xs) {
-                        ChipFiltro(Textos.t("modo_monousuario"), seleccionado: modoSel == .monoUsuario) {
-                            modoSel = .monoUsuario
-                            rolSel = .principal
-                        }
-                        ChipFiltro(Textos.t("modo_multiusuario"), seleccionado: modoSel == .multiusuario) {
-                            modoSel = .multiusuario
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: MIPVentaXEspaciado.xs) {
+                            ChipFiltro(Textos.t("modo_monousuario"), seleccionado: modoSel == .monoUsuario) {
+                                modoSel = .monoUsuario
+                                rolSel = .principal
+                            }
+                            ChipFiltro(Textos.t("modo_multiusuario"), seleccionado: modoSel == .multiusuario) {
+                                modoSel = .multiusuario
+                            }
                         }
                     }
 
                     if modoSel == .multiusuario {
-                        HStack(spacing: MIPVentaXEspaciado.xs) {
-                            ChipFiltro(Textos.t("rol_principal"), seleccionado: rolSel == .principal) {
-                                rolSel = .principal
-                            }
-                            ChipFiltro(Textos.t("rol_secundaria"), seleccionado: rolSel == .secundaria) {
-                                rolSel = .secundaria
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: MIPVentaXEspaciado.xs) {
+                                ChipFiltro(Textos.t("rol_principal"), seleccionado: rolSel == .principal) {
+                                    rolSel = .principal
+                                }
+                                ChipFiltro(Textos.t("rol_secundaria"), seleccionado: rolSel == .secundaria) {
+                                    rolSel = .secundaria
+                                }
                             }
                         }
                         if rolSel == .secundaria && !localesActivos.isEmpty {
@@ -524,28 +528,32 @@ public struct PantallaOnboarding: View {
                     titulo: "¿Cómo usarás este dispositivo?",
                     subtitulo: "Tus datos se guardan cifrados localmente en este iPhone o iPad."
                 ) {
-                    HStack(spacing: MIPVentaXEspaciado.xs) {
-                        ChipFiltro(Textos.t("modo_monousuario"), seleccionado: modo == .monoUsuario) {
-                            modo = .monoUsuario
-                            rol = .principal
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: MIPVentaXEspaciado.xs) {
+                            ChipFiltro(Textos.t("modo_monousuario"), seleccionado: modo == .monoUsuario) {
+                                modo = .monoUsuario
+                                rol = .principal
+                            }
+                            .accessibilityIdentifier("onb-modo-mono")
+                            ChipFiltro(Textos.t("modo_multiusuario"), seleccionado: modo == .multiusuario) {
+                                modo = .multiusuario
+                            }
+                            .accessibilityIdentifier("onb-modo-multi")
                         }
-                        .accessibilityIdentifier("onb-modo-mono")
-                        ChipFiltro(Textos.t("modo_multiusuario"), seleccionado: modo == .multiusuario) {
-                            modo = .multiusuario
-                        }
-                        .accessibilityIdentifier("onb-modo-multi")
                     }
 
                     if modo == .multiusuario {
-                        HStack(spacing: MIPVentaXEspaciado.xs) {
-                            ChipFiltro(Textos.t("rol_principal"), seleccionado: rol == .principal) {
-                                rol = .principal
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: MIPVentaXEspaciado.xs) {
+                                ChipFiltro(Textos.t("rol_principal"), seleccionado: rol == .principal) {
+                                    rol = .principal
+                                }
+                                .accessibilityIdentifier("onb-rol-principal")
+                                ChipFiltro(Textos.t("rol_secundaria"), seleccionado: rol == .secundaria) {
+                                    rol = .secundaria
+                                }
+                                .accessibilityIdentifier("onb-rol-secundaria")
                             }
-                            .accessibilityIdentifier("onb-rol-principal")
-                            ChipFiltro(Textos.t("rol_secundaria"), seleccionado: rol == .secundaria) {
-                                rol = .secundaria
-                            }
-                            .accessibilityIdentifier("onb-rol-secundaria")
                         }
                     }
 

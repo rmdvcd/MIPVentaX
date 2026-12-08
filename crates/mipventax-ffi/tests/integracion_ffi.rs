@@ -1,6 +1,6 @@
 //! Pruebas de integración de la fachada única `MIPVentaXCore` (`FAS-06`).
 // test:RUST-09, test:ARQ-02, test:ARQ-11, test:FFI-01..10, test:SEC-10, test:TST-05
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::too_many_lines)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::too_many_lines, clippy::similar_names)]
 
 use mipventax_ffi::{
     formatear_cup, generar_clave_bd_hex, parsear_cup, verificar_panic_safety, version_nucleo,
