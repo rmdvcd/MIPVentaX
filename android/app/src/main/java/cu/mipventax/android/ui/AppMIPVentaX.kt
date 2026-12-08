@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material.icons.outlined.Store
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenu
@@ -105,6 +106,7 @@ import cu.mipventax.android.ui.pantallas.PantallaProductos
 import cu.mipventax.android.ui.pantallas.PantallaRegistros
 import cu.mipventax.android.ui.pantallas.PantallaRespaldo
 import cu.mipventax.android.ui.pantallas.PantallaServicios
+import cu.mipventax.android.ui.pantallas.PantallaSincronizacion
 import cu.mipventax.android.ui.pantallas.PantallaTurno
 import cu.mipventax.android.ui.pantallas.PantallaVenta
 import cu.mipventax.designsystem.MIPVentaXEspaciado
@@ -133,6 +135,7 @@ private fun iconoDeRuta(ruta: RutaApp): ImageVector = when (ruta) {
     RutaApp.LOCALES -> Icons.Outlined.Store
     RutaApp.EMPLEADOS -> Icons.Outlined.Group
     RutaApp.PERFIL -> Icons.Outlined.Person
+    RutaApp.SINCRONIZACION -> Icons.Outlined.Sync
     RutaApp.LICENCIA -> Icons.Outlined.Key
     RutaApp.RESPALDO -> Icons.Outlined.Backup
     RutaApp.AJUSTES -> Icons.Outlined.Settings
@@ -211,6 +214,7 @@ fun AppMIPVentaX(
                             usarOscuro = usarOscuro,
                             onAbrirMenu = { scope.launch { drawerState.open() } },
                             onSeleccionarLocal = { vm.seleccionarLocal(it) },
+                            onAbrirSync = { vm.navegar(RutaApp.SINCRONIZACION) },
                             onAlternarTema = { vm.alternarTemaRapido() },
                         )
                     },
@@ -308,6 +312,7 @@ private fun BarraSuperior(
     usarOscuro: Boolean,
     onAbrirMenu: () -> Unit,
     onSeleccionarLocal: (SeleccionLocalUi) -> Unit,
+    onAbrirSync: () -> Unit,
     onAlternarTema: () -> Unit,
 ) {
     var menuLocalAbierto by remember { mutableStateOf(false) }
@@ -379,6 +384,17 @@ private fun BarraSuperior(
             }
         },
         actions = {
+            IconButton(
+                onClick = onAbrirSync,
+                modifier = Modifier
+                    .size(MIPVentaXTactil.minimo)
+                    .testTag("btn-barra-sync"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Sync,
+                    contentDescription = "Sincronización: ${estado.estadoSync.aviso.etiqueta}",
+                )
+            }
             PildoraEstado(
                 texto = "Offline",
                 tipo = TipoBanner.OFFLINE,
@@ -480,6 +496,7 @@ private fun ContenidoPrincipal(
             RutaApp.LOCALES -> PantallaLocales(estado, vm, modifier)
             RutaApp.EMPLEADOS -> PantallaEmpleados(estado, vm, modifier)
             RutaApp.PERFIL -> PantallaPerfil(estado, vm, modifier)
+            RutaApp.SINCRONIZACION -> PantallaSincronizacion(estado, vm, modifier)
             RutaApp.LICENCIA -> PantallaLicencia(estado, vm, modifier)
             RutaApp.RESPALDO -> PantallaRespaldo(estado, vm, rutaRespaldoSugerida, modifier)
             RutaApp.AJUSTES -> PantallaAjustes(estado, vm, modifier)

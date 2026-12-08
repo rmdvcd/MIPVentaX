@@ -80,6 +80,7 @@ def verificar_repositorio(raiz: Path) -> list[str]:
                     or rel.startswith("crates/mipventax-licencia/")
                     or rel.startswith("crates/mipventax-respaldo/")
                     or rel.startswith("crates/mipventax-multilocal/")
+                    or rel.startswith("crates/mipventax-sync/")
                     or rel.startswith("crates/mipventax-ffi/")
                     or rel.startswith("crates/mipventax-tauri/")
                     or rel.startswith("crates/mipventax-cli/")

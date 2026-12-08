@@ -412,6 +412,120 @@ final class RepositorioNucleoFfi: PuenteNucleo, @unchecked Sendable {
         }
     }
 
+    func confirmarCierreTurno(localId: String, turnoId: String, confirmadoPor: String) async throws -> TurnoUi {
+        try await ejecutar {
+            try await self.core.confirmarCierreTurno(
+                localId: localId,
+                turnoId: turnoId,
+                confirmadoPor: confirmadoPor
+            ).aUi()
+        }
+    }
+
+    func estadoSync() async throws -> EstadoSyncUi {
+        try await ejecutar { try await self.core.estadoSync().aUi() }
+    }
+
+    func configurarSync(
+        transporte: ModoTransporteUi,
+        politica: PoliticaConflictoUi,
+        relayUrl: String?,
+        relaySala: String?
+    ) async throws -> EstadoSyncUi {
+        try await ejecutar {
+            try await self.core.configurarSync(
+                entrada: ConfigurarSyncEntrada(
+                    transportePreferido: transporte.aDto(),
+                    politicaConflicto: politica.aDto(),
+                    relayUrl: relayUrl,
+                    relaySala: relaySala
+                )
+            ).aUi()
+        }
+    }
+
+    func iniciarServidorSync(puertoTcp: UInt16, puertoUdp: UInt16) async throws -> EstadoSyncUi {
+        try await ejecutar {
+            try await self.core.iniciarServidorSync(puertoTcp: puertoTcp, puertoUdp: puertoUdp).aUi()
+        }
+    }
+
+    func detenerServidorSync() async throws -> EstadoSyncUi {
+        try await ejecutar { try await self.core.detenerServidorSync().aUi() }
+    }
+
+    func generarQrVinculacion(localId: String, ttlSegundos: UInt32) async throws -> QrVinculacionUi {
+        try await ejecutar {
+            try await self.core.generarQrVinculacion(localId: localId, ttlSegundos: ttlSegundos).aUi()
+        }
+    }
+
+    func vincularConQr(qrTexto: String, nombreEmpleado: String?) async throws -> EstadoSyncUi {
+        try await ejecutar {
+            try await self.core.vincularConQr(qrTexto: qrTexto, nombreEmpleado: nombreEmpleado).aUi()
+        }
+    }
+
+    func sincronizarAhora(direccionOpcional: String?, forzarCopiaBase: Bool) async throws -> ResultadoSyncUi {
+        try await ejecutar {
+            try await self.core.sincronizarAhora(
+                direccionOpcional: direccionOpcional,
+                forzarCopiaBase: forzarCopiaBase
+            ).aUi()
+        }
+    }
+
+    func descubrirPrincipalesSync(puertoUdp: UInt16, timeoutMs: UInt32) async throws -> [AnuncioPrincipalUi] {
+        try await ejecutar {
+            try await self.core.descubrirPrincipalesSync(puertoUdp: puertoUdp, timeoutMs: timeoutMs).map { $0.aUi() }
+        }
+    }
+
+    func prepararHotspotSync(ssidOpcional: String?) async throws -> ConfigHotspotUi {
+        try await ejecutar {
+            try await self.core.prepararHotspotSync(ssidOpcional: ssidOpcional).aUi()
+        }
+    }
+
+    func listarBandejaSync(localId: String?, estadoFiltro: EstadoComandoSyncUi?) async throws -> [ComandoSyncUi] {
+        try await ejecutar {
+            try await self.core.listarBandejaSync(
+                localId: localId,
+                estadoFiltro: estadoFiltro?.aDto()
+            ).map { $0.aUi() }
+        }
+    }
+
+    func listarConflictosSync(soloPendientes: Bool) async throws -> [ConflictoSyncUi] {
+        try await ejecutar {
+            try await self.core.listarConflictosSync(soloPendientes: soloPendientes).map { $0.aUi() }
+        }
+    }
+
+    func resolverConflictoSync(
+        conflictoId: String,
+        resolucion: ResolucionConflictoUi,
+        autor: String
+    ) async throws -> ConflictoSyncUi {
+        try await ejecutar {
+            try await self.core.resolverConflictoSync(
+                conflictoId: conflictoId,
+                resolucion: resolucion.aDto(),
+                autor: autor
+            ).aUi()
+        }
+    }
+
+    func enviarCierreRemoto(dispositivoId: String, motivo: String, revocarAcceso: Bool) async throws {
+        try await ejecutar {
+            try await self.core.enviarCierreRemoto(
+                dispositivoId: dispositivoId,
+                motivo: motivo,
+                revocarAcceso: revocarAcceso
+            )
+        }
+    }
+
     func cerrar() {
         _ = try? core.close()
     }
@@ -812,6 +926,215 @@ private extension RegistroAuditoriaDto {
             accion: accion,
             fechaMs: fechaMs,
             autor: autor
+        )
+    }
+}
+
+private extension ModoTransporteDto {
+    func aUi() -> ModoTransporteUi {
+        switch self {
+        case .hotspot: return .hotspot
+        case .wifiMdns: return .wifiMdns
+        case .relayE2ee: return .relayE2ee
+        }
+    }
+}
+
+private extension ModoTransporteUi {
+    func aDto() -> ModoTransporteDto {
+        switch self {
+        case .hotspot: return .hotspot
+        case .wifiMdns: return .wifiMdns
+        case .relayE2ee: return .relayE2ee
+        }
+    }
+}
+
+private extension PoliticaConflictoDto {
+    func aUi() -> PoliticaConflictoUi {
+        switch self {
+        case .principalDecide: return .principalDecide
+        case .lastWriteWins: return .lastWriteWins
+        }
+    }
+}
+
+private extension PoliticaConflictoUi {
+    func aDto() -> PoliticaConflictoDto {
+        switch self {
+        case .principalDecide: return .principalDecide
+        case .lastWriteWins: return .lastWriteWins
+        }
+    }
+}
+
+private extension AvisoSyncDto {
+    func aUi() -> AvisoSyncUi {
+        switch self {
+        case .sinConexion: return .sinConexion
+        case .esperandoPares: return .esperandoPares
+        case .conectando: return .conectando
+        case .sincronizando: return .sincronizando
+        case .alDia: return .alDia
+        case .conConflictos: return .conConflictos
+        case .error: return .error
+        case .revocado: return .revocado
+        }
+    }
+}
+
+private extension EstadoComandoSyncDto {
+    func aUi() -> EstadoComandoSyncUi {
+        switch self {
+        case .pendiente: return .pendiente
+        case .enviado: return .enviado
+        case .aplicado: return .aplicado
+        case .rechazado: return .rechazado
+        }
+    }
+}
+
+private extension EstadoComandoSyncUi {
+    func aDto() -> EstadoComandoSyncDto {
+        switch self {
+        case .pendiente: return .pendiente
+        case .enviado: return .enviado
+        case .aplicado: return .aplicado
+        case .rechazado: return .rechazado
+        }
+    }
+}
+
+private extension ResolucionConflictoDto {
+    func aUi() -> ResolucionConflictoUi {
+        switch self {
+        case .conservarPrincipal: return .conservarPrincipal
+        case .aplicarSecundaria: return .aplicarSecundaria
+        }
+    }
+}
+
+private extension ResolucionConflictoUi {
+    func aDto() -> ResolucionConflictoDto {
+        switch self {
+        case .conservarPrincipal: return .conservarPrincipal
+        case .aplicarSecundaria: return .aplicarSecundaria
+        }
+    }
+}
+
+private extension EstadoSyncDto {
+    func aUi() -> EstadoSyncUi {
+        EstadoSyncUi(
+            aviso: aviso.aUi(),
+            pendientes: Int64(pendientes),
+            enviados: Int64(enviados),
+            aplicados: Int64(aplicados),
+            rechazados: Int64(rechazados),
+            conflictosPendientes: Int64(conflictosPendientes),
+            turnosPorConfirmar: Int64(turnosPorConfirmar),
+            transportePreferido: transportePreferido.aUi(),
+            politicaConflicto: politicaConflicto.aUi(),
+            servidorActivo: servidorActivo,
+            direccionServidor: direccionServidor,
+            direccionRemota: direccionRemota,
+            relayUrl: relayUrl,
+            relaySala: relaySala,
+            clavePublicaLocalHex: clavePublicaLocalHex,
+            ultimoSyncEnMs: ultimoSyncEnMs,
+            ultimoMensaje: ultimoMensaje,
+            emparejado: emparejado
+        )
+    }
+}
+
+private extension QrVinculacionDto {
+    func aUi() -> QrVinculacionUi {
+        QrVinculacionUi(
+            qrTexto: qrTexto,
+            localId: localId,
+            localNombre: localNombre,
+            tokenResumen: tokenResumen,
+            endpoints: endpoints,
+            relayUrl: relayUrl,
+            relaySala: relaySala,
+            emitidoEnMs: emitidoEnMs,
+            expiraEnMs: expiraEnMs
+        )
+    }
+}
+
+private extension ResultadoSyncDto {
+    func aUi() -> ResultadoSyncUi {
+        ResultadoSyncUi(
+            enviadosAplicados: Int64(enviadosAplicados),
+            enviadosDuplicados: Int64(enviadosDuplicados),
+            conflictosDetectados: Int64(conflictosDetectados),
+            enviadosRechazados: Int64(enviadosRechazados),
+            recibidosAplicados: Int64(recibidosAplicados),
+            copiaBaseAplicada: copiaBaseAplicada,
+            cierreRemotoAplicado: cierreRemotoAplicado,
+            peerDispositivoId: peerDispositivoId,
+            localId: localId,
+            finalizadoEnMs: finalizadoEnMs
+        )
+    }
+}
+
+private extension AnuncioPrincipalDto {
+    func aUi() -> AnuncioPrincipalUi {
+        AnuncioPrincipalUi(
+            negocioNombre: negocioNombre,
+            principalDeviceId: principalDeviceId,
+            endpoint: endpoint,
+            transporte: transporte.aUi(),
+            emitidoEnMs: emitidoEnMs
+        )
+    }
+}
+
+private extension ConfigHotspotDto {
+    func aUi() -> ConfigHotspotUi {
+        ConfigHotspotUi(
+            plataforma: plataforma,
+            esProgramatico: esProgramatico,
+            ssid: ssid,
+            claveWpa2: claveWpa2,
+            mecanismo: mecanismo,
+            pasos: pasos
+        )
+    }
+}
+
+private extension ComandoSyncDto {
+    func aUi() -> ComandoSyncUi {
+        ComandoSyncUi(
+            id: id,
+            huella: huella,
+            localId: localId,
+            origen: origen,
+            tipoComando: tipoComando,
+            estado: estado.aUi(),
+            intentos: Int(intentos),
+            creadoEnMs: creadoEnMs
+        )
+    }
+}
+
+private extension ConflictoSyncDto {
+    func aUi() -> ConflictoSyncUi {
+        ConflictoSyncUi(
+            id: id,
+            localId: localId,
+            huellaComando: huellaComando,
+            tipoEntidad: tipoEntidad,
+            entidadId: entidadId,
+            descripcion: descripcion,
+            origenDispositivoId: origenDispositivoId,
+            valorPrincipalJson: valorPrincipalJson,
+            valorSecundariaJson: valorSecundariaJson,
+            detectadoEnMs: detectadoEnMs,
+            resolucion: resolucion?.aUi()
         )
     }
 }

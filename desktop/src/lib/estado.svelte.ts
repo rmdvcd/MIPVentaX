@@ -6,9 +6,12 @@ import { generarUuidV4 } from './formato';
 import {
   EVENTOS_TAURI,
   type ClienteFijoDto,
+  type ComandoSyncDto,
+  type ConflictoSyncDto,
   type ConsolidadoDto,
   type ErrorComando,
   type EstadoLicenciaDto,
+  type EstadoSyncDto,
   type InfoNucleoDto,
   type InsumoDto,
   type LocalActivoDto,
@@ -49,6 +52,9 @@ class AlmacenApp {
 
   info = $state<InfoNucleoDto | null>(null);
   licencia = $state<EstadoLicenciaDto | null>(null);
+  estadoSync = $state<EstadoSyncDto | null>(null);
+  bandejaSync = $state<ComandoSyncDto[]>([]);
+  conflictosSync = $state<ConflictoSyncDto[]>([]);
   locales = $state<LocalDto[]>([]);
   vinculaciones = $state<VinculacionDto[]>([]);
   localActivo = $state<LocalActivoDto>('TodosLosLocales');
@@ -320,6 +326,7 @@ class AlmacenApp {
         this.licencia = await api.estadoLicencia();
       }),
       await suscribirEvento(EVENTOS_TAURI.RESPALDO, () => void this.cargarTodo()),
+      await suscribirEvento(EVENTOS_TAURI.SYNC, () => void this.cargarSync()),
     );
   }
 
@@ -372,6 +379,12 @@ class AlmacenApp {
       ]);
       this.consolidado = cons;
       this.vinculaciones = vincs;
+    }
+
+    try {
+      await this.cargarSync();
+    } catch {
+      // Estado de sync no bloquea el resto de la app offline.
     } else {
       this.consolidado = null;
       this.vinculaciones = [];
@@ -430,6 +443,17 @@ class AlmacenApp {
     this.tarjetas = tarjetas;
     this.telefonos = telefonos;
     this.auditoria = auditoria;
+  }
+
+  async cargarSync(): Promise<void> {
+    const [est, bandeja, conflictos] = await Promise.all([
+      api.estadoSync(),
+      api.listarBandejaSync(null, null),
+      api.listarConflictosSync(true),
+    ]);
+    this.estadoSync = est;
+    this.bandejaSync = bandeja;
+    this.conflictosSync = conflictos;
   }
 
   async seleccionarLocal(valor: string): Promise<void> {

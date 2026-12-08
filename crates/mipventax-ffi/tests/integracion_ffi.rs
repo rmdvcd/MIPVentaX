@@ -903,3 +903,162 @@ async fn onboarding_secundaria_en_base_limpia_crea_local_asignado() {
     let esperado = Some(locales[0].id.as_str());
     assert_eq!(info.local_asignado_id.as_deref(), esperado);
 }
+
+/// `test:SYN-05` + `test:SYN-06` + `test:SYN-08` + `test:SYN-10` + `test:SYN-11` + `test:SYN-15` + `test:USR-08`
+/// Flujo E2E completo sobre TCP loopback entre dos instancias `MIPVentaXCore` (Principal ↔ Secundaria).
+#[tokio::test]
+async fn sincronizacion_tcp_e2e_qr_copia_venta_turno_y_cierre_remoto() {
+    let t0 = 1_796_659_200_000_i64;
+    let clave_p = generar_clave_bd_hex().unwrap();
+    let clave_s = generar_clave_bd_hex().unwrap();
+
+    let mut cfg_p = config_memoria(clave_p, t0);
+    cfg_p.device_id = "disp-principal-e2e".to_owned();
+    let principal = MIPVentaXCore::new(cfg_p).unwrap();
+    let _ = principal.migrar_a_multiusuario().await.unwrap();
+    let loc_a = principal
+        .crear_local("Tienda A".to_owned(), None)
+        .await
+        .unwrap();
+    let loc_b = principal
+        .crear_local("Tienda B Privada".to_owned(), None)
+        .await
+        .unwrap();
+    let prod_a = principal
+        .crear_producto(CrearProductoEntrada {
+            local_id: loc_a.id.clone(),
+            categoria: "Bebidas".to_owned(),
+            nombre: "Café expreso".to_owned(),
+            codigo_barras: None,
+            precio_costo_centavos: 1_500,
+            precio_venta_centavos: 4_000,
+            cantidad_milesimas: 10_000,
+        })
+        .await
+        .unwrap()
+        .producto;
+    let _ = principal
+        .crear_producto(CrearProductoEntrada {
+            local_id: loc_b.id.clone(),
+            categoria: "Otros".to_owned(),
+            nombre: "Secreto B".to_owned(),
+            codigo_barras: None,
+            precio_costo_centavos: 1_000,
+            precio_venta_centavos: 2_000,
+            cantidad_milesimas: 5_000,
+        })
+        .await
+        .unwrap();
+
+    // Principal arranca receptor TCP en puerto efímero y emite QR firmado para `Tienda A`.
+    let st_srv = principal.iniciar_servidor_sync(0, 0).await.unwrap();
+    assert!(st_srv.servidor_activo);
+    let qr = principal
+        .generar_qr_vinculacion(loc_a.id.clone(), 600)
+        .await
+        .unwrap();
+    assert!(qr.qr_texto.starts_with("MVXSYNC1:"));
+    assert!(!qr.endpoints.is_empty());
+
+    // Secundaria se vincula escaneando el QR y descarga copia inicial aislada (`SYN-10`, `SYN-14`).
+    let mut cfg_s = config_memoria(clave_s, t0);
+    cfg_s.device_id = "disp-secundaria-e2e".to_owned();
+    let secundaria = MIPVentaXCore::new(cfg_s).unwrap();
+    let st_vinc = secundaria
+        .vincular_con_qr(qr.qr_texto.clone(), Some("Caja Ana".to_owned()))
+        .await
+        .unwrap();
+    assert!(st_vinc.emparejado);
+    assert_eq!(secundaria.rol(), RolDto::Secundaria);
+
+    let r1 = secundaria.sincronizar_ahora(None, true).await.unwrap();
+    assert!(r1.copia_base_aplicada);
+    let locs_sec = secundaria.listar_locales(true).await.unwrap();
+    assert_eq!(locs_sec.len(), 1);
+    assert_eq!(locs_sec[0].id, loc_a.id);
+
+    // Secundaria opera offline: abre turno, vende 3 cafés y solicita cierre (`SYN-15`, `USR-08`).
+    let turno_s = secundaria
+        .abrir_turno(AbrirTurnoEntrada {
+            local_id: loc_a.id.clone(),
+            abierto_por: "Ana".to_owned(),
+            fondo_inicial_centavos: 50_000,
+        })
+        .await
+        .unwrap();
+    let _ = secundaria
+        .registrar_venta(RegistrarVentaEntrada {
+            operacion_id: "op-e2e-venta-1".to_owned(),
+            local_id: loc_a.id.clone(),
+            turno_id: turno_s.id.clone(),
+            metodo_pago: MetodoPagoDto::Efectivo,
+            numero_transaccion: None,
+            canal_transferencia: None,
+            telefono_origen: None,
+            cliente_fijo_id: None,
+            vendedor: "Ana".to_owned(),
+            lineas: vec![LineaVentaEntrada {
+                producto_id: prod_a.id.clone(),
+                cantidad_milesimas: 3_000,
+                precio_unitario_centavos: None,
+            }],
+        })
+        .await
+        .unwrap();
+    let turno_pend = secundaria
+        .cerrar_turno(CerrarTurnoEntrada {
+            local_id: loc_a.id.clone(),
+            turno_id: turno_s.id.clone(),
+            cerrado_por: "Ana".to_owned(),
+            billetes: vec![],
+            monedas_centavos: 0,
+        })
+        .await
+        .unwrap();
+    assert_eq!(turno_pend.estado, EstadoTurnoDto::PendienteConfirmacionCierre);
+
+    // 3 comandos auto-encolados en `PENDIENTE`.
+    let st_pre = secundaria.estado_sync().await.unwrap();
+    assert_eq!(st_pre.pendientes, 3);
+
+    // Sincronizar hacia Principal.
+    let r2 = secundaria.sincronizar_ahora(None, false).await.unwrap();
+    assert_eq!(r2.enviados_aplicados, 3);
+
+    // Principal refleja stock 10 - 3 = 7.000 y turno `PendienteConfirmacionCierre`.
+    let prods_p = principal.listar_productos(loc_a.id.clone(), true).await.unwrap();
+    assert_eq!(prods_p[0].cantidad_milesimas, 7_000);
+    let turno_p = principal
+        .obtener_turno_abierto(loc_a.id.clone())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(turno_p.estado, EstadoTurnoDto::PendienteConfirmacionCierre);
+
+    // Principal confirma el cierre (`USR-08`) y secundaria recibe el delta.
+    let confirmado = principal
+        .confirmar_cierre_turno(loc_a.id.clone(), turno_s.id.clone(), "Dueño".to_owned())
+        .await
+        .unwrap();
+    assert_eq!(confirmado.estado, EstadoTurnoDto::Cerrado);
+    let r3 = secundaria.sincronizar_ahora(None, false).await.unwrap();
+    assert_eq!(r3.recibidos_aplicados, 1);
+    let turnos_sec = secundaria.listar_turnos(loc_a.id.clone()).await.unwrap();
+    assert_eq!(turnos_sec[0].estado, EstadoTurnoDto::Cerrado);
+
+    // Principal revoca secundaria → próxima sync entrega `CierreRemoto` y bloquea (`SYN-11`, `SEC-11`).
+    let vincs = principal.listar_vinculaciones(true).await.unwrap();
+    assert_eq!(vincs.len(), 1);
+    let _ = principal
+        .revocar_secundaria(loc_a.id.clone(), vincs[0].dispositivo_id.clone())
+        .await
+        .unwrap();
+    let r4 = secundaria.sincronizar_ahora(None, false).await.unwrap();
+    assert!(r4.cierre_remoto_aplicado);
+    let err = secundaria.listar_productos(loc_a.id, true).await.unwrap_err();
+    assert_eq!(err.codigo(), "MVX-ROL-003");
+
+    let _ = principal.detener_servidor_sync().await.unwrap();
+    let _ = principal.close();
+    let _ = secundaria.close();
+}

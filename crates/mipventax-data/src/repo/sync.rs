@@ -93,6 +93,88 @@ impl<'a> SyncRepo<'a> {
         Ok(salida)
     }
 
+    /// Obtiene un comando por su `huella` `SHA-256` única (`SYN-07`).
+    pub fn obtener_comando_por_huella(
+        &self,
+        huella: &HuellaComando,
+    ) -> AppResult<Option<ComandoSync>> {
+        let fila = self
+            .conn
+            .query_row(
+                "SELECT id, huella, local_id, origen, payload, estado, intentos \
+                 FROM sync_comando WHERE huella = ?1",
+                params![huella.as_str()],
+                extraer_fila_comando,
+            )
+            .optional()
+            .map_err(|e| mapear_error(&e, "sync_comando"))?;
+        fila.map(construir_comando).transpose()
+    }
+
+    /// Lista comandos en orden FIFO opcionalmente filtrados por `local_id` y/o `estado`.
+    pub fn listar_comandos(
+        &self,
+        local_id: Option<&LocalId>,
+        estado: Option<EstadoComandoSync>,
+    ) -> AppResult<Vec<ComandoSync>> {
+        let mut salida = Vec::new();
+        match (local_id, estado) {
+            (Some(loc), Some(est)) => return self.listar_comandos_por_estado(loc, est),
+            (Some(loc), None) => {
+                let mut stmt = self
+                    .conn
+                    .prepare(
+                        "SELECT id, huella, local_id, origen, payload, estado, intentos \
+                         FROM sync_comando WHERE local_id = ?1 ORDER BY rowid ASC",
+                    )
+                    .map_err(|e| mapear_error(&e, "sync_comando"))?;
+                let filas = stmt
+                    .query_map(params![loc.as_str()], extraer_fila_comando)
+                    .map_err(|e| mapear_error(&e, "sync_comando"))?;
+                for item in filas {
+                    salida.push(construir_comando(
+                        item.map_err(|e| mapear_error(&e, "sync_comando"))?,
+                    )?);
+                }
+            }
+            (None, Some(est)) => {
+                let mut stmt = self
+                    .conn
+                    .prepare(
+                        "SELECT id, huella, local_id, origen, payload, estado, intentos \
+                         FROM sync_comando WHERE estado = ?1 ORDER BY rowid ASC",
+                    )
+                    .map_err(|e| mapear_error(&e, "sync_comando"))?;
+                let filas = stmt
+                    .query_map(params![estado_a_sql(est)], extraer_fila_comando)
+                    .map_err(|e| mapear_error(&e, "sync_comando"))?;
+                for item in filas {
+                    salida.push(construir_comando(
+                        item.map_err(|e| mapear_error(&e, "sync_comando"))?,
+                    )?);
+                }
+            }
+            (None, None) => {
+                let mut stmt = self
+                    .conn
+                    .prepare(
+                        "SELECT id, huella, local_id, origen, payload, estado, intentos \
+                         FROM sync_comando ORDER BY rowid ASC",
+                    )
+                    .map_err(|e| mapear_error(&e, "sync_comando"))?;
+                let filas = stmt
+                    .query_map([], extraer_fila_comando)
+                    .map_err(|e| mapear_error(&e, "sync_comando"))?;
+                for item in filas {
+                    salida.push(construir_comando(
+                        item.map_err(|e| mapear_error(&e, "sync_comando"))?,
+                    )?);
+                }
+            }
+        }
+        Ok(salida)
+    }
+
     /// Actualiza `estado` e `intentos` de un comando existente dentro de su `local_id`.
     pub fn actualizar_estado_comando(&self, comando: &ComandoSync) -> AppResult<()> {
         let filas = self

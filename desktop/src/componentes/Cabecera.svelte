@@ -38,6 +38,34 @@
     }
     return { texto: 'Sin activar', clase: 'mvx-pill-advertencia' };
   });
+
+  let etiquetaSync = $derived.by(() => {
+    const s = app.estadoSync;
+    if (!s) return { texto: t('sync_estado_sin_conexion'), clase: 'mvx-pill-neutro' };
+    switch (s.aviso) {
+      case 'AlDia':
+        return { texto: t('sync_estado_al_dia'), clase: 'mvx-pill-exito' };
+      case 'EsperandoPares':
+        return { texto: t('sync_estado_esperando'), clase: 'mvx-pill-info' };
+      case 'Conectando':
+        return { texto: t('sync_estado_conectando'), clase: 'mvx-pill-info' };
+      case 'Sincronizando':
+        return { texto: t('sync_estado_sincronizando'), clase: 'mvx-pill-info' };
+      case 'ConConflictos':
+        return {
+          texto: `${t('sync_estado_con_conflictos')} (${s.conflictos_pendientes})`,
+          clase: 'mvx-pill-advertencia',
+        };
+      case 'Error':
+        return { texto: t('sync_estado_error'), clase: 'mvx-pill-error' };
+      case 'Revocado':
+        return { texto: t('sync_estado_revocado'), clase: 'mvx-pill-error' };
+      default:
+        return s.pendientes > 0
+          ? { texto: `Pendientes: ${s.pendientes}`, clase: 'mvx-pill-advertencia' }
+          : { texto: t('sync_estado_sin_conexion'), clase: 'mvx-pill-offline' };
+    }
+  });
 </script>
 
 <header class="mvx-topbar">
@@ -102,6 +130,17 @@
   </div>
 
   <div class="mvx-topbar-right">
+    <button
+      type="button"
+      class={`mvx-pill pill-btn ${etiquetaSync.clase}`}
+      onclick={() => app.navegar('sincronizacion')}
+      title={t('sync_subtitulo')}
+      data-testid="badge-sync"
+    >
+      <Icono nombre="sync" tamano={14} />
+      {etiquetaSync.texto}
+    </button>
+
     <span
       class={`mvx-pill ${app.sinConexion ? 'mvx-pill-advertencia' : 'mvx-pill-offline'}`}
       title={t('estado_sin_conexion_detalle')}

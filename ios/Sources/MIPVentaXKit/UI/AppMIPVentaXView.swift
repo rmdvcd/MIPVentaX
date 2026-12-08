@@ -241,6 +241,16 @@ public struct AppMIPVentaXView: View {
         ToolbarItem(placement: .automatic) {
             SelectorLocalBar(estado: estado)
         }
+        ToolbarItem(placement: .automatic) {
+            Button {
+                estado.navegar(a: .sincronizacion)
+            } label: {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .frame(minWidth: MIPVentaXTactil.minimo, minHeight: MIPVentaXTactil.minimo)
+            }
+            .accessibilityLabel("Sincronización: \(estado.estadoSync.aviso.etiqueta)")
+            .accessibilityIdentifier("btn-barra-sync")
+        }
     }
 
     private var menuMas: some View {
@@ -284,6 +294,7 @@ public struct AppMIPVentaXView: View {
         case .locales: PantallaLocales(estado: estado)
         case .empleados: PantallaEmpleados(estado: estado)
         case .perfil: PantallaPerfil(estado: estado)
+        case .sincronizacion: PantallaSincronizacion(estado: estado)
         case .licencia: PantallaLicencia(estado: estado)
         case .respaldo: PantallaRespaldo(estado: estado)
         case .ajustes: PantallaAjustes(estado: estado)

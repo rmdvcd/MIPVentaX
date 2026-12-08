@@ -22,6 +22,7 @@ mipventax-ffi = { workspace = true }
 mipventax-licencia = { workspace = true }
 mipventax-multilocal = { workspace = true }
 mipventax-respaldo = { workspace = true }
+mipventax-sync = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true }

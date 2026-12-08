@@ -355,6 +355,7 @@ export type RutaApp =
   | 'perfil'
   | 'locales'
   | 'empleados'
+  | 'sincronizacion'
   | 'licencia'
   | 'respaldo'
   | 'ajustes'
@@ -401,4 +402,114 @@ export const EVENTOS_TAURI = {
   VENTA: 'mipventax://venta-registrada',
   LICENCIA: 'mipventax://licencia-actualizada',
   RESPALDO: 'mipventax://respaldo-completado',
+  SYNC: 'mipventax://sync-actualizada',
 } as const;
+
+export type ModoTransporteDto = 'Hotspot' | 'WifiMdns' | 'RelayE2ee';
+export type PoliticaConflictoDto = 'PrincipalDecide' | 'LastWriteWins';
+export type AvisoSyncDto =
+  | 'SinConexion'
+  | 'EsperandoPares'
+  | 'Conectando'
+  | 'Sincronizando'
+  | 'AlDia'
+  | 'ConConflictos'
+  | 'Error'
+  | 'Revocado';
+export type EstadoComandoSyncDto = 'Pendiente' | 'Enviado' | 'Aplicado' | 'Rechazado';
+export type ResolucionConflictoDto = 'ConservarPrincipal' | 'AplicarSecundaria';
+
+export interface EstadoSyncDto {
+  aviso: AvisoSyncDto;
+  pendientes: number;
+  enviados: number;
+  aplicados: number;
+  rechazados: number;
+  conflictos_pendientes: number;
+  turnos_por_confirmar: number;
+  transporte_preferido: ModoTransporteDto;
+  politica_conflicto: PoliticaConflictoDto;
+  servidor_activo: boolean;
+  direccion_servidor: string | null;
+  direccion_remota: string | null;
+  relay_url: string | null;
+  relay_sala: string | null;
+  clave_publica_local_hex: string;
+  ultimo_sync_en_ms: number | null;
+  ultimo_mensaje: string | null;
+  emparejado: boolean;
+}
+
+export interface ConfigurarSyncEntrada {
+  transporte_preferido: ModoTransporteDto;
+  politica_conflicto: PoliticaConflictoDto;
+  relay_url: string | null;
+  relay_sala: string | null;
+}
+
+export interface QrVinculacionDto {
+  qr_texto: string;
+  local_id: string;
+  local_nombre: string;
+  token_resumen: string;
+  endpoints: string[];
+  relay_url: string | null;
+  relay_sala: string | null;
+  emitido_en_ms: number;
+  expira_en_ms: number;
+}
+
+export interface ResultadoSyncDto {
+  enviados_aplicados: number;
+  enviados_duplicados: number;
+  conflictos_detectados: number;
+  enviados_rechazados: number;
+  recibidos_aplicados: number;
+  copia_base_aplicada: boolean;
+  cierre_remoto_aplicado: boolean;
+  peer_dispositivo_id: string;
+  local_id: string;
+  finalizado_en_ms: number;
+}
+
+export interface AnuncioPrincipalDto {
+  negocio_nombre: string;
+  principal_device_id: string;
+  endpoint: string;
+  transporte: ModoTransporteDto;
+  emitido_en_ms: number;
+}
+
+export interface ConfigHotspotDto {
+  plataforma: string;
+  es_programatico: boolean;
+  ssid: string;
+  clave_wpa2: string;
+  mecanismo: string;
+  pasos: string[];
+}
+
+export interface ComandoSyncDto {
+  id: string;
+  huella: string;
+  local_id: string;
+  origen: string;
+  tipo_comando: string;
+  estado: EstadoComandoSyncDto;
+  intentos: number;
+  creado_en_ms: number;
+}
+
+export interface ConflictoSyncDto {
+  id: string;
+  local_id: string;
+  huella_comando: string;
+  tipo_entidad: string;
+  entidad_id: string;
+  descripcion: string;
+  origen_dispositivo_id: string;
+  valor_principal_json: string;
+  valor_secundaria_json: string;
+  detectado_en_ms: number;
+  resolucion: ResolucionConflictoDto | null;
+}

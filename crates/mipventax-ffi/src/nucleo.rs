@@ -2,9 +2,11 @@
 //! Objeto único de fachada [`MIPVentaXCore`] y funciones utilitarias exportadas por `UniFFI`.
 
 use std::collections::BTreeMap;
+use std::net::{TcpListener, UdpSocket};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use mipventax_core::{
     AppResult, Cantidad, Clock, Cup, DispositivoId, EntidadId, FixedClock, Hex, Instante, LocalId,
@@ -13,10 +15,11 @@ use mipventax_core::{
 use mipventax_crypto::{llenar_aleatorio, ParametrosKdf};
 use mipventax_data::{BaseDatos, ClaveBaseDatos, LONGITUD_CLAVE_BD, VERSION_ESQUEMA_ACTUAL};
 use mipventax_domain::model::{
-    AccionAuditoria, ClienteFijo, ConteoCaja, DatosTransferencia, DenominacionCup, DetalleVenta,
-    EstadoTurno, Insumo, Local, MetodoPago, Perfil, PrecioHistorico, Producto, RegistroAuditoria,
-    ResumenTurno, Servicio, TarjetaCobro, TelefonoCobro, TipoLicencia, TipoMovimientoCaja, Turno,
-    UnidadMedida, Venta, Vinculacion,
+    AccionAuditoria, ClienteFijo, ComandoSync, ConteoCaja, DatosTransferencia, DenominacionCup,
+    DetalleVenta, EstadoComandoSync, EstadoTurno, Insumo, Local, MetodoPago, MovimientoStock,
+    Perfil, PrecioHistorico, Producto, RegistroAuditoria, ResumenTurno, Servicio, TarjetaCobro,
+    TelefonoCobro, TipoLicencia, TipoMovimientoCaja, TipoMovimientoStock, Turno, UnidadMedida,
+    Venta, Vinculacion,
 };
 use mipventax_domain::usecase::AdvertenciaDominio;
 use mipventax_licencia::{
@@ -30,16 +33,32 @@ use mipventax_respaldo::{
     exportar_base_datos, importar_base_datos_en_memoria, importar_en_archivo_sqlcipher,
     OpcionesExportacion, PoliticaContrasena, ResultadoRespaldo, TAMANO_CHUNK_POR_DEFECTO,
 };
+use mipventax_sync::{
+    atender_sesion_principal, conectar_tcp, conectar_via_relay, construir_estado_snapshot,
+    descubrir_principales_lan, detectar_ip_local_probable, ejecutar_sesion_secundaria,
+    guardar_config_sync, guardar_emparejamiento_desde_qr, leer_transporte_preferido,
+    listar_conflictos, obtener_emparejamiento, obtener_o_crear_identidad,
+    obtener_o_crear_sala_relay, preparar_config_hotspot, programar_cierre_remoto,
+    registrar_edicion_local_mutable, registrar_error_sync, registrar_token_qr_activo,
+    resolver_conflicto, responder_si_consulta, AnuncioPrincipal, AvisoSync, BandejaComandos,
+    CapacidadHotspot, ConfigHotspot, ConflictoSync, EstadoSyncSnapshot, ModoTransporte,
+    ParametrosQrVinculacion, PoliticaConflicto, QrVinculacion, ReintentoConexion,
+    ResolucionConflicto, ResultadoCicloSync, SobreComando, TipoComandoPayload,
+    PUERTO_DESCUBRIMIENTO_UDP, VERSION_PROTOCOLO_SYNC,
+};
 
 use crate::dto::{
-    AbrirTurnoEntrada, CerrarTurnoEntrada, ClienteFijoDto, ConfigCoreDto, ConsolidadoDto,
-    CrearClienteEntrada, CrearInsumoEntrada, CrearProductoEntrada, CrearServicioEntrada,
-    DenominacionConteoDto, DestinoRaizDto, DetalleVentaDto, EstadoLicenciaDto, EstadoTurnoDto,
-    InfoNucleoDto, InsumoDto, LocalActivoDto, LocalDto, MetodoPagoDto, ModoUsoDto, PerfilDto,
-    PrecioHistoricoDto, ProductoDto, RegistrarVentaEntrada, RegistroAuditoriaDto,
-    RespaldoExportadoDto, ResultadoProductoDto, ResultadoRespaldoDto, ResumenLocalDto,
-    RevincularEntrada, RolDto, ServicioDto, TarjetaCobroDto, TelefonoCobroDto, TipoLicenciaDto,
-    TurnoDto, VentaDto, VinculacionDto, VincularSecundariaEntrada, MAX_BYTES_RESPALDO_FFI,
+    AbrirTurnoEntrada, AnuncioPrincipalDto, AvisoSyncDto, CerrarTurnoEntrada, ClienteFijoDto,
+    ComandoSyncDto, ConfigCoreDto, ConfigHotspotDto, ConfigurarSyncEntrada, ConflictoSyncDto,
+    ConsolidadoDto, CrearClienteEntrada, CrearInsumoEntrada, CrearProductoEntrada,
+    CrearServicioEntrada, DenominacionConteoDto, DestinoRaizDto, DetalleVentaDto,
+    EstadoComandoSyncDto, EstadoLicenciaDto, EstadoSyncDto, EstadoTurnoDto, InfoNucleoDto,
+    InsumoDto, LocalActivoDto, LocalDto, MetodoPagoDto, ModoTransporteDto, ModoUsoDto, PerfilDto,
+    PoliticaConflictoDto, PrecioHistoricoDto, ProductoDto, QrVinculacionDto, RegistrarVentaEntrada,
+    RegistroAuditoriaDto, ResolucionConflictoDto, RespaldoExportadoDto, ResultadoProductoDto,
+    ResultadoRespaldoDto, ResultadoSyncDto, ResumenLocalDto, RevincularEntrada, RolDto,
+    ServicioDto, TarjetaCobroDto, TelefonoCobroDto, TipoLicenciaDto, TurnoDto, VentaDto,
+    VinculacionDto, VincularSecundariaEntrada, MAX_BYTES_RESPALDO_FFI,
 };
 use crate::error::{ejecutar_async, ejecutar_seguro, FfiResult};
 
@@ -107,6 +126,50 @@ impl EstadoInterno {
             return Err(MIPVentaXError::AccesoRevocado);
         }
         Ok(())
+    }
+
+    fn encolar_sync_si_multiusuario(
+        &self,
+        local_id: &LocalId,
+        operacion_id: &OperacionId,
+        payload: TipoComandoPayload,
+    ) -> AppResult<()> {
+        if self.modo_uso != ModoUso::Multiusuario {
+            return Ok(());
+        }
+        let identidad = obtener_o_crear_identidad(&self.bd)?;
+        let ahora = self.reloj.como_clock().ahora();
+        let disp_id = self.licencias.device_id().as_str();
+        let sobre = SobreComando::crear_y_firmar(
+            &identidad,
+            operacion_id,
+            local_id,
+            disp_id,
+            ahora,
+            payload,
+        )?;
+        let bandeja = BandejaComandos::nueva(&self.bd);
+        match self.contexto.rol() {
+            Rol::Secundaria => {
+                let _ = bandeja.encolar_sobre(&sobre, None)?;
+            }
+            Rol::Principal => {
+                let _ = bandeja.registrar_procesado(&sobre, EstadoComandoSync::Aplicado)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn etiqueta_licencia(&self) -> &'static str {
+        match self.licencias.estado_actual(self.reloj.como_clock()) {
+            LicenseState::Trial { .. } => "prueba",
+            LicenseState::TrialExpired { .. } => "prueba_expirada",
+            LicenseState::Active { .. } => "activa",
+            LicenseState::Expired { .. } => "expirada",
+            LicenseState::Perpetual { .. } => "perpetua",
+            LicenseState::Rejected { .. } => "rechazada",
+            LicenseState::None => "sin_licencia",
+        }
     }
 
     fn info_dto(&self, cerrado: bool) -> InfoNucleoDto {
@@ -404,6 +467,18 @@ impl EstadoInterno {
     }
 }
 
+struct ServidorSyncHandle {
+    activo: Arc<AtomicBool>,
+    direccion_tcp: String,
+    puerto_tcp: u16,
+}
+
+impl ServidorSyncHandle {
+    fn detener(&self) {
+        self.activo.store(false, Ordering::SeqCst);
+    }
+}
+
 /// Fachada única de `MIPVentaX` (`ARQ-02`, `FFI-01..10`, `SEC-10`).
 ///
 /// Debe instanciarse una vez por proceso. Todos los métodos `async` ejecutan `SQLCipher` y
@@ -412,6 +487,7 @@ impl EstadoInterno {
 #[derive(uniffi::Object)]
 pub struct MIPVentaXCore {
     estado: Arc<Mutex<Option<EstadoInterno>>>,
+    servidor_sync: Arc<Mutex<Option<ServidorSyncHandle>>>,
     rol_cache: Arc<Mutex<RolDto>>,
     modo_cache: Arc<Mutex<ModoUsoDto>>,
     cerrado: Arc<AtomicBool>,
@@ -534,6 +610,7 @@ impl MIPVentaXCore {
 
             Ok(Arc::new(Self {
                 estado: Arc::new(Mutex::new(Some(interno))),
+                servidor_sync: Arc::new(Mutex::new(None)),
                 rol_cache: Arc::new(Mutex::new(rol_inicial)),
                 modo_cache: Arc::new(Mutex::new(modo_inicial)),
                 cerrado: Arc::new(AtomicBool::new(false)),
@@ -573,6 +650,11 @@ impl MIPVentaXCore {
     pub fn close(&self) -> FfiResult<()> {
         ejecutar_seguro(|| {
             self.cerrado.store(true, Ordering::SeqCst);
+            if let Ok(mut srv) = self.servidor_sync.lock() {
+                if let Some(handle) = srv.take() {
+                    handle.detener();
+                }
+            }
             if let Ok(mut guard) = self.estado.lock() {
                 drop(guard.take());
             }
@@ -885,6 +967,12 @@ impl MIPVentaXCore {
             let disp_id = DispositivoId::parsear(dispositivo_id)?;
             let ahora = st.reloj.como_clock().ahora();
             st.bd.sync().revocar_vinculacion(&loc_id, &disp_id, ahora)?;
+            let _ = programar_cierre_remoto(
+                &st.bd,
+                disp_id.as_str(),
+                "Acceso revocado por el dispositivo principal.",
+                true,
+            );
             let revocada = st
                 .bd
                 .sync()
@@ -1102,6 +1190,22 @@ impl MIPVentaXCore {
                 despues_json: Some(&despues),
                 autor: st.contexto.rol().etiqueta(),
             })?;
+            let op = OperacionId::nuevo();
+            st.encolar_sync_si_multiusuario(
+                &loc_id,
+                &op,
+                TipoComandoPayload::UpsertProducto {
+                    producto: res.valor.clone(),
+                    base_hash_hex: None,
+                },
+            )?;
+            let _ = registrar_edicion_local_mutable(
+                &st.bd,
+                "producto",
+                &loc_id,
+                res.valor.id(),
+                st.reloj.como_clock().ahora(),
+            );
             Ok(ResultadoProductoDto {
                 producto: producto_a_dto(&res.valor),
                 advertencias: res.advertencias.iter().map(formatear_advertencia).collect(),
@@ -1141,6 +1245,22 @@ impl MIPVentaXCore {
                 Cup::desde_centavos(nuevo_precio_centavos),
                 st.reloj.como_clock(),
             )?;
+            let op = OperacionId::nuevo();
+            st.encolar_sync_si_multiusuario(
+                &loc_id,
+                &op,
+                TipoComandoPayload::UpsertProducto {
+                    producto: prod.clone(),
+                    base_hash_hex: None,
+                },
+            )?;
+            let _ = registrar_edicion_local_mutable(
+                &st.bd,
+                "producto",
+                &loc_id,
+                prod.id(),
+                st.reloj.como_clock().ahora(),
+            );
             Ok(ResultadoProductoDto {
                 producto: producto_a_dto(&prod),
                 advertencias: adv.iter().map(formatear_advertencia).collect(),
@@ -1181,6 +1301,15 @@ impl MIPVentaXCore {
                 true,
             )?;
             st.bd.insumos().crear(&ins)?;
+            let op = OperacionId::nuevo();
+            st.encolar_sync_si_multiusuario(
+                ins.local_id(),
+                &op,
+                TipoComandoPayload::UpsertInsumo {
+                    insumo: ins.clone(),
+                    base_hash_hex: None,
+                },
+            )?;
             Ok(insumo_a_dto(&ins))
         })
         .await
@@ -1214,6 +1343,15 @@ impl MIPVentaXCore {
                 true,
             )?;
             st.bd.servicios().crear(&srv)?;
+            let op = OperacionId::nuevo();
+            st.encolar_sync_si_multiusuario(
+                srv.local_id(),
+                &op,
+                TipoComandoPayload::UpsertServicio {
+                    servicio: srv.clone(),
+                    base_hash_hex: None,
+                },
+            )?;
             Ok(servicio_a_dto(&srv))
         })
         .await
@@ -1258,6 +1396,14 @@ impl MIPVentaXCore {
                 despues_json: None,
                 autor: &entrada.abierto_por,
             })?;
+            let op = OperacionId::nuevo();
+            st.encolar_sync_si_multiusuario(
+                &loc_id,
+                &op,
+                TipoComandoPayload::AbrirTurno {
+                    turno: turno.clone(),
+                },
+            )?;
             turno_a_dto(&turno)
         })
         .await
@@ -1314,10 +1460,22 @@ impl MIPVentaXCore {
                     let pendiente = existente.solicitar_cierre_offline(
                         ahora,
                         &entrada.cerrado_por,
-                        resumen,
-                        conteo,
+                        resumen.clone(),
+                        conteo.clone(),
                     )?;
                     st.bd.turnos().solicitar_cierre_offline(&pendiente)?;
+                    let op = OperacionId::nuevo();
+                    st.encolar_sync_si_multiusuario(
+                        &loc_id,
+                        &op,
+                        TipoComandoPayload::SolicitarCierreTurno {
+                            turno_id: pendiente.id().as_str().to_owned(),
+                            solicitado_en_ms: ahora.epoch_ms(),
+                            solicitado_por: entrada.cerrado_por.clone(),
+                            resumen,
+                            conteo,
+                        },
+                    )?;
                     pendiente
                 }
             };
@@ -1440,6 +1598,33 @@ impl MIPVentaXCore {
                 Ok(venta)
             })?;
 
+            if st.modo_uso == ModoUso::Multiusuario {
+                let disp = DispositivoId::parsear(st.licencias.device_id().as_str())?;
+                let mut movs = Vec::with_capacity(venta.detalles().len());
+                for det in venta.detalles() {
+                    movs.push(MovimientoStock::nuevo(
+                        EntidadId::nuevo(),
+                        OperacionId::nuevo(),
+                        venta.local_id().clone(),
+                        det.producto_id().clone(),
+                        det.cantidad().negar()?,
+                        TipoMovimientoStock::Venta,
+                        None,
+                        disp.clone(),
+                        venta.fecha(),
+                        None,
+                    )?);
+                }
+                st.encolar_sync_si_multiusuario(
+                    venta.local_id(),
+                    venta.operacion_id(),
+                    TipoComandoPayload::RegistrarVenta {
+                        venta: venta.clone(),
+                        movimientos_stock: movs,
+                    },
+                )?;
+            }
+
             venta_a_dto(&venta)
         })
         .await
@@ -1479,6 +1664,15 @@ impl MIPVentaXCore {
                 true,
             )?;
             st.bd.clientes().crear(&cli)?;
+            let op = OperacionId::nuevo();
+            st.encolar_sync_si_multiusuario(
+                cli.local_id(),
+                &op,
+                TipoComandoPayload::UpsertCliente {
+                    cliente: cli.clone(),
+                    base_hash_hex: None,
+                },
+            )?;
             Ok(cliente_a_dto(&cli))
         })
         .await
@@ -1822,6 +2016,568 @@ impl MIPVentaXCore {
             st.contexto.exigir_acceso_local(&loc_id)?;
             let regs = st.bd.auditoria().listar_por_local(&loc_id, 500)?;
             Ok(regs.iter().map(auditoria_a_dto).collect())
+        })
+        .await
+    }
+
+    // ────────────────────────── SINCRONIZACIÓN (`MOD-14`, `SYN-01..15`, `USR-08`) ──────────────────────────
+
+    /// Confirma definitivamente un turno en `PendienteConfirmacionCierre` (**solo `Principal`**, `USR-08`).
+    pub async fn confirmar_cierre_turno(
+        &self,
+        local_id: String,
+        turno_id: String,
+        confirmado_por: String,
+    ) -> FfiResult<TurnoDto> {
+        self.con_estado(move |st| {
+            st.contexto.exigir_principal()?;
+            let loc_id = LocalId::parsear(local_id)?;
+            let tid = EntidadId::parsear(turno_id)?;
+            let existente = st.bd.turnos().obtener(&loc_id, &tid)?.ok_or_else(|| {
+                MIPVentaXError::NoEncontrado {
+                    entidad: "turno".to_owned(),
+                }
+            })?;
+            let ahora = st.reloj.como_clock().ahora();
+            let cerrado = existente.confirmar_cierre(ahora, &confirmado_por)?;
+            st.bd.turnos().cerrar(&cerrado)?;
+            st.registrar_auditoria(EntradaAuditoria {
+                entidad: "turno",
+                entidad_id: cerrado.id(),
+                local_id: &loc_id,
+                accion: AccionAuditoria::Cerrar,
+                antes_json: Some("{\"estado\":\"PENDIENTE_CIERRE\"}"),
+                despues_json: Some("{\"estado\":\"CERRADO\"}"),
+                autor: &confirmado_por,
+            })?;
+            let op = OperacionId::nuevo();
+            st.encolar_sync_si_multiusuario(
+                &loc_id,
+                &op,
+                TipoComandoPayload::ConfirmarCierreTurno {
+                    turno_id: cerrado.id().as_str().to_owned(),
+                    cerrado_en_ms: ahora.epoch_ms(),
+                    confirmado_por,
+                },
+            )?;
+            turno_a_dto(&cerrado)
+        })
+        .await
+    }
+
+    /// Devuelve la instantánea actual de sincronización (`AvisoSync`, bandeja, transporte, `SYN-12`).
+    pub async fn estado_sync(&self) -> FfiResult<EstadoSyncDto> {
+        let srv_info = self
+            .servidor_sync
+            .lock()
+            .ok()
+            .and_then(|g| g.as_ref().map(|h| h.direccion_tcp.clone()));
+        self.con_estado(move |st| {
+            let filtro = st.local_asignado_id().cloned();
+            let snap = construir_estado_snapshot(
+                &st.bd,
+                filtro.as_ref(),
+                srv_info.is_some(),
+                srv_info,
+                None,
+            )?;
+            Ok(estado_sync_a_dto(&snap))
+        })
+        .await
+    }
+
+    /// Configura transporte preferido, política de conflictos (`SYN-13`) y relay E2EE (`SYN-04`).
+    pub async fn configurar_sync(
+        &self,
+        entrada: ConfigurarSyncEntrada,
+    ) -> FfiResult<EstadoSyncDto> {
+        let srv_info = self
+            .servidor_sync
+            .lock()
+            .ok()
+            .and_then(|g| g.as_ref().map(|h| h.direccion_tcp.clone()));
+        self.con_estado(move |st| {
+            let sala_final = match (&entrada.relay_url, &entrada.relay_sala) {
+                (Some(u), None) if !u.trim().is_empty() => {
+                    Some(obtener_o_crear_sala_relay(&st.bd)?)
+                }
+                (_, s) => s.clone(),
+            };
+            guardar_config_sync(
+                &st.bd,
+                transporte_desde_dto(entrada.transporte_preferido),
+                politica_desde_dto(entrada.politica_conflicto),
+                entrada.relay_url.as_deref(),
+                sala_final.as_deref(),
+            )?;
+            let filtro = st.local_asignado_id().cloned();
+            let snap = construir_estado_snapshot(
+                &st.bd,
+                filtro.as_ref(),
+                srv_info.is_some(),
+                srv_info,
+                None,
+            )?;
+            Ok(estado_sync_a_dto(&snap))
+        })
+        .await
+    }
+
+    /// Arranca el receptor TCP cifrado y la baliza UDP de descubrimiento (**solo `Principal`**, `SYN-01..06`).
+    ///
+    /// Usa `puerto_tcp = 0` para puerto efímero automático (útil en pruebas). Si `puerto_udp = 0`,
+    /// intenta no bloquear si el puerto por defecto está ocupado.
+    #[allow(clippy::too_many_lines)]
+    pub async fn iniciar_servidor_sync(
+        &self,
+        puerto_tcp: u16,
+        puerto_udp: u16,
+    ) -> FfiResult<EstadoSyncDto> {
+        if self.cerrado.load(Ordering::SeqCst) {
+            return Err(MIPVentaXError::InstanciaCerrada.into());
+        }
+        let estado_arc = Arc::clone(&self.estado);
+        let srv_arc = Arc::clone(&self.servidor_sync);
+        ejecutar_async(move || {
+            let (negocio, prin_id, transporte, ahora_ms) = {
+                let guard = estado_arc
+                    .lock()
+                    .map_err(|_| MIPVentaXError::PanicoInterno)?;
+                let st = guard.as_ref().ok_or(MIPVentaXError::InstanciaCerrada)?;
+                st.contexto.exigir_principal()?;
+                if st.modo_uso != ModoUso::Multiusuario {
+                    return Err(MIPVentaXError::ModoMultiusuarioRequerido);
+                }
+                let negocio = st
+                    .bd
+                    .perfil()
+                    .obtener_perfil()?
+                    .map_or_else(|| "MIPVentaX".to_owned(), |p| p.nombre_negocio().to_owned());
+                let prin_id = st.licencias.device_id().as_str().to_owned();
+                let transporte = leer_transporte_preferido(&st.bd)?;
+                let ahora_ms = st.reloj.como_clock().ahora().epoch_ms();
+                let _ = obtener_o_crear_identidad(&st.bd)?;
+                (negocio, prin_id, transporte, ahora_ms)
+            };
+
+            if let Ok(mut g) = srv_arc.lock() {
+                if let Some(prev) = g.take() {
+                    prev.detener();
+                }
+            }
+
+            let bind_tcp = format!("0.0.0.0:{puerto_tcp}");
+            let listener =
+                TcpListener::bind(&bind_tcp).map_err(|e| MIPVentaXError::SyncTransporte {
+                    detalle: e.kind().to_string(),
+                })?;
+            let _ = listener.set_nonblocking(true);
+            let local_addr = listener
+                .local_addr()
+                .map_err(|e| MIPVentaXError::SyncTransporte {
+                    detalle: e.kind().to_string(),
+                })?;
+            let ip_anuncio = if puerto_tcp == 0 {
+                "127.0.0.1".to_owned()
+            } else {
+                detectar_ip_local_probable()
+            };
+            let direccion_visible = format!("{ip_anuncio}:{}", local_addr.port());
+            let activo = Arc::new(AtomicBool::new(true));
+
+            // Hilo receptor TCP (`CanalCifrado`).
+            let activo_tcp = Arc::clone(&activo);
+            let estado_tcp = Arc::clone(&estado_arc);
+            let prin_tcp = prin_id.clone();
+            std::thread::spawn(move || {
+                while activo_tcp.load(Ordering::Relaxed) {
+                    match listener.accept() {
+                        Ok((stream, _)) => {
+                            let _ = stream.set_nonblocking(false);
+                            let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+                            let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
+                            if let Ok(guard) = estado_tcp.lock() {
+                                if let Some(st) = guard.as_ref() {
+                                    let ahora = st.reloj.como_clock().ahora();
+                                    let lic = st.etiqueta_licencia();
+                                    if let Err(err) = atender_sesion_principal(
+                                        &st.bd,
+                                        stream,
+                                        &prin_tcp,
+                                        lic,
+                                        ahora,
+                                    ) {
+                                        registrar_error_sync(&st.bd, &err.mensaje_usuario());
+                                    }
+                                }
+                            }
+                        }
+                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                            std::thread::sleep(Duration::from_millis(15));
+                        }
+                        Err(_) => break,
+                    }
+                }
+            });
+
+            // Hilo opcional de baliza UDP (`SYN-01`, `SYN-03`).
+            let puerto_baliza = if puerto_udp == 0 {
+                PUERTO_DESCUBRIMIENTO_UDP
+            } else {
+                puerto_udp
+            };
+            if let Ok(udp) = UdpSocket::bind(format!("0.0.0.0:{puerto_baliza}")) {
+                let _ = udp.set_read_timeout(Some(Duration::from_millis(100)));
+                let anuncio = AnuncioPrincipal {
+                    negocio_nombre: negocio,
+                    principal_device_id: prin_id,
+                    host_ip: ip_anuncio,
+                    puerto_tcp: local_addr.port(),
+                    transporte,
+                    version_protocolo: VERSION_PROTOCOLO_SYNC,
+                    emitido_en_ms: ahora_ms,
+                };
+                let activo_udp = Arc::clone(&activo);
+                std::thread::spawn(move || {
+                    while activo_udp.load(Ordering::Relaxed) {
+                        let _ = responder_si_consulta(&udp, &anuncio);
+                    }
+                });
+            }
+
+            if let Ok(mut g) = srv_arc.lock() {
+                *g = Some(ServidorSyncHandle {
+                    activo,
+                    direccion_tcp: direccion_visible.clone(),
+                    puerto_tcp: local_addr.port(),
+                });
+            }
+
+            let guard = estado_arc
+                .lock()
+                .map_err(|_| MIPVentaXError::PanicoInterno)?;
+            let st = guard.as_ref().ok_or(MIPVentaXError::InstanciaCerrada)?;
+            let snap =
+                construir_estado_snapshot(&st.bd, None, true, Some(direccion_visible), None)?;
+            Ok(estado_sync_a_dto(&snap))
+        })
+        .await
+    }
+
+    /// Detiene el receptor TCP/UDP de sincronización si estaba activo (**idempotente**).
+    pub async fn detener_servidor_sync(&self) -> FfiResult<EstadoSyncDto> {
+        if let Ok(mut g) = self.servidor_sync.lock() {
+            if let Some(h) = g.take() {
+                h.detener();
+            }
+        }
+        self.estado_sync().await
+    }
+
+    /// Genera y firma un código QR efímero de vinculación (**solo `Principal`**, `SYN-05`).
+    pub async fn generar_qr_vinculacion(
+        &self,
+        local_id: String,
+        ttl_segundos: u32,
+    ) -> FfiResult<QrVinculacionDto> {
+        let srv_ep = self
+            .servidor_sync
+            .lock()
+            .ok()
+            .and_then(|g| g.as_ref().map(|h| (h.direccion_tcp.clone(), h.puerto_tcp)));
+        self.con_estado(move |st| {
+            st.contexto.exigir_principal()?;
+            if st.modo_uso != ModoUso::Multiusuario {
+                return Err(MIPVentaXError::ModoMultiusuarioRequerido);
+            }
+            let loc_id = LocalId::parsear(local_id)?;
+            let local = st.bd.locales().obtener(&loc_id)?.ok_or_else(|| {
+                MIPVentaXError::NoEncontrado {
+                    entidad: "local".to_owned(),
+                }
+            })?;
+            let negocio = st
+                .bd
+                .perfil()
+                .obtener_perfil()?
+                .map_or_else(|| "MIPVentaX".to_owned(), |p| p.nombre_negocio().to_owned());
+            let mut endpoints = Vec::new();
+            if let Some((dir, port)) = srv_ep {
+                endpoints.push(dir.clone());
+                let lan_ip = detectar_ip_local_probable();
+                let lan_ep = format!("{lan_ip}:{port}");
+                if lan_ep != dir {
+                    endpoints.push(lan_ep);
+                }
+            }
+            let snap = construir_estado_snapshot(&st.bd, None, false, None, None)?;
+            let identidad = obtener_o_crear_identidad(&st.bd)?;
+            let ahora = st.reloj.como_clock().ahora();
+            let ttl_ms = i64::from(ttl_segundos).saturating_mul(1_000);
+            let qr = QrVinculacion::generar(
+                &identidad,
+                ParametrosQrVinculacion {
+                    negocio_nombre: negocio,
+                    local_id: loc_id,
+                    local_nombre: local.nombre().to_owned(),
+                    principal_device_id: st.licencias.device_id().as_str().to_owned(),
+                    endpoints,
+                    relay_url: snap.relay_url,
+                    relay_sala: snap.relay_sala,
+                    ttl_ms,
+                },
+                ahora,
+            )?;
+            registrar_token_qr_activo(&st.bd, &qr, ahora)?;
+            let qr_texto = qr.codificar()?;
+            Ok(QrVinculacionDto {
+                qr_texto,
+                local_id: qr.local_id.clone(),
+                local_nombre: qr.local_nombre.clone(),
+                token_resumen: qr.token_resumen(),
+                endpoints: qr.endpoints,
+                relay_url: qr.relay_url,
+                relay_sala: qr.relay_sala,
+                emitido_en_ms: qr.emitido_en_ms,
+                expira_en_ms: qr.expira_en_ms,
+            })
+        })
+        .await
+    }
+
+    /// Verifica un QR `MVXSYNC1:...` y configura esta app como `Secundaria` vinculada (`SYN-05`).
+    pub async fn vincular_con_qr(
+        &self,
+        qr_texto: String,
+        nombre_empleado: Option<String>,
+    ) -> FfiResult<EstadoSyncDto> {
+        let rol_cache = Arc::clone(&self.rol_cache);
+        let modo_cache = Arc::clone(&self.modo_cache);
+        self.con_estado(move |st| {
+            let ahora = st.reloj.como_clock().ahora();
+            let qr = QrVinculacion::decodificar(&qr_texto)?;
+            let emp =
+                guardar_emparejamiento_desde_qr(&st.bd, &qr, nombre_empleado.as_deref(), ahora)?;
+            let loc_id = LocalId::parsear(emp.local_id)?;
+            st.contexto = ContextoDispositivo::Secundaria {
+                local_asignado: loc_id.clone(),
+            };
+            st.modo_uso = ModoUso::Multiusuario;
+            st.rol_persistido = true;
+            st.acceso_revocado_en = None;
+            let _ = st.bd.config().eliminar(CLAVE_CFG_REVOCADO_EN);
+            st.persistir_estado_dispositivo()?;
+            if let Ok(mut g) = rol_cache.lock() {
+                *g = RolDto::Secundaria;
+            }
+            if let Ok(mut g) = modo_cache.lock() {
+                *g = ModoUsoDto::Multiusuario;
+            }
+            let snap = construir_estado_snapshot(&st.bd, Some(&loc_id), false, None, None)?;
+            Ok(estado_sync_a_dto(&snap))
+        })
+        .await
+    }
+
+    /// Ejecuta un ciclo completo de sincronización desde la `Secundaria` (`SYN-06..11`).
+    ///
+    /// Soporta TCP LAN/hotspot o relay E2EE (`SYN-04`) con reintento exponencial entero (`SYN-09`).
+    #[allow(clippy::too_many_lines)]
+    pub async fn sincronizar_ahora(
+        &self,
+        direccion_opcional: Option<String>,
+        forzar_copia_base: bool,
+    ) -> FfiResult<ResultadoSyncDto> {
+        self.con_estado(move |st| {
+            st.exigir_no_revocado()?;
+            let emp = obtener_emparejamiento(&st.bd)?
+                .ok_or(MIPVentaXError::SyncHandshakeFallido)?;
+            let transporte = leer_transporte_preferido(&st.bd)?;
+            let ahora = st.reloj.como_clock().ahora();
+            let disp_id = st.licencias.device_id().as_str().to_owned();
+
+            let stream = match transporte {
+                ModoTransporte::RelayE2ee if direccion_opcional.is_none() => {
+                    let url = emp
+                        .relay_url
+                        .clone()
+                        .or(st.bd.config().obtener("sync_relay_url")?)
+                        .ok_or_else(|| MIPVentaXError::SyncTransporte {
+                            detalle: "relay no configurado".to_owned(),
+                        })?;
+                    let sala = emp
+                        .relay_sala
+                        .clone()
+                        .or(st.bd.config().obtener("sync_relay_sala")?)
+                        .ok_or_else(|| MIPVentaXError::SyncTransporte {
+                            detalle: "sala relay no configurada".to_owned(),
+                        })?;
+                    conectar_via_relay(&url, &sala, 5_000)
+                }
+                _ => {
+                    let mut destinos = Vec::new();
+                    if let Some(dir) = direccion_opcional
+                        .map(|s| s.trim().to_owned())
+                        .filter(|s| !s.is_empty())
+                    {
+                        destinos.push(dir);
+                    }
+                    destinos.extend(emp.endpoints.iter().cloned());
+                    conectar_con_reintento(&destinos)
+                }
+            };
+
+            let sock = match stream {
+                Ok(s) => s,
+                Err(err) => {
+                    registrar_error_sync(&st.bd, &err.mensaje_usuario());
+                    return Err(err);
+                }
+            };
+
+            match ejecutar_sesion_secundaria(&st.bd, sock, &disp_id, forzar_copia_base, ahora) {
+                Ok(res) => {
+                    if res.cierre_remoto_aplicado {
+                        st.acceso_revocado_en = Some(ahora);
+                    } else if let Ok(loc_act) = LocalId::parsear(res.local_id.clone()) {
+                        st.contexto = ContextoDispositivo::Secundaria {
+                            local_asignado: loc_act,
+                        };
+                    }
+                    Ok(resultado_sync_a_dto(&res))
+                }
+                Err(err) => {
+                    registrar_error_sync(&st.bd, &err.mensaje_usuario());
+                    Err(err)
+                }
+            }
+        })
+        .await
+    }
+
+    /// Conecta el **Principal** una vez a una sala del relay E2EE y atiende una secundaria (`SYN-04`).
+    pub async fn atender_relay_una_vez(
+        &self,
+        relay_url: String,
+        sala_hex: String,
+        timeout_ms: u32,
+    ) -> FfiResult<ResultadoSyncDto> {
+        self.con_estado(move |st| {
+            st.contexto.exigir_principal()?;
+            let sock = conectar_via_relay(&relay_url, &sala_hex, u64::from(timeout_ms))?;
+            let prin_id = st.licencias.device_id().as_str().to_owned();
+            let lic = st.etiqueta_licencia();
+            let ahora = st.reloj.como_clock().ahora();
+            let res = atender_sesion_principal(&st.bd, sock, &prin_id, lic, ahora)?;
+            Ok(resultado_sync_a_dto(&res))
+        })
+        .await
+    }
+
+    /// Descubre principales anunciándose en hotspot o misma `Wi-Fi` vía UDP/mDNS (`SYN-01`, `SYN-03`).
+    pub async fn descubrir_principales_sync(
+        &self,
+        puerto_udp: u16,
+        timeout_ms: u32,
+    ) -> FfiResult<Vec<AnuncioPrincipalDto>> {
+        if self.cerrado.load(Ordering::SeqCst) {
+            return Err(MIPVentaXError::InstanciaCerrada.into());
+        }
+        ejecutar_async(move || {
+            let puerto = if puerto_udp == 0 {
+                PUERTO_DESCUBRIMIENTO_UDP
+            } else {
+                puerto_udp
+            };
+            let lista = descubrir_principales_lan(puerto, u64::from(timeout_ms))?;
+            Ok(lista.iter().map(anuncio_a_dto).collect())
+        })
+        .await
+    }
+
+    /// Genera credenciales y guía de hotspot adaptadas al SO (**solo `Principal`**, `SYN-02`, `ARQ-17`).
+    pub async fn preparar_hotspot_sync(
+        &self,
+        ssid_opcional: Option<String>,
+    ) -> FfiResult<ConfigHotspotDto> {
+        self.con_estado(move |st| {
+            st.contexto.exigir_principal()?;
+            let negocio = st
+                .bd
+                .perfil()
+                .obtener_perfil()?
+                .map_or_else(|| "MIPVentaX".to_owned(), |p| p.nombre_negocio().to_owned());
+            let ahora = st.reloj.como_clock().ahora();
+            let cfg = preparar_config_hotspot(&negocio, ssid_opcional.as_deref(), ahora)?;
+            Ok(hotspot_a_dto(&cfg))
+        })
+        .await
+    }
+
+    /// Lista comandos persistidos en la bandeja `sync_comando` (`SYN-07`, `SYN-15`, `MOD-14`).
+    pub async fn listar_bandeja_sync(
+        &self,
+        local_id: Option<String>,
+        estado: Option<EstadoComandoSyncDto>,
+    ) -> FfiResult<Vec<ComandoSyncDto>> {
+        self.con_estado(move |st| {
+            let loc_filtro = match (st.local_asignado_id(), local_id) {
+                (Some(asig), _) => Some(asig.clone()),
+                (None, Some(raw)) => Some(LocalId::parsear(raw)?),
+                (None, None) => None,
+            };
+            let est_filtro = estado.map(estado_cmd_desde_dto);
+            let cmds = BandejaComandos::nueva(&st.bd).listar(loc_filtro.as_ref(), est_filtro)?;
+            Ok(cmds.iter().map(comando_sync_a_dto).collect())
+        })
+        .await
+    }
+
+    /// Lista conflictos de entidades mutables (`SYN-13`, `MOD-14`).
+    pub async fn listar_conflictos_sync(
+        &self,
+        solo_pendientes: bool,
+    ) -> FfiResult<Vec<ConflictoSyncDto>> {
+        self.con_estado(move |st| {
+            let lista = listar_conflictos(&st.bd, solo_pendientes)?;
+            Ok(lista.iter().map(conflicto_a_dto).collect())
+        })
+        .await
+    }
+
+    /// Resuelve un conflicto mutable (**solo `Principal`**, `SYN-13`).
+    pub async fn resolver_conflicto_sync(
+        &self,
+        conflicto_id: String,
+        resolucion: ResolucionConflictoDto,
+        autor: String,
+    ) -> FfiResult<ConflictoSyncDto> {
+        self.con_estado(move |st| {
+            st.contexto.exigir_principal()?;
+            let ahora = st.reloj.como_clock().ahora();
+            let res = resolver_conflicto(
+                &st.bd,
+                &conflicto_id,
+                resolucion_desde_dto(resolucion),
+                &autor,
+                ahora,
+            )?;
+            Ok(conflicto_a_dto(&res))
+        })
+        .await
+    }
+
+    /// Programa una orden firmada `CierreRemoto` para una secundaria (**solo `Principal`**, `SYN-11`).
+    pub async fn enviar_cierre_remoto(
+        &self,
+        dispositivo_id: String,
+        motivo: String,
+        revocar_acceso: bool,
+    ) -> FfiResult<()> {
+        self.con_estado(move |st| {
+            st.contexto.exigir_principal()?;
+            let _ = DispositivoId::parsear(dispositivo_id.clone())?;
+            programar_cierre_remoto(&st.bd, &dispositivo_id, &motivo, revocar_acceso)
         })
         .await
     }
@@ -2339,5 +3095,199 @@ fn auditoria_a_dto(a: &RegistroAuditoria) -> RegistroAuditoriaDto {
         despues_json: a.despues_json().map(str::to_owned),
         fecha_ms: a.fecha().epoch_ms(),
         autor: a.autor().to_owned(),
+    }
+}
+
+fn conectar_con_reintento(destinos: &[String]) -> AppResult<std::net::TcpStream> {
+    if destinos.is_empty() {
+        return Err(MIPVentaXError::SyncTransporte {
+            detalle: "sin dirección de destino".to_owned(),
+        });
+    }
+    let mut backoff = ReintentoConexion::nuevo(150, 600, 20);
+    let mut ultimo_err = MIPVentaXError::SyncTransporte {
+        detalle: "sin respuesta".to_owned(),
+    };
+    for intento in 0..2 {
+        for dir in destinos {
+            match conectar_tcp(dir, 2_500) {
+                Ok(sock) => {
+                    backoff.registrar_exito();
+                    return Ok(sock);
+                }
+                Err(e) => ultimo_err = e,
+            }
+        }
+        if intento == 0 {
+            std::thread::sleep(backoff.siguiente_espera());
+        }
+    }
+    Err(ultimo_err)
+}
+
+const fn transporte_a_dto(t: ModoTransporte) -> ModoTransporteDto {
+    match t {
+        ModoTransporte::Hotspot => ModoTransporteDto::Hotspot,
+        ModoTransporte::WifiMdns => ModoTransporteDto::WifiMdns,
+        ModoTransporte::RelayE2ee => ModoTransporteDto::RelayE2ee,
+    }
+}
+
+const fn transporte_desde_dto(t: ModoTransporteDto) -> ModoTransporte {
+    match t {
+        ModoTransporteDto::Hotspot => ModoTransporte::Hotspot,
+        ModoTransporteDto::WifiMdns => ModoTransporte::WifiMdns,
+        ModoTransporteDto::RelayE2ee => ModoTransporte::RelayE2ee,
+    }
+}
+
+const fn politica_a_dto(p: PoliticaConflicto) -> PoliticaConflictoDto {
+    match p {
+        PoliticaConflicto::PrincipalDecide => PoliticaConflictoDto::PrincipalDecide,
+        PoliticaConflicto::LastWriteWins => PoliticaConflictoDto::LastWriteWins,
+    }
+}
+
+const fn politica_desde_dto(p: PoliticaConflictoDto) -> PoliticaConflicto {
+    match p {
+        PoliticaConflictoDto::PrincipalDecide => PoliticaConflicto::PrincipalDecide,
+        PoliticaConflictoDto::LastWriteWins => PoliticaConflicto::LastWriteWins,
+    }
+}
+
+const fn aviso_a_dto(a: AvisoSync) -> AvisoSyncDto {
+    match a {
+        AvisoSync::SinConexion => AvisoSyncDto::SinConexion,
+        AvisoSync::EsperandoPares => AvisoSyncDto::EsperandoPares,
+        AvisoSync::Conectando => AvisoSyncDto::Conectando,
+        AvisoSync::Sincronizando => AvisoSyncDto::Sincronizando,
+        AvisoSync::AlDia => AvisoSyncDto::AlDia,
+        AvisoSync::ConConflictos => AvisoSyncDto::ConConflictos,
+        AvisoSync::Error => AvisoSyncDto::Error,
+        AvisoSync::Revocado => AvisoSyncDto::Revocado,
+    }
+}
+
+const fn estado_cmd_a_dto(e: EstadoComandoSync) -> EstadoComandoSyncDto {
+    match e {
+        EstadoComandoSync::Pendiente => EstadoComandoSyncDto::Pendiente,
+        EstadoComandoSync::Enviado => EstadoComandoSyncDto::Enviado,
+        EstadoComandoSync::Aplicado => EstadoComandoSyncDto::Aplicado,
+        EstadoComandoSync::Rechazado => EstadoComandoSyncDto::Rechazado,
+    }
+}
+
+const fn estado_cmd_desde_dto(e: EstadoComandoSyncDto) -> EstadoComandoSync {
+    match e {
+        EstadoComandoSyncDto::Pendiente => EstadoComandoSync::Pendiente,
+        EstadoComandoSyncDto::Enviado => EstadoComandoSync::Enviado,
+        EstadoComandoSyncDto::Aplicado => EstadoComandoSync::Aplicado,
+        EstadoComandoSyncDto::Rechazado => EstadoComandoSync::Rechazado,
+    }
+}
+
+const fn resolucion_a_dto(r: ResolucionConflicto) -> ResolucionConflictoDto {
+    match r {
+        ResolucionConflicto::ConservarPrincipal => ResolucionConflictoDto::ConservarPrincipal,
+        ResolucionConflicto::AplicarSecundaria => ResolucionConflictoDto::AplicarSecundaria,
+    }
+}
+
+const fn resolucion_desde_dto(r: ResolucionConflictoDto) -> ResolucionConflicto {
+    match r {
+        ResolucionConflictoDto::ConservarPrincipal => ResolucionConflicto::ConservarPrincipal,
+        ResolucionConflictoDto::AplicarSecundaria => ResolucionConflicto::AplicarSecundaria,
+    }
+}
+
+fn estado_sync_a_dto(s: &EstadoSyncSnapshot) -> EstadoSyncDto {
+    EstadoSyncDto {
+        aviso: aviso_a_dto(s.aviso),
+        pendientes: s.operaciones.pendientes,
+        enviados: s.operaciones.enviados,
+        aplicados: s.operaciones.aplicados,
+        rechazados: s.operaciones.rechazados,
+        conflictos_pendientes: s.operaciones.conflictos_pendientes,
+        turnos_por_confirmar: s.operaciones.turnos_por_confirmar,
+        transporte_preferido: transporte_a_dto(s.transporte_preferido),
+        politica_conflicto: politica_a_dto(s.politica_conflicto),
+        servidor_activo: s.servidor_activo,
+        direccion_servidor: s.direccion_servidor.clone(),
+        direccion_remota: s.direccion_remota.clone(),
+        relay_url: s.relay_url.clone(),
+        relay_sala: s.relay_sala.clone(),
+        clave_publica_local_hex: s.clave_publica_local_hex.clone(),
+        ultimo_sync_en_ms: s.ultimo_sync_en_ms,
+        ultimo_mensaje: s.ultimo_mensaje.clone(),
+        emparejado: s.emparejado,
+    }
+}
+
+fn resultado_sync_a_dto(r: &ResultadoCicloSync) -> ResultadoSyncDto {
+    ResultadoSyncDto {
+        enviados_aplicados: r.enviados_aplicados,
+        enviados_duplicados: r.enviados_duplicados,
+        conflictos_detectados: r.conflictos_detectados,
+        enviados_rechazados: r.enviados_rechazados,
+        recibidos_aplicados: r.recibidos_aplicados,
+        copia_base_aplicada: r.copia_base_aplicada,
+        cierre_remoto_aplicado: r.cierre_remoto_aplicado,
+        peer_dispositivo_id: r.peer_dispositivo_id.clone(),
+        local_id: r.local_id.clone(),
+        finalizado_en_ms: r.finalizado_en_ms,
+    }
+}
+
+fn anuncio_a_dto(a: &AnuncioPrincipal) -> AnuncioPrincipalDto {
+    AnuncioPrincipalDto {
+        negocio_nombre: a.negocio_nombre.clone(),
+        principal_device_id: a.principal_device_id.clone(),
+        endpoint: a.endpoint(),
+        transporte: transporte_a_dto(a.transporte),
+        emitido_en_ms: a.emitido_en_ms,
+    }
+}
+
+fn hotspot_a_dto(c: &ConfigHotspot) -> ConfigHotspotDto {
+    ConfigHotspotDto {
+        plataforma: c.plataforma.clone(),
+        es_programatico: c.capacidad == CapacidadHotspot::Programatico,
+        ssid: c.ssid.clone(),
+        clave_wpa2: c.clave_wpa2.clone(),
+        mecanismo: c.mecanismo.clone(),
+        pasos: c.pasos.clone(),
+    }
+}
+
+fn comando_sync_a_dto(c: &ComandoSync) -> ComandoSyncDto {
+    let (tipo, creado_en_ms) = SobreComando::desde_json(c.payload()).map_or_else(
+        |_| ("desconocido".to_owned(), 0),
+        |s| (s.payload.etiqueta_tipo().to_owned(), s.creado_en_ms),
+    );
+    ComandoSyncDto {
+        id: c.id().as_str().to_owned(),
+        huella: c.huella().as_str().to_owned(),
+        local_id: c.local_id().as_str().to_owned(),
+        origen: c.origen().as_str().to_owned(),
+        tipo_comando: tipo,
+        estado: estado_cmd_a_dto(c.estado()),
+        intentos: c.intentos(),
+        creado_en_ms,
+    }
+}
+
+fn conflicto_a_dto(c: &ConflictoSync) -> ConflictoSyncDto {
+    ConflictoSyncDto {
+        id: c.id.clone(),
+        local_id: c.local_id.clone(),
+        huella_comando: c.huella_comando.clone(),
+        tipo_entidad: c.tipo_entidad.clone(),
+        entidad_id: c.entidad_id.clone(),
+        descripcion: c.descripcion.clone(),
+        origen_dispositivo_id: c.origen_dispositivo_id.clone(),
+        valor_principal_json: c.valor_principal_json.clone(),
+        valor_secundaria_json: c.valor_secundaria_json.clone(),
+        detectado_en_ms: c.detectado_en_ms,
+        resolucion: c.resolucion.map(resolucion_a_dto),
     }
 }

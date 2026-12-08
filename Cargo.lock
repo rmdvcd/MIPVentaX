@@ -2265,6 +2265,7 @@ dependencies = [
  "mipventax-licencia",
  "mipventax-multilocal",
  "mipventax-respaldo",
+ "mipventax-sync",
  "serde",
  "serde_json",
  "tempfile",
@@ -2346,6 +2347,7 @@ dependencies = [
  "mipventax-licencia",
  "mipventax-multilocal",
  "mipventax-respaldo",
+ "mipventax-sync",
  "serde",
  "serde_json",
  "tempfile",
@@ -2387,6 +2389,22 @@ dependencies = [
  "mipventax-domain",
  "serde",
  "serde_json",
+ "tempfile",
+ "zeroize",
+]
+
+[[package]]
+name = "mipventax-sync"
+version = "0.1.0"
+dependencies = [
+ "mipventax-core",
+ "mipventax-crypto",
+ "mipventax-data",
+ "mipventax-domain",
+ "mipventax-multilocal",
+ "serde",
+ "serde_json",
+ "subtle",
  "tempfile",
  "zeroize",
 ]

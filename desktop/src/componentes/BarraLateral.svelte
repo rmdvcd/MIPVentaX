@@ -72,6 +72,17 @@
     {
       titulo: 'Sistema',
       items: [
+        {
+          ruta: 'sincronizacion',
+          etiqueta: t('nav_sincronizacion'),
+          icono: 'sync',
+          badge: () => {
+            const s = app.estadoSync;
+            if (!s) return null;
+            const total = s.pendientes + s.conflictos_pendientes + s.turnos_por_confirmar;
+            return total > 0 ? String(total) : null;
+          },
+        },
         { ruta: 'licencia', etiqueta: t('nav_licencia'), icono: 'licencia', soloPrincipal: true },
         { ruta: 'respaldo', etiqueta: t('nav_respaldo'), icono: 'respaldo', soloPrincipal: true },
         { ruta: 'ajustes', etiqueta: t('nav_ajustes'), icono: 'ajustes' },

@@ -3,8 +3,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::too_many_lines)]
 
 use mipventax_ffi::{
-    generar_clave_bd_hex, ConfigCoreDto, InfoNucleoDto, LocalDto, MIPVentaXCore, ModoUsoDto,
-    RolDto, VinculacionDto,
+    generar_clave_bd_hex, ConfigCoreDto, ConfigHotspotDto, EstadoSyncDto, InfoNucleoDto, LocalDto,
+    MIPVentaXCore, ModoUsoDto, QrVinculacionDto, RolDto, VinculacionDto,
 };
 use mipventax_tauri::{configurar_builder, ErrorComando, EstadoApp};
 use serde_json::json;
@@ -154,6 +154,35 @@ fn ipc_tauri_comandos_e2e() {
     .deserialize()
     .unwrap();
     assert!(!vinc_rev.activa);
+
+    // 4b. Sincronización IPC (`FAS-11`: estado, asistente hotspot ARQ-17, QR firmado SYN-05).
+    let st_sync: EstadoSyncDto =
+        get_ipc_response(&webview, invocar_req("cmd_sync_estado", json!({})))
+        .unwrap()
+        .deserialize()
+        .unwrap();
+    assert_eq!(st_sync.clave_publica_local_hex.len(), 64);
+
+    let hotspot: ConfigHotspotDto = get_ipc_response(
+        &webview,
+        invocar_req("cmd_sync_preparar_hotspot", json!({ "ssidOpcional": null })),
+    )
+    .unwrap()
+    .deserialize()
+    .unwrap();
+    assert_eq!(hotspot.clave_wpa2.len(), 12);
+
+    let qr: QrVinculacionDto = get_ipc_response(
+        &webview,
+        invocar_req(
+            "cmd_sync_generar_qr",
+            json!({ "localId": local2.id, "ttlSegundos": 600 }),
+        ),
+    )
+    .unwrap()
+    .deserialize()
+    .unwrap();
+    assert!(qr.qr_texto.starts_with("MVXSYNC1:"));
 
     // 5. Panic safety serializado como `ErrorComando { code: "MVX-FFI-002" }` sin tumbar Tauri.
     let err_val = get_ipc_response(

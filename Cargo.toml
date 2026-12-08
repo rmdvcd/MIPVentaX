@@ -11,6 +11,7 @@ members = [
     "crates/mipventax-licencia",
     "crates/mipventax-respaldo",
     "crates/mipventax-multilocal",
+    "crates/mipventax-sync",
     "crates/mipventax-ffi",
     "crates/mipventax-tauri",
     "crates/mipventax-cli",
@@ -32,6 +33,7 @@ mipventax-data = { path = "crates/mipventax-data" }
 mipventax-licencia = { path = "crates/mipventax-licencia" }
 mipventax-respaldo = { path = "crates/mipventax-respaldo" }
 mipventax-multilocal = { path = "crates/mipventax-multilocal" }
+mipventax-sync = { path = "crates/mipventax-sync" }
 mipventax-ffi = { path = "crates/mipventax-ffi" }
 mipventax-tauri = { path = "crates/mipventax-tauri" }
 
