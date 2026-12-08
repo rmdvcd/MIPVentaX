@@ -1270,8 +1270,10 @@ async fn fas_12_permisos_sync_reasignacion_y_persistencia_revocacion() {
     }
 
     // USR-06: Principal reasigna a `loc_sur` y próxima sync descarga copia sin forzarla.
+    let vincs = principal.listar_vinculaciones(None, false).await.unwrap();
+    let disp_sec = vincs[0].dispositivo_id.clone();
     let reasig = principal
-        .reasignar_local_secundaria("disp-sec-fas12".to_owned(), loc_sur.id.clone())
+        .reasignar_local_secundaria(disp_sec.clone(), loc_sur.id.clone())
         .await
         .unwrap();
     assert_eq!(reasig.local_id, loc_sur.id);
