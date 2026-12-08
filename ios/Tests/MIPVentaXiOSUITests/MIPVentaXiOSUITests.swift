@@ -39,12 +39,14 @@ final class MIPVentaXiOSUITests: XCTestCase {
     }
 
     private func cerrarToastSiVisible(_ app: XCUIApplication) {
-        let btnToast = app.buttons["btn-cerrar-toast"]
+        let btnToast = app.buttons["btn-cerrar-toast"].firstMatch
+        guard let snap = try? btnToast.snapshot() else { return }
+        let marco = snap.frame
+        guard !marco.isEmpty && marco.minY >= 0 && marco.maxY <= app.frame.height else { return }
+        let punto = app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: marco.midX, dy: marco.midY))
         if btnToast.exists {
-            let marco = btnToast.frame
-            if !marco.isEmpty && marco.minY >= 0 && marco.maxY <= app.frame.height && btnToast.isHittable {
-                btnToast.tap()
-            }
+            punto.tap()
         }
     }
 
