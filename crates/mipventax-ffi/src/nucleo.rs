@@ -48,7 +48,6 @@ use mipventax_sync::{
     PUERTO_DESCUBRIMIENTO_UDP, VERSION_PROTOCOLO_SYNC,
 };
 
-use crate::dto::{EstadoActualizacionDto, InfoActualizacionDto};
 use crate::dto::{
     AbrirTurnoEntrada, AnuncioPrincipalDto, AvisoSyncDto, CerrarTurnoEntrada, ClienteFijoDto,
     ComandoSyncDto, ConfigCoreDto, ConfigHotspotDto, ConfigurarSyncEntrada, ConflictoSyncDto,
@@ -62,6 +61,7 @@ use crate::dto::{
     ServicioDto, TarjetaCobroDto, TelefonoCobroDto, TipoLicenciaDto, TurnoDto, VentaDto,
     VinculacionDto, VincularSecundariaEntrada, MAX_BYTES_RESPALDO_FFI,
 };
+use crate::dto::{EstadoActualizacionDto, InfoActualizacionDto};
 use crate::error::{ejecutar_async, ejecutar_seguro, FfiResult};
 
 const VERSION_APP: &str = env!("CARGO_PKG_VERSION");
@@ -2693,7 +2693,7 @@ impl MIPVentaXCore {
                     &st.bd,
                     &dir,
                     &st.actualizacion.version_actual,
-                    &st.clave_bd.hex(),
+                    "respaldo-previo-sec09",
                     st.parametros_kdf_respaldo,
                     st.reloj.como_clock(),
                 )?;

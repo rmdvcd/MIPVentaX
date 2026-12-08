@@ -10,7 +10,6 @@ pub mod dto;
 pub mod error;
 pub mod nucleo;
 
-pub use dto::{EstadoActualizacionDto, InfoActualizacionDto};
 pub use dto::{
     AbrirTurnoEntrada, AnuncioPrincipalDto, AvisoSyncDto, CerrarTurnoEntrada, ClienteFijoDto,
     ComandoSyncDto, ConfigCoreDto, ConfigHotspotDto, ConfigurarSyncEntrada, ConflictoSyncDto,
@@ -25,6 +24,7 @@ pub use dto::{
     RevincularEntrada, RolDto, ServicioDto, TarjetaCobroDto, TelefonoCobroDto, TipoLicenciaDto,
     TurnoDto, VentaDto, VinculacionDto, VincularSecundariaEntrada, MAX_BYTES_RESPALDO_FFI,
 };
+pub use dto::{EstadoActualizacionDto, InfoActualizacionDto};
 pub use error::{FfiResult, MipVentaXError};
 pub use nucleo::{
     formatear_cup, generar_clave_bd_hex, parsear_cup, verificar_panic_safety, version_nucleo,

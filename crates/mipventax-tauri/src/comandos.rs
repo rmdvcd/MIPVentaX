@@ -4,7 +4,6 @@
 
 #![allow(clippy::needless_pass_by_value)]
 
-use mipventax_ffi::InfoActualizacionDto;
 use mipventax_ffi::{
     formatear_cup, parsear_cup, verificar_panic_safety, AbrirTurnoEntrada, AnuncioPrincipalDto,
     CerrarTurnoEntrada, ClienteFijoDto, ComandoSyncDto, ConfigHotspotDto, ConfigurarSyncEntrada,
@@ -17,6 +16,7 @@ use mipventax_ffi::{
     ResumenLocalDto, RevincularEntrada, RolDto, ServicioDto, TarjetaCobroDto, TelefonoCobroDto,
     TurnoDto, VentaDto, VinculacionDto, VincularSecundariaEntrada,
 };
+use mipventax_ffi::InfoActualizacionDto;
 use tauri::{AppHandle, Runtime, State};
 
 use crate::estado::{
