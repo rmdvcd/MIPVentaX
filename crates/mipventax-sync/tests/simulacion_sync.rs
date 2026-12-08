@@ -83,9 +83,7 @@ fn sembrar_local_y_producto(
     Ok(prod)
 }
 
-#[allow(clippy::too_many_arguments)]
 fn emparejar_par_tcp(
-    dir: &TempDir,
     ruta_prin: &std::path::Path,
     seed_prin: u8,
     bd_sec: &BaseDatos,
@@ -94,7 +92,6 @@ fn emparejar_par_tcp(
     sec_id: &str,
     ahora: Instante,
 ) -> AppResult<()> {
-    let _ = dir;
     let listener = TcpListener::bind("127.0.0.1:0").map_err(err_tx)?;
     let addr = listener.local_addr().map_err(err_tx)?;
 
@@ -202,9 +199,8 @@ fn canal_cifrado_rechaza_tamper_y_secreto_incorrecto() -> AppResult<()> {
     let id_p_srv = id_p.clone();
     let srv_h = thread::spawn(move || -> AppResult<Vec<u8>> {
         let (s, _) = listener.accept().map_err(err_tx)?;
-        let mut canal = CanalCifrado::handshake_servidor(s, &id_p_srv, "prin-1", |_, _, _| {
-            Ok(vec![secreto])
-        })?;
+        let res_fn = |_: &str, _: &str, _: &str| Ok(vec![secreto]);
+        let mut canal = CanalCifrado::handshake_servidor(s, &id_p_srv, "prin-1", res_fn)?;
         let recibido = canal.recibir_bytes()?;
         canal.enviar_bytes(b"pong-cifrado")?;
         Ok(recibido)
@@ -365,7 +361,7 @@ fn simulacion_completa_copia_inicial_diez_ventas_duplicados_y_aislamiento() -> A
     drop(bd_prin);
 
     let (_, bd_sec) = abrir_bd_temp(&dir, "secundaria.db", 2)?;
-    emparejar_par_tcp(&dir, &ruta_prin, 1, &bd_sec, &loc_a, "prin-1", "sec-a", ahora)?;
+    emparejar_par_tcp(&ruta_prin, 1, &bd_sec, &loc_a, "prin-1", "sec-a", ahora)?;
 
     // SYN-14: la secundaria SOLO recibió `loc-a`, jamás `loc-b`.
     assert!(bd_sec.locales().obtener(&loc_a)?.is_some());
@@ -646,7 +642,14 @@ fn conflictos_mutables_principal_decide_y_lww() -> AppResult<()> {
     let loc = LocalId::parsear("loc-1")?;
     let pid = EntidadId::parsear("prod-pan")?;
     let base = sembrar_local_y_producto(
-        &bd, &loc, "Panadería", &pid, "Pan suave", 2_000, 20_000, ahora,
+        &bd,
+        &loc,
+        "Panadería",
+        &pid,
+        "Pan suave",
+        2_000,
+        20_000,
+        ahora,
     )?;
     let hash_base = hash_entidad_mutable(&base)?;
 
@@ -733,7 +736,8 @@ fn conflictos_mutables_principal_decide_y_lww() -> AppResult<()> {
             .centavos(),
         2_500
     );
-    assert!(!bd.auditoria().listar_por_entidad(&loc, "producto", &pid)?.is_empty());
+    let audit = bd.auditoria().listar_por_entidad(&loc, "producto", &pid)?;
+    assert!(!audit.is_empty());
 
     // 2. Política `LastWriteWins`: gana la marca de tiempo más reciente (t+60s > t+30s).
     let edit_lww = Producto::nuevo(
@@ -907,7 +911,7 @@ fn revocacion_propaga_cierre_remoto_firmado_y_bloquea_secundaria() -> AppResult<
     drop(bd_prin);
 
     let (_, bd_sec) = abrir_bd_temp(&dir, "sec_rev.db", 8)?;
-    emparejar_par_tcp(&dir, &ruta_prin, 7, &bd_sec, &loc, "prin-1", "sec-rev", ahora)?;
+    emparejar_par_tcp(&ruta_prin, 7, &bd_sec, &loc, "prin-1", "sec-rev", ahora)?;
 
     // Principal revoca y programa `CierreRemoto`.
     let bd_p = BaseDatos::abrir_archivo_con_reloj(
