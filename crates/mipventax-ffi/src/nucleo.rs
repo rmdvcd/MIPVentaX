@@ -1496,6 +1496,7 @@ impl MIPVentaXCore {
     // ────────────────────────── VENTAS (`MOD-02`, `DB-06`) ──────────────────────────
 
     /// Registra una venta de forma **idempotente** por `operacion_id` descontando stock atómicamente.
+    #[allow(clippy::too_many_lines)]
     pub async fn registrar_venta(&self, entrada: RegistrarVentaEntrada) -> FfiResult<VentaDto> {
         self.con_estado_operativo(move |st| {
             let loc_id = LocalId::parsear(entrada.local_id)?;
@@ -2300,10 +2301,10 @@ impl MIPVentaXCore {
             let mut endpoints = Vec::new();
             if let Some((dir, port)) = srv_ep {
                 endpoints.push(dir.clone());
-                let lan_ip = detectar_ip_local_probable();
-                let lan_ep = format!("{lan_ip}:{port}");
-                if lan_ep != dir {
-                    endpoints.push(lan_ep);
+                let ip_local = detectar_ip_local_probable();
+                let endpoint_lan = format!("{ip_local}:{port}");
+                if endpoint_lan != dir {
+                    endpoints.push(endpoint_lan);
                 }
             }
             let snap = construir_estado_snapshot(&st.bd, None, false, None, None)?;

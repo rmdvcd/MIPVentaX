@@ -30,6 +30,7 @@ use tempfile::TempDir;
 
 const T0_MS: i64 = 1_796_515_200_000;
 
+#[allow(clippy::needless_pass_by_value)]
 fn err_tx(e: std::io::Error) -> MIPVentaXError {
     MIPVentaXError::SyncTransporte {
         detalle: e.kind().to_string(),
@@ -236,7 +237,7 @@ fn canal_cifrado_rechaza_tamper_y_secreto_incorrecto() -> AppResult<()> {
     // Proxy deja pasar el handshake (2 frames) y corrompe 1 byte del primer frame AEAD.
     let h_proxy = thread::spawn(move || {
         if let (Ok((mut c, _)), Ok(mut s)) = (l_proxy.accept(), TcpStream::connect(a2)) {
-            let mut copy_one = |src: &mut TcpStream, dst: &mut TcpStream, flip: bool| {
+            let copy_one = |src: &mut TcpStream, dst: &mut TcpStream, flip: bool| {
                 let mut lb = [0_u8; 4];
                 if src.read_exact(&mut lb).is_ok() {
                     let n = usize::try_from(u32::from_be_bytes(lb)).unwrap_or(0);
@@ -626,7 +627,9 @@ fn relay_e2ee_reenvia_sin_exponer_datos_en_claro() -> AppResult<()> {
 
     // El relay capturó tráfico no vacío pero JAMÁS contiene el nombre del producto en claro.
     let muestra = relay.muestra_trafico();
-    assert!(!muestra.is_empty());
+    if muestra.is_empty() {
+        return Err(MIPVentaXError::Interno);
+    }
     let aguja = b"LangostaConfidencial999";
     assert!(!muestra.windows(aguja.len()).any(|w| w == aguja));
     relay.detener();
@@ -706,9 +709,8 @@ fn conflictos_mutables_principal_decide_y_lww() -> AppResult<()> {
     // 1. Política `PrincipalDecide`: detecta conflicto, mantiene 30.00 CUP hasta que el dueño decida.
     let ej_pd = mipventax_sync::EjecutorComandos::nuevo(&bd, PoliticaConflicto::PrincipalDecide);
     let ac = ej_pd.aplicar_sobre(&sobre, Rol::Secundaria, Some(&loc), None, ahora)?;
-    let conflicto_id = match ac.estado {
-        mipventax_sync::EstadoAcuse::Conflicto { conflicto_id } => conflicto_id,
-        _ => return Err(MIPVentaXError::Interno),
+    let mipventax_sync::EstadoAcuse::Conflicto { conflicto_id } = ac.estado else {
+        return Err(MIPVentaXError::Interno);
     };
     assert_eq!(listar_conflictos(&bd, true)?.len(), 1);
     assert_eq!(
@@ -737,7 +739,9 @@ fn conflictos_mutables_principal_decide_y_lww() -> AppResult<()> {
         2_500
     );
     let audit = bd.auditoria().listar_por_entidad(&loc, "producto", &pid)?;
-    assert!(!audit.is_empty());
+    if audit.is_empty() {
+        return Err(MIPVentaXError::Interno);
+    }
 
     // 2. Política `LastWriteWins`: gana la marca de tiempo más reciente (t+60s > t+30s).
     let edit_lww = Producto::nuevo(
@@ -780,6 +784,7 @@ fn conflictos_mutables_principal_decide_y_lww() -> AppResult<()> {
 
 /// `test:USR-08` — Secundaria abre turno offline, solicita cierre y solo Principal lo confirma.
 #[test]
+#[allow(clippy::too_many_lines)]
 fn flujo_turno_offline_pendiente_y_confirmacion_principal() -> AppResult<()> {
     let ahora = Instante::desde_epoch_ms(T0_MS)?;
     let bd = abrir_bd_mem(6)?;
@@ -1004,8 +1009,10 @@ fn copia_base_sync_detecta_corrupcion_y_local_ajeno() -> AppResult<()> {
         Some("127.0.0.1:47890"),
         None,
     )?;
-    assert!(BandejaComandos::nueva(&bd)
-        .listar(Some(&loc), Some(EstadoComandoSync::Pendiente))?
-        .is_empty());
+    let bandeja_fin = BandejaComandos::nueva(&bd);
+    let pend = bandeja_fin.listar(Some(&loc), Some(EstadoComandoSync::Pendiente))?;
+    if !pend.is_empty() {
+        return Err(MIPVentaXError::Interno);
+    }
     Ok(())
 }
