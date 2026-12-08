@@ -330,7 +330,7 @@ final class FlujosEstadoYA11yTests: XCTestCase {
     @MainActor
     func testFas13ActualizacionRespaldoPrevioYBloqueoObligatorio() async {
         let repo = RepositorioNucleoFalso()
-        let estado = AppEstado(repo: repo)
+        let estado = AppEstado(puente: repo)
         let okComp = await estado.comprobarActualizacion(
             manifiestoJson: "{\"version\":\"9.9.0\",\"obligatoria\":true}"
         )
@@ -353,7 +353,7 @@ final class FlujosEstadoYA11yTests: XCTestCase {
     @MainActor
     func testFas14OnboardingAyudaYNotificaciones() {
         let repo = RepositorioNucleoFalso()
-        let estado = AppEstado(repo: repo)
+        let estado = AppEstado(puente: repo)
         XCTAssertFalse(estado.onboardingCompletado)
         for _ in 0..<4 {
             estado.avanzarOnboarding(totalPasos: 5)
