@@ -2,6 +2,8 @@
 package cu.mipventax.android.datos
 
 import cu.mipventax.core.AbrirTurnoEntrada
+import cu.mipventax.core.EstadoActualizacionDto
+import cu.mipventax.core.InfoActualizacionDto
 import cu.mipventax.core.AnuncioPrincipalDto
 import cu.mipventax.core.AvisoSyncDto
 import cu.mipventax.core.CerrarTurnoEntrada
@@ -889,7 +891,7 @@ private fun ConflictoSyncDto.aUi() = ConflictoSyncUi(
     resolucion = resolucion?.aUi(),
 )
 
-private fun uniffi.mipventax_ffi.InfoActualizacionDto.aActualizacionUi(): InfoActualizacionUi = InfoActualizacionUi(
+private fun InfoActualizacionDto.aActualizacionUi(): InfoActualizacionUi = InfoActualizacionUi(
     versionActual = versionActual,
     versionDisponible = versionDisponible,
     obligatoria = obligatoria,

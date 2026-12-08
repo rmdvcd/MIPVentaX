@@ -1,6 +1,8 @@
 // UDF ViewModel único y delgado: delega 100 % de las reglas de negocio al `PuenteNucleo` (Rust UniFFI).
 package cu.mipventax.android.estado
 
+import cu.mipventax.android.datos.InfoActualizacionUi
+
 import androidx.compose.runtime.Immutable
 import cu.mipventax.android.datos.AnuncioPrincipalUi
 import cu.mipventax.android.datos.AuditoriaUi
@@ -952,17 +954,20 @@ class AppViewModel(
 
     val actualizacion = MutableStateFlow(InfoActualizacionUi())
 
-    fun comprobarActualizacion(manifiestoJson: String? = null) = lanzar("comprobarActualizacion") {
-        actualizacion.value = repo.comprobarActualizacion(manifiestoJson)
-    }
+    fun comprobarActualizacion(manifiestoJson: String? = null) =
+        lanzarConError("Error al comprobar actualización") {
+            actualizacion.value = puente.comprobarActualizacion(manifiestoJson)
+        }
 
-    fun instalarActualizacion() = lanzar("instalarActualizacion") {
-        actualizacion.value = repo.instalarActualizacion()
-    }
+    fun instalarActualizacion() =
+        lanzarConError("Error al instalar actualización") {
+            actualizacion.value = puente.instalarActualizacion()
+        }
 
-    fun reiniciarTrasActualizar() = lanzar("reiniciarTrasActualizar") {
-        actualizacion.value = repo.reiniciarTrasActualizar()
-    }
+    fun reiniciarTrasActualizar() =
+        lanzarConError("Error al reiniciar tras actualizar") {
+            actualizacion.value = puente.reiniciarTrasActualizar()
+        }
 
     override fun close() {
         scope.cancel()

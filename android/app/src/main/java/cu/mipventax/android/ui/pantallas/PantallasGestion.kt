@@ -1,6 +1,8 @@
 // MOD-09, MOD-10, MOD-11, Multi-local — Registros, Pago electrónico, Perfil y Locales.
 package cu.mipventax.android.ui.pantallas
 
+import cu.mipventax.android.datos.EstadoActualizacionUi
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
