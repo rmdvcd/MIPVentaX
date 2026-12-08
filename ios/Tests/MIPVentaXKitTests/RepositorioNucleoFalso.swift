@@ -769,8 +769,242 @@ public actor RepositorioNucleoFalso: PuenteNucleo {
         )
     }
 
+    private var estadoSyncActual = EstadoSyncUi(clavePublicaLocalHex: String(repeating: "1f", count: 32))
+    private var bandejaSyncLista: [ComandoSyncUi] = []
+    private var conflictosSyncLista: [ConflictoSyncUi] = []
+
     public func listarAuditoria(localId: String) async throws -> [AuditoriaUi] {
         auditoria.filter { $0.localId == localId }
+    }
+
+    public func confirmarCierreTurno(localId: String, turnoId: String, confirmadoPor: String) async throws -> TurnoUi {
+        guard let idx = turnos.firstIndex(where: { $0.localId == localId && $0.id == turnoId }) else {
+            throw ExcepcionNucleoUi(error: ErrorUi(code: "MVX-NEG-404", categoria: "negocio", mensaje: "Turno no encontrado"))
+        }
+        let orig = turnos[idx]
+        let cerrado = TurnoUi(
+            id: orig.id,
+            localId: orig.localId,
+            estado: .cerrado,
+            abiertoEnMs: orig.abiertoEnMs,
+            abiertoPor: orig.abiertoPor,
+            cerradoEnMs: ahoraMs,
+            cerradoPor: confirmadoPor,
+            fondoInicialCentavos: orig.fondoInicialCentavos,
+            totalContadoCentavos: orig.totalContadoCentavos,
+            efectivoEsperadoCentavos: orig.efectivoEsperadoCentavos
+        )
+        turnos[idx] = cerrado
+        return cerrado
+    }
+
+    public func estadoSync() async throws -> EstadoSyncUi {
+        EstadoSyncUi(
+            aviso: estadoSyncActual.aviso,
+            pendientes: Int64(bandejaSyncLista.filter { $0.estado == .pendiente }.count),
+            enviados: Int64(bandejaSyncLista.filter { $0.estado == .enviado }.count),
+            aplicados: Int64(bandejaSyncLista.filter { $0.estado == .aplicado }.count),
+            rechazados: Int64(bandejaSyncLista.filter { $0.estado == .rechazado }.count),
+            conflictosPendientes: Int64(conflictosSyncLista.filter { $0.resolucion == nil }.count),
+            turnosPorConfirmar: Int64(turnos.filter { $0.estado == .pendienteConfirmacionCierre }.count),
+            transportePreferido: estadoSyncActual.transportePreferido,
+            politicaConflicto: estadoSyncActual.politicaConflicto,
+            servidorActivo: estadoSyncActual.servidorActivo,
+            direccionServidor: estadoSyncActual.direccionServidor,
+            direccionRemota: estadoSyncActual.direccionRemota,
+            relayUrl: estadoSyncActual.relayUrl,
+            relaySala: estadoSyncActual.relaySala,
+            clavePublicaLocalHex: estadoSyncActual.clavePublicaLocalHex,
+            ultimoSyncEnMs: estadoSyncActual.ultimoSyncEnMs,
+            ultimoMensaje: estadoSyncActual.ultimoMensaje,
+            emparejado: estadoSyncActual.emparejado
+        )
+    }
+
+    public func configurarSync(
+        transporte: ModoTransporteUi,
+        politica: PoliticaConflictoUi,
+        relayUrl: String?,
+        relaySala: String?
+    ) async throws -> EstadoSyncUi {
+        let salaFinal = relaySala ?? (relayUrl != nil ? String(repeating: "a1b2c3d4", count: 8) : nil)
+        estadoSyncActual = EstadoSyncUi(
+            aviso: estadoSyncActual.aviso,
+            transportePreferido: transporte,
+            politicaConflicto: politica,
+            servidorActivo: estadoSyncActual.servidorActivo,
+            direccionServidor: estadoSyncActual.direccionServidor,
+            direccionRemota: estadoSyncActual.direccionRemota,
+            relayUrl: relayUrl,
+            relaySala: salaFinal,
+            clavePublicaLocalHex: estadoSyncActual.clavePublicaLocalHex,
+            ultimoSyncEnMs: estadoSyncActual.ultimoSyncEnMs,
+            ultimoMensaje: estadoSyncActual.ultimoMensaje,
+            emparejado: estadoSyncActual.emparejado
+        )
+        return try await estadoSync()
+    }
+
+    public func iniciarServidorSync(puertoTcp: UInt16, puertoUdp: UInt16) async throws -> EstadoSyncUi {
+        _ = puertoUdp
+        estadoSyncActual = EstadoSyncUi(
+            aviso: .esperandoPares,
+            transportePreferido: estadoSyncActual.transportePreferido,
+            politicaConflicto: estadoSyncActual.politicaConflicto,
+            servidorActivo: true,
+            direccionServidor: "172.20.10.1:\(puertoTcp)",
+            direccionRemota: estadoSyncActual.direccionRemota,
+            relayUrl: estadoSyncActual.relayUrl,
+            relaySala: estadoSyncActual.relaySala,
+            clavePublicaLocalHex: estadoSyncActual.clavePublicaLocalHex,
+            ultimoSyncEnMs: estadoSyncActual.ultimoSyncEnMs,
+            ultimoMensaje: "Receptor LAN activo.",
+            emparejado: estadoSyncActual.emparejado
+        )
+        return try await estadoSync()
+    }
+
+    public func detenerServidorSync() async throws -> EstadoSyncUi {
+        estadoSyncActual = EstadoSyncUi(
+            aviso: .sinConexion,
+            transportePreferido: estadoSyncActual.transportePreferido,
+            politicaConflicto: estadoSyncActual.politicaConflicto,
+            servidorActivo: false,
+            direccionServidor: nil,
+            direccionRemota: estadoSyncActual.direccionRemota,
+            relayUrl: estadoSyncActual.relayUrl,
+            relaySala: estadoSyncActual.relaySala,
+            clavePublicaLocalHex: estadoSyncActual.clavePublicaLocalHex,
+            ultimoSyncEnMs: estadoSyncActual.ultimoSyncEnMs,
+            ultimoMensaje: "Receptor detenido.",
+            emparejado: estadoSyncActual.emparejado
+        )
+        return try await estadoSync()
+    }
+
+    public func generarQrVinculacion(localId: String, ttlSegundos: UInt32) async throws -> QrVinculacionUi {
+        let loc = locales.first(where: { $0.id == localId }) ?? locales[0]
+        return QrVinculacionUi(
+            qrTexto: "MVXSYNC1:{\"v\":1,\"local_id\":\"\(loc.id)\"}",
+            localId: loc.id,
+            localNombre: loc.nombre,
+            tokenResumen: "9e9e9e9e",
+            endpoints: [estadoSyncActual.direccionServidor ?? "172.20.10.1:47832"],
+            relayUrl: estadoSyncActual.relayUrl,
+            relaySala: estadoSyncActual.relaySala,
+            emitidoEnMs: ahoraMs,
+            expiraEnMs: ahoraMs + Int64(ttlSegundos) * 1_000
+        )
+    }
+
+    public func vincularConQr(qrTexto: String, nombreEmpleado: String?) async throws -> EstadoSyncUi {
+        _ = nombreEmpleado
+        guard qrTexto.hasPrefix("MVXSYNC1:") else {
+            throw ExcepcionNucleoUi(error: ErrorUi(code: "MVX-SYN-001", categoria: "validacion", mensaje: "QR inválido"))
+        }
+        estadoSyncActual = EstadoSyncUi(
+            aviso: .sinConexion,
+            transportePreferido: estadoSyncActual.transportePreferido,
+            politicaConflicto: estadoSyncActual.politicaConflicto,
+            servidorActivo: false,
+            direccionServidor: nil,
+            direccionRemota: "172.20.10.1:47832",
+            relayUrl: estadoSyncActual.relayUrl,
+            relaySala: estadoSyncActual.relaySala,
+            clavePublicaLocalHex: estadoSyncActual.clavePublicaLocalHex,
+            ultimoSyncEnMs: ahoraMs,
+            ultimoMensaje: "Emparejado con QR.",
+            emparejado: true
+        )
+        return try await estadoSync()
+    }
+
+    public func sincronizarAhora(direccionOpcional: String?, forzarCopiaBase: Bool) async throws -> ResultadoSyncUi {
+        _ = direccionOpcional
+        estadoSyncActual = EstadoSyncUi(
+            aviso: .alDia,
+            transportePreferido: estadoSyncActual.transportePreferido,
+            politicaConflicto: estadoSyncActual.politicaConflicto,
+            servidorActivo: estadoSyncActual.servidorActivo,
+            direccionServidor: estadoSyncActual.direccionServidor,
+            direccionRemota: estadoSyncActual.direccionRemota,
+            relayUrl: estadoSyncActual.relayUrl,
+            relaySala: estadoSyncActual.relaySala,
+            clavePublicaLocalHex: estadoSyncActual.clavePublicaLocalHex,
+            ultimoSyncEnMs: ahoraMs,
+            ultimoMensaje: "Al día.",
+            emparejado: estadoSyncActual.emparejado
+        )
+        return ResultadoSyncUi(
+            enviadosAplicados: 0,
+            enviadosDuplicados: 0,
+            conflictosDetectados: 0,
+            enviadosRechazados: 0,
+            recibidosAplicados: 0,
+            copiaBaseAplicada: forzarCopiaBase,
+            cierreRemotoAplicado: false,
+            peerDispositivoId: "principal-falso",
+            localId: locales.first?.id ?? "",
+            finalizadoEnMs: ahoraMs
+        )
+    }
+
+    public func descubrirPrincipalesSync(puertoUdp: UInt16, timeoutMs: UInt32) async throws -> [AnuncioPrincipalUi] {
+        _ = (puertoUdp, timeoutMs)
+        return []
+    }
+
+    public func prepararHotspotSync(ssidOpcional: String?) async throws -> ConfigHotspotUi {
+        let ssid = (ssidOpcional?.isEmpty == false) ? (ssidOpcional ?? "MIPVentaX-Local") : "MIPVentaX-Local"
+        return ConfigHotspotUi(
+            plataforma: "ios",
+            esProgramatico: false,
+            ssid: ssid,
+            claveWpa2: "Mvx7Kp4Qn9Tz",
+            mecanismo: "iOS Compartir Internet asistido (Personal Hotspot)",
+            pasos: ["Abre Ajustes > Compartir Internet.", "Activa Permitir a otros conectarse."]
+        )
+    }
+
+    public func listarBandejaSync(localId: String?, estadoFiltro: EstadoComandoSyncUi?) async throws -> [ComandoSyncUi] {
+        bandejaSyncLista.filter {
+            (localId == nil || $0.localId == localId) && (estadoFiltro == nil || $0.estado == estadoFiltro)
+        }
+    }
+
+    public func listarConflictosSync(soloPendientes: Bool) async throws -> [ConflictoSyncUi] {
+        soloPendientes ? conflictosSyncLista.filter { $0.resolucion == nil } : conflictosSyncLista
+    }
+
+    public func resolverConflictoSync(
+        conflictoId: String,
+        resolucion: ResolucionConflictoUi,
+        autor: String
+    ) async throws -> ConflictoSyncUi {
+        _ = autor
+        guard let idx = conflictosSyncLista.firstIndex(where: { $0.id == conflictoId }) else {
+            throw ExcepcionNucleoUi(error: ErrorUi(code: "MVX-NEG-404", categoria: "negocio", mensaje: "Conflicto no encontrado"))
+        }
+        let orig = conflictosSyncLista[idx]
+        let actualizado = ConflictoSyncUi(
+            id: orig.id,
+            localId: orig.localId,
+            huellaComando: orig.huellaComando,
+            tipoEntidad: orig.tipoEntidad,
+            entidadId: orig.entidadId,
+            descripcion: orig.descripcion,
+            origenDispositivoId: orig.origenDispositivoId,
+            valorPrincipalJson: orig.valorPrincipalJson,
+            valorSecundariaJson: orig.valorSecundariaJson,
+            detectadoEnMs: orig.detectadoEnMs,
+            resolucion: resolucion
+        )
+        conflictosSyncLista[idx] = actualizado
+        return actualizado
+    }
+
+    public func enviarCierreRemoto(dispositivoId: String, motivo: String, revocarAcceso: Bool) async throws {
+        _ = (dispositivoId, motivo, revocarAcceso)
     }
 
     nonisolated public func cerrar() {}

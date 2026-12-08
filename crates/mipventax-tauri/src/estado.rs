@@ -17,6 +17,8 @@ pub const EVENTO_VENTA: &str = "mipventax://venta-registrada";
 pub const EVENTO_LICENCIA: &str = "mipventax://licencia-actualizada";
 /// Nombre de evento cuando finaliza una exportación o importación de respaldo `.mipventax`.
 pub const EVENTO_RESPALDO: &str = "mipventax://respaldo-completado";
+/// Nombre de evento cuando cambia el estado de sincronización o se completa un ciclo (`SYN-12`).
+pub const EVENTO_SYNC: &str = "mipventax://sync-actualizada";
 
 /// Estado único registrado en `tauri::Builder::manage(EstadoApp::nuevo(core))`.
 ///

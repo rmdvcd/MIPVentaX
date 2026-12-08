@@ -2,11 +2,16 @@
 package cu.mipventax.android.estado
 
 import androidx.compose.runtime.Immutable
+import cu.mipventax.android.datos.AnuncioPrincipalUi
 import cu.mipventax.android.datos.AuditoriaUi
 import cu.mipventax.android.datos.ClienteUi
+import cu.mipventax.android.datos.ComandoSyncUi
+import cu.mipventax.android.datos.ConfigHotspotUi
+import cu.mipventax.android.datos.ConflictoSyncUi
 import cu.mipventax.android.datos.ConsolidadoUi
 import cu.mipventax.android.datos.DenominacionConteoUi
 import cu.mipventax.android.datos.ErrorUi
+import cu.mipventax.android.datos.EstadoSyncUi
 import cu.mipventax.android.datos.ExcepcionNucleoUi
 import cu.mipventax.android.datos.InfoUi
 import cu.mipventax.android.datos.InsumoUi
@@ -15,14 +20,18 @@ import cu.mipventax.android.datos.LicenciaUi
 import cu.mipventax.android.datos.LineaVentaReq
 import cu.mipventax.android.datos.LocalUi
 import cu.mipventax.android.datos.MetodoPagoUi
+import cu.mipventax.android.datos.ModoTransporteUi
 import cu.mipventax.android.datos.ModoUsoUi
 import cu.mipventax.android.datos.NivelToast
 import cu.mipventax.android.datos.OrdenRetenidaUi
 import cu.mipventax.android.datos.PerfilUi
+import cu.mipventax.android.datos.PoliticaConflictoUi
 import cu.mipventax.android.datos.PrecioHistoricoUi
 import cu.mipventax.android.datos.PreferenciaTema
 import cu.mipventax.android.datos.ProductoUi
 import cu.mipventax.android.datos.PuenteNucleo
+import cu.mipventax.android.datos.QrVinculacionUi
+import cu.mipventax.android.datos.ResolucionConflictoUi
 import cu.mipventax.android.datos.RespaldoUi
 import cu.mipventax.android.datos.ResumenLocalUi
 import cu.mipventax.android.datos.RolUi
@@ -65,6 +74,12 @@ data class EstadoAppUi(
     val periodoDias: Int = 30,
     val info: InfoUi? = null,
     val licencia: LicenciaUi? = null,
+    val estadoSync: EstadoSyncUi = EstadoSyncUi(),
+    val bandejaSync: List<ComandoSyncUi> = emptyList(),
+    val conflictosSync: List<ConflictoSyncUi> = emptyList(),
+    val qrSync: QrVinculacionUi? = null,
+    val hotspotSync: ConfigHotspotUi? = null,
+    val anunciosSync: List<AnuncioPrincipalUi> = emptyList(),
     val locales: List<LocalUi> = emptyList(),
     val vinculaciones: List<VinculacionUi> = emptyList(),
     val localActivo: SeleccionLocalUi = SeleccionLocalUi.TodosLosLocales,
@@ -194,12 +209,18 @@ class AppViewModel(
         } else {
             emptyList()
         }
+        val estadoSync = runCatching { puente.estadoSync() }.getOrDefault(EstadoSyncUi())
+        val bandejaSync = runCatching { puente.listarBandejaSync(null, null) }.getOrDefault(emptyList())
+        val conflictosSync = runCatching { puente.listarConflictosSync(true) }.getOrDefault(emptyList())
         val locId = st.localOperativoId
         if (locId == null || st.accesoRevocado) {
             _estado.update {
                 it.copy(
                     consolidado = consolidado,
                     vinculaciones = vinculaciones,
+                    estadoSync = estadoSync,
+                    bandejaSync = bandejaSync,
+                    conflictosSync = conflictosSync,
                     resumen = null,
                     turnoAbierto = null,
                     turnos = emptyList(),
@@ -233,6 +254,9 @@ class AppViewModel(
             it.copy(
                 consolidado = consolidado,
                 vinculaciones = vinculaciones,
+                estadoSync = estadoSync,
+                bandejaSync = bandejaSync,
+                conflictosSync = conflictosSync,
                 resumen = resumen,
                 turnoAbierto = turnoAbierto,
                 turnos = turnos,
@@ -798,6 +822,99 @@ class AppViewModel(
     fun cerrarToast(id: String) {
         _estado.update { it.copy(toasts = it.toasts.filterNot { t -> t.id == id }) }
     }
+
+    fun configurarSync(
+        transporte: ModoTransporteUi,
+        politica: PoliticaConflictoUi,
+        relayUrl: String?,
+        relaySala: String?,
+    ) = lanzarConError("Error al guardar sincronización") {
+        val est = puente.configurarSync(
+            transporte,
+            politica,
+            relayUrl?.trim()?.ifEmpty { null },
+            relaySala?.trim()?.ifEmpty { null },
+        )
+        _estado.update { it.copy(estadoSync = est) }
+        notificar(NivelToast.EXITO, "Preferencias guardadas", "Transporte y política actualizados.")
+    }
+
+    fun alternarServidorSync() = lanzarConError("Error en receptor LAN") {
+        val activo = _estado.value.estadoSync.servidorActivo
+        val est = if (activo) {
+            puente.detenerServidorSync()
+        } else {
+            puente.iniciarServidorSync(47832, 47831)
+        }
+        _estado.update { it.copy(estadoSync = est) }
+        val msg = if (est.servidorActivo) {
+            est.direccionServidor?.let { "Escuchando en $it" } ?: "Listo para pares."
+        } else {
+            "Receptor detenido."
+        }
+        notificar(NivelToast.INFO, if (est.servidorActivo) "Receptor activo" else "Receptor detenido", msg)
+    }
+
+    fun generarQrVinculacion(localId: String) = lanzarConError("Error al generar QR") {
+        val qr = puente.generarQrVinculacion(localId, 900)
+        _estado.update { it.copy(qrSync = qr) }
+        notificar(NivelToast.EXITO, "QR generado", "Válido durante 15 minutos.")
+    }
+
+    fun prepararHotspotSync(ssidOpcional: String?) = lanzarConError("Error al preparar hotspot") {
+        val cfg = puente.prepararHotspotSync(ssidOpcional?.trim()?.ifEmpty { null })
+        _estado.update { it.copy(hotspotSync = cfg) }
+        notificar(NivelToast.INFO, "Guía de hotspot lista", "SSID sugerido: ${cfg.ssid}")
+    }
+
+    fun vincularConQr(qrTexto: String, nombreEmpleado: String?) = lanzarConError("QR inválido") {
+        puente.vincularConQr(qrTexto.trim(), nombreEmpleado?.trim()?.ifEmpty { null })
+        cargarTodoSuspend()
+        notificar(NivelToast.EXITO, "Dispositivo emparejado", "Pulsa sincronizar para bajar la copia.")
+    }
+
+    fun descubrirPrincipalesSync() = lanzarConError("Error al buscar en red") {
+        val lista = puente.descubrirPrincipalesSync(47831, 600)
+        _estado.update { it.copy(anunciosSync = lista) }
+        if (lista.isEmpty()) {
+            notificar(NivelToast.INFO, "Sin resultados", "Asegúrate de compartir Wi-Fi o hotspot.")
+        }
+    }
+
+    fun sincronizarAhora(direccionOpcional: String?, forzarCopia: Boolean) =
+        lanzarConError("Error de sincronización") {
+            val res = puente.sincronizarAhora(direccionOpcional?.trim()?.ifEmpty { null }, forzarCopia)
+            cargarTodoSuspend()
+            if (res.cierreRemotoAplicado) {
+                notificar(
+                    NivelToast.ERROR,
+                    "Acceso revocado",
+                    "El dispositivo principal ordenó cerrar y bloquear esta sesión.",
+                )
+            } else {
+                notificar(
+                    NivelToast.EXITO,
+                    "Sincronización completada",
+                    "Enviados: ${res.enviadosAplicados} · Recibidos: ${res.recibidosAplicados}",
+                )
+            }
+        }
+
+    fun resolverConflictoSync(conflictoId: String, resolucion: ResolucionConflictoUi) =
+        lanzarConError("Error al resolver conflicto") {
+            val autor = _estado.value.perfil?.nombre?.ifBlank { "Principal" } ?: "Principal"
+            puente.resolverConflictoSync(conflictoId, resolucion, autor)
+            cargarTodoSuspend()
+            notificar(NivelToast.EXITO, "Conflicto resuelto", "Decisión registrada en auditoría.")
+        }
+
+    fun confirmarCierreTurno(localId: String, turnoId: String) =
+        lanzarConError("Error al confirmar cierre") {
+            val autor = _estado.value.perfil?.nombre?.ifBlank { "Principal" } ?: "Principal"
+            puente.confirmarCierreTurno(localId, turnoId, autor)
+            cargarTodoSuspend()
+            notificar(NivelToast.EXITO, "Turno cerrado", "Confirmación encolada para la secundaria.")
+        }
 
     private fun lanzarConError(contexto: String? = null, bloque: suspend () -> Unit) {
         scope.launch {

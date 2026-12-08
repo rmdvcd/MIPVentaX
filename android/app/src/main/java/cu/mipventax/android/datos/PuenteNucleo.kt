@@ -109,4 +109,32 @@ interface PuenteNucleo : Closeable {
     suspend fun exportarRespaldoArchivo(rutaDestino: String, contrasena: String): RespaldoUi
     suspend fun importarRespaldoArchivo(rutaOrigen: String, contrasena: String?): RespaldoUi
     suspend fun listarAuditoria(localId: String): List<AuditoriaUi>
+
+    // Sincronización (`MOD-14`, `SYN-01..15`, `USR-08`)
+    suspend fun confirmarCierreTurno(localId: String, turnoId: String, confirmadoPor: String): TurnoUi
+    suspend fun estadoSync(): EstadoSyncUi
+    suspend fun configurarSync(
+        transporte: ModoTransporteUi,
+        politica: PoliticaConflictoUi,
+        relayUrl: String?,
+        relaySala: String?,
+    ): EstadoSyncUi
+    suspend fun iniciarServidorSync(puertoTcp: Int = 47832, puertoUdp: Int = 47831): EstadoSyncUi
+    suspend fun detenerServidorSync(): EstadoSyncUi
+    suspend fun generarQrVinculacion(localId: String, ttlSegundos: Int = 900): QrVinculacionUi
+    suspend fun vincularConQr(qrTexto: String, nombreEmpleado: String?): EstadoSyncUi
+    suspend fun sincronizarAhora(direccionOpcional: String? = null, forzarCopiaBase: Boolean = false): ResultadoSyncUi
+    suspend fun descubrirPrincipalesSync(puertoUdp: Int = 47831, timeoutMs: Int = 800): List<AnuncioPrincipalUi>
+    suspend fun prepararHotspotSync(ssidOpcional: String? = null): ConfigHotspotUi
+    suspend fun listarBandejaSync(
+        localId: String? = null,
+        estadoFiltro: EstadoComandoSyncUi? = null,
+    ): List<ComandoSyncUi>
+    suspend fun listarConflictosSync(soloPendientes: Boolean = true): List<ConflictoSyncUi>
+    suspend fun resolverConflictoSync(
+        conflictoId: String,
+        resolucion: ResolucionConflictoUi,
+        autor: String,
+    ): ConflictoSyncUi
+    suspend fun enviarCierreRemoto(dispositivoId: String, motivo: String, revocarAcceso: Boolean)
 }

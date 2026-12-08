@@ -1,11 +1,18 @@
 package cu.mipventax.android
 
+import cu.mipventax.android.datos.AnuncioPrincipalUi
 import cu.mipventax.android.datos.AuditoriaUi
+import cu.mipventax.android.datos.AvisoSyncUi
 import cu.mipventax.android.datos.ClienteUi
+import cu.mipventax.android.datos.ComandoSyncUi
+import cu.mipventax.android.datos.ConfigHotspotUi
+import cu.mipventax.android.datos.ConflictoSyncUi
 import cu.mipventax.android.datos.ConsolidadoUi
 import cu.mipventax.android.datos.DenominacionConteoUi
 import cu.mipventax.android.datos.DetalleVentaUi
 import cu.mipventax.android.datos.ErrorUi
+import cu.mipventax.android.datos.EstadoComandoSyncUi
+import cu.mipventax.android.datos.EstadoSyncUi
 import cu.mipventax.android.datos.EstadoTurnoUi
 import cu.mipventax.android.datos.ExcepcionNucleoUi
 import cu.mipventax.android.datos.InfoUi
@@ -14,13 +21,18 @@ import cu.mipventax.android.datos.LicenciaUi
 import cu.mipventax.android.datos.LineaVentaReq
 import cu.mipventax.android.datos.LocalUi
 import cu.mipventax.android.datos.MetodoPagoUi
+import cu.mipventax.android.datos.ModoTransporteUi
 import cu.mipventax.android.datos.ModoUsoUi
 import cu.mipventax.android.datos.PerfilUi
+import cu.mipventax.android.datos.PoliticaConflictoUi
 import cu.mipventax.android.datos.PrecioHistoricoUi
 import cu.mipventax.android.datos.ProductoUi
 import cu.mipventax.android.datos.PuenteNucleo
+import cu.mipventax.android.datos.QrVinculacionUi
+import cu.mipventax.android.datos.ResolucionConflictoUi
 import cu.mipventax.android.datos.RespaldoUi
 import cu.mipventax.android.datos.ResultadoProductoUi
+import cu.mipventax.android.datos.ResultadoSyncUi
 import cu.mipventax.android.datos.ResumenLocalUi
 import cu.mipventax.android.datos.RolUi
 import cu.mipventax.android.datos.SeleccionLocalUi
@@ -505,7 +517,149 @@ class RepositorioNucleoFalso(
     override suspend fun importarRespaldoArchivo(rutaOrigen: String, contrasena: String?): RespaldoUi =
         RespaldoUi("respaldo.mipventax", "Respaldo restaurado correctamente.", 4096L, locales.size.toLong(), emptyList())
 
+    private var estadoSyncActual = EstadoSyncUi(clavePublicaLocalHex = "1f".repeat(32))
+    private val bandejaSyncLista = mutableListOf<ComandoSyncUi>()
+    private val conflictosSyncLista = mutableListOf<ConflictoSyncUi>()
+
     override suspend fun listarAuditoria(localId: String) = auditoria.filter { it.localId == localId }
+
+    override suspend fun confirmarCierreTurno(
+        localId: String,
+        turnoId: String,
+        confirmadoPor: String,
+    ): TurnoUi {
+        val idx = turnos.indexOfFirst { it.localId == localId && it.id == turnoId }
+        if (idx < 0) throw ExcepcionNucleoUi(ErrorUi("MVX-NEG-404", "negocio", "Turno no encontrado"))
+        val cerrado = turnos[idx].copy(
+            estado = EstadoTurnoUi.CERRADO,
+            cerradoEnMs = ahoraMs,
+            cerradoPor = confirmadoPor,
+        )
+        turnos[idx] = cerrado
+        return cerrado
+    }
+
+    override suspend fun estadoSync(): EstadoSyncUi = estadoSyncActual.copy(
+        pendientes = bandejaSyncLista.count { it.estado == EstadoComandoSyncUi.PENDIENTE }.toLong(),
+        aplicados = bandejaSyncLista.count { it.estado == EstadoComandoSyncUi.APLICADO }.toLong(),
+        conflictosPendientes = conflictosSyncLista.count { it.resolucion == null }.toLong(),
+        turnosPorConfirmar = turnos.count { it.estado == EstadoTurnoUi.PENDIENTE_CONFIRMACION_CIERRE }.toLong(),
+    )
+
+    override suspend fun configurarSync(
+        transporte: ModoTransporteUi,
+        politica: PoliticaConflictoUi,
+        relayUrl: String?,
+        relaySala: String?,
+    ): EstadoSyncUi {
+        estadoSyncActual = estadoSyncActual.copy(
+            transportePreferido = transporte,
+            politicaConflicto = politica,
+            relayUrl = relayUrl,
+            relaySala = relaySala ?: relayUrl?.let { "a1b2c3d4".repeat(8) },
+        )
+        return estadoSync()
+    }
+
+    override suspend fun iniciarServidorSync(puertoTcp: Int, puertoUdp: Int): EstadoSyncUi {
+        estadoSyncActual = estadoSyncActual.copy(
+            aviso = AvisoSyncUi.ESPERANDO_PARES,
+            servidorActivo = true,
+            direccionServidor = "192.168.43.1:$puertoTcp",
+        )
+        return estadoSync()
+    }
+
+    override suspend fun detenerServidorSync(): EstadoSyncUi {
+        estadoSyncActual = estadoSyncActual.copy(
+            aviso = AvisoSyncUi.SIN_CONEXION,
+            servidorActivo = false,
+            direccionServidor = null,
+        )
+        return estadoSync()
+    }
+
+    override suspend fun generarQrVinculacion(localId: String, ttlSegundos: Int): QrVinculacionUi {
+        val loc = locales.firstOrNull { it.id == localId } ?: locales.first()
+        val ep = estadoSyncActual.direccionServidor ?: "192.168.43.1:47832"
+        return QrVinculacionUi(
+            qrTexto = "MVXSYNC1:{\"v\":1,\"local_id\":\"${loc.id}\"}",
+            localId = loc.id,
+            localNombre = loc.nombre,
+            tokenResumen = "9e9e9e9e",
+            endpoints = listOf(ep),
+            relayUrl = estadoSyncActual.relayUrl,
+            relaySala = estadoSyncActual.relaySala,
+            emitidoEnMs = ahoraMs,
+            expiraEnMs = ahoraMs + ttlSegundos * 1000L,
+        )
+    }
+
+    override suspend fun vincularConQr(qrTexto: String, nombreEmpleado: String?): EstadoSyncUi {
+        if (!qrTexto.startsWith("MVXSYNC1:")) {
+            throw ExcepcionNucleoUi(ErrorUi("MVX-SYN-001", "validacion", "QR inválido"))
+        }
+        estadoSyncActual = estadoSyncActual.copy(emparejado = true, direccionRemota = "192.168.43.1:47832")
+        return estadoSync()
+    }
+
+    override suspend fun sincronizarAhora(
+        direccionOpcional: String?,
+        forzarCopiaBase: Boolean,
+    ): ResultadoSyncUi {
+        estadoSyncActual = estadoSyncActual.copy(aviso = AvisoSyncUi.AL_DIA, ultimoSyncEnMs = ahoraMs)
+        return ResultadoSyncUi(
+            enviadosAplicados = 0L,
+            enviadosDuplicados = 0L,
+            conflictosDetectados = 0L,
+            enviadosRechazados = 0L,
+            recibidosAplicados = 0L,
+            copiaBaseAplicada = forzarCopiaBase,
+            cierreRemotoAplicado = false,
+            peerDispositivoId = "principal-falso",
+            localId = locales.firstOrNull()?.id ?: "",
+            finalizadoEnMs = ahoraMs,
+        )
+    }
+
+    override suspend fun descubrirPrincipalesSync(puertoUdp: Int, timeoutMs: Int): List<AnuncioPrincipalUi> =
+        emptyList()
+
+    override suspend fun prepararHotspotSync(ssidOpcional: String?): ConfigHotspotUi {
+        val ssid = ssidOpcional?.ifBlank { null } ?: "MIPVentaX-Local"
+        return ConfigHotspotUi(
+            plataforma = "android",
+            esProgramatico = true,
+            ssid = ssid,
+            claveWpa2 = "Mvx7Kp4Qn9Tz",
+            mecanismo = "Android WifiManager LocalOnlyHotspot",
+            pasos = listOf("Activa Zona Wi-Fi portátil.", "Conecta las cajas secundarias."),
+        )
+    }
+
+    override suspend fun listarBandejaSync(
+        localId: String?,
+        estadoFiltro: EstadoComandoSyncUi?,
+    ): List<ComandoSyncUi> = bandejaSyncLista.filter {
+        (localId == null || it.localId == localId) && (estadoFiltro == null || it.estado == estadoFiltro)
+    }
+
+    override suspend fun listarConflictosSync(soloPendientes: Boolean): List<ConflictoSyncUi> =
+        if (soloPendientes) conflictosSyncLista.filter { it.resolucion == null } else conflictosSyncLista.toList()
+
+    override suspend fun resolverConflictoSync(
+        conflictoId: String,
+        resolucion: ResolucionConflictoUi,
+        autor: String,
+    ): ConflictoSyncUi {
+        val idx = conflictosSyncLista.indexOfFirst { it.id == conflictoId }
+        if (idx < 0) throw ExcepcionNucleoUi(ErrorUi("MVX-NEG-404", "negocio", "Conflicto no encontrado"))
+        val res = conflictosSyncLista[idx].copy(resolucion = resolucion)
+        conflictosSyncLista[idx] = res
+        return res
+    }
+
+    override suspend fun enviarCierreRemoto(dispositivoId: String, motivo: String, revocarAcceso: Boolean) = Unit
 
     override fun close() = Unit
 }

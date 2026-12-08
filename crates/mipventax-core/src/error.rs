@@ -382,6 +382,49 @@ pub enum MIPVentaXError {
         max_bytes: usize,
     },
 
+    /// Código QR de vinculación malformado, expirado o con firma inválida (`SYN-05`).
+    #[error(
+        "El código QR de vinculación es inválido o ya expiró. Pide uno nuevo al dispositivo principal."
+    )]
+    SyncQrInvalido,
+
+    /// Fallo en el apretón de manos autenticado de sincronización (`SYN-05`, `SEC-04`).
+    #[error("No se pudo autenticar el canal cifrado de sincronización.")]
+    SyncHandshakeFallido,
+
+    /// Trama TCP de sincronización corrupta, alterada o fuera de secuencia (`SYN-06`, `SEC-04`).
+    #[error("Se detectó una trama corrupta o alterada; la sesión fue cerrada por seguridad.")]
+    SyncFrameInvalido,
+
+    /// Fallo transitorio de transporte TCP, UDP o relay (`SYN-01..04`, `SYN-09`).
+    #[error("No se pudo conectar para sincronizar ({detalle}).")]
+    SyncTransporte {
+        /// Descripción breve sin secretos ni PII.
+        detalle: String,
+    },
+
+    /// Comando de sincronización con carga útil inválida o desconocida (`SYN-07`, `SYN-08`).
+    #[error("El comando de sincronización no es válido ({detalle}).")]
+    SyncComandoInvalido {
+        /// Motivo legible del rechazo.
+        detalle: String,
+    },
+
+    /// Conflicto sobre campo mutable pendiente de decisión del Principal (`SYN-13`).
+    #[error("Existe un conflicto de sincronización pendiente de revisión en el Principal.")]
+    SyncConflictoPendiente,
+
+    /// Copia inicial cifrada de sincronización corrupta, ajena o inválida (`SYN-10`).
+    #[error("La copia inicial de sincronización está dañada o no corresponde a este local.")]
+    SyncCopiaBaseInvalida,
+
+    /// Sesión cerrada por orden `CierreRemoto` o revocación del Principal (`SYN-11`, `SEC-11`).
+    #[error("El dispositivo principal ordenó cerrar esta sesión ({motivo}).")]
+    SyncCierreRemoto {
+        /// Motivo informado por el dispositivo principal.
+        motivo: String,
+    },
+
     /// Error interno capturado sin tumbar la aplicación (`FFI-09`, `REG-11`).
     #[error(
         "Ocurrió un fallo inesperado. Tus datos locales están protegidos; inténtalo nuevamente."
@@ -460,6 +503,14 @@ impl MIPVentaXError {
             Self::InstanciaCerrada => "MVX-FFI-001",
             Self::PanicoInterno => "MVX-FFI-002",
             Self::BufferFfiExcedido { .. } => "MVX-FFI-003",
+            Self::SyncQrInvalido => "MVX-SYN-001",
+            Self::SyncHandshakeFallido => "MVX-SYN-002",
+            Self::SyncFrameInvalido => "MVX-SYN-003",
+            Self::SyncTransporte { .. } => "MVX-SYN-004",
+            Self::SyncComandoInvalido { .. } => "MVX-SYN-005",
+            Self::SyncConflictoPendiente => "MVX-SYN-006",
+            Self::SyncCopiaBaseInvalida => "MVX-SYN-007",
+            Self::SyncCierreRemoto { .. } => "MVX-SYN-008",
             Self::Interno => "MVX-INF-999",
         }
     }
@@ -486,7 +537,9 @@ impl MIPVentaXError {
             | Self::RespaldoFormatoInvalido
             | Self::RespaldoVersionNoSoportada { .. }
             | Self::RespaldoContrasenaRequerida
-            | Self::ModoMonoSoloPrincipal => CategoriaError::Validacion,
+            | Self::ModoMonoSoloPrincipal
+            | Self::SyncQrInvalido
+            | Self::SyncComandoInvalido { .. } => CategoriaError::Validacion,
 
             Self::DesbordamientoMonetario
             | Self::DivisionPorCero
@@ -508,7 +561,8 @@ impl MIPVentaXError {
             | Self::PermisoDenegado { .. }
             | Self::RevincularRequerida
             | Self::ModoMultiusuarioRequerido
-            | Self::LicenciaExpirada => CategoriaError::Negocio,
+            | Self::LicenciaExpirada
+            | Self::SyncConflictoPendiente => CategoriaError::Negocio,
 
             Self::CriptoCifrado
             | Self::CriptoDescifrado
@@ -526,7 +580,11 @@ impl MIPVentaXError {
             | Self::RespaldoContrasenaIncorrecta
             | Self::RespaldoCorrupto
             | Self::LocalNoAsignado
-            | Self::AccesoRevocado => CategoriaError::Seguridad,
+            | Self::AccesoRevocado
+            | Self::SyncHandshakeFallido
+            | Self::SyncFrameInvalido
+            | Self::SyncCopiaBaseInvalida
+            | Self::SyncCierreRemoto { .. } => CategoriaError::Seguridad,
 
             Self::AlmacenIo
             | Self::AlmacenFormatoInvalido
@@ -537,6 +595,7 @@ impl MIPVentaXError {
             | Self::RespaldoCancelado
             | Self::InstanciaCerrada
             | Self::PanicoInterno
+            | Self::SyncTransporte { .. }
             | Self::Interno => CategoriaError::Infraestructura,
         }
     }
@@ -551,6 +610,7 @@ impl MIPVentaXError {
                 | Self::CriptoCifrado
                 | Self::CriptoAleatoriedad
                 | Self::RespaldoCancelado
+                | Self::SyncTransporte { .. }
                 | Self::Interno
         )
     }
@@ -685,6 +745,20 @@ mod tests {
             MIPVentaXError::InstanciaCerrada,
             MIPVentaXError::PanicoInterno,
             MIPVentaXError::BufferFfiExcedido { max_bytes: 1024 },
+            MIPVentaXError::SyncQrInvalido,
+            MIPVentaXError::SyncHandshakeFallido,
+            MIPVentaXError::SyncFrameInvalido,
+            MIPVentaXError::SyncTransporte {
+                detalle: "timeout".into(),
+            },
+            MIPVentaXError::SyncComandoInvalido {
+                detalle: "json".into(),
+            },
+            MIPVentaXError::SyncConflictoPendiente,
+            MIPVentaXError::SyncCopiaBaseInvalida,
+            MIPVentaXError::SyncCierreRemoto {
+                motivo: "revocado".into(),
+            },
             MIPVentaXError::Interno,
         ];
 

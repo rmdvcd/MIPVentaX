@@ -235,4 +235,41 @@ final class FlujosEstadoYA11yTests: XCTestCase {
         XCTAssertFalse(estado.puedeAcceder(a: .venta))
         XCTAssertTrue(estado.puedeAcceder(a: .ajustes))
     }
+
+    func testFlujoSincronizacionMod14YHotspotAsistido() async {
+        let falso = RepositorioNucleoFalso()
+        let estado = AppEstado(puente: falso, persistirPreferencias: false)
+        await estado.arrancar()
+
+        XCTAssertTrue(estado.rutasVisibles.contains(.sincronizacion))
+        XCTAssertEqual(estado.estadoSync.aviso, .sinConexion)
+
+        let okMig = await estado.migrarAMultiusuario()
+        XCTAssertTrue(okMig)
+
+        let okCfg = await estado.configurarSync(
+            transporte: .hotspot,
+            politica: .lastWriteWins,
+            relayUrl: nil,
+            relaySala: nil
+        )
+        XCTAssertTrue(okCfg)
+        XCTAssertEqual(estado.estadoSync.transportePreferido, .hotspot)
+        XCTAssertEqual(estado.estadoSync.politicaConflicto, .lastWriteWins)
+
+        let okSrv = await estado.alternarServidorSync()
+        XCTAssertTrue(okSrv)
+        XCTAssertTrue(estado.estadoSync.servidorActivo)
+        XCTAssertEqual(estado.estadoSync.aviso, .esperandoPares)
+
+        let localId = estado.locales.first?.id ?? "loc-1"
+        let okQr = await estado.generarQrVinculacion(localId: localId)
+        XCTAssertTrue(okQr)
+        XCTAssertTrue(estado.qrSync?.qrTexto.hasPrefix("MVXSYNC1:") == true)
+
+        let okHs = await estado.prepararHotspotSync(ssidOpcional: "MIPVentaX-iOS")
+        XCTAssertTrue(okHs)
+        XCTAssertEqual(estado.hotspotSync?.esProgramatico, false)
+        XCTAssertEqual(estado.hotspotSync?.ssid, "MIPVentaX-iOS")
+    }
 }

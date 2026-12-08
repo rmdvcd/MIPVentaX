@@ -110,5 +110,30 @@ public protocol PuenteNucleo: Sendable {
     func importarRespaldoArchivo(rutaOrigen: String, contrasena: String?) async throws -> RespaldoUi
     func listarAuditoria(localId: String) async throws -> [AuditoriaUi]
 
+    // Sincronización (MOD-14, SYN-01..15, USR-08)
+    func confirmarCierreTurno(localId: String, turnoId: String, confirmadoPor: String) async throws -> TurnoUi
+    func estadoSync() async throws -> EstadoSyncUi
+    func configurarSync(
+        transporte: ModoTransporteUi,
+        politica: PoliticaConflictoUi,
+        relayUrl: String?,
+        relaySala: String?
+    ) async throws -> EstadoSyncUi
+    func iniciarServidorSync(puertoTcp: UInt16, puertoUdp: UInt16) async throws -> EstadoSyncUi
+    func detenerServidorSync() async throws -> EstadoSyncUi
+    func generarQrVinculacion(localId: String, ttlSegundos: UInt32) async throws -> QrVinculacionUi
+    func vincularConQr(qrTexto: String, nombreEmpleado: String?) async throws -> EstadoSyncUi
+    func sincronizarAhora(direccionOpcional: String?, forzarCopiaBase: Bool) async throws -> ResultadoSyncUi
+    func descubrirPrincipalesSync(puertoUdp: UInt16, timeoutMs: UInt32) async throws -> [AnuncioPrincipalUi]
+    func prepararHotspotSync(ssidOpcional: String?) async throws -> ConfigHotspotUi
+    func listarBandejaSync(localId: String?, estadoFiltro: EstadoComandoSyncUi?) async throws -> [ComandoSyncUi]
+    func listarConflictosSync(soloPendientes: Bool) async throws -> [ConflictoSyncUi]
+    func resolverConflictoSync(
+        conflictoId: String,
+        resolucion: ResolucionConflictoUi,
+        autor: String
+    ) async throws -> ConflictoSyncUi
+    func enviarCierreRemoto(dispositivoId: String, motivo: String, revocarAcceso: Bool) async throws
+
     func cerrar()
 }

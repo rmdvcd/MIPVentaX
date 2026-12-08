@@ -93,6 +93,7 @@ public enum RutaApp: String, Sendable, Hashable, CaseIterable, Identifiable {
     case locales
     case empleados
     case perfil
+    case sincronizacion
     case licencia
     case respaldo
     case ajustes
@@ -124,6 +125,7 @@ public enum RutaApp: String, Sendable, Hashable, CaseIterable, Identifiable {
         case .locales: return Textos.t("nav_locales")
         case .empleados: return Textos.t("nav_empleados")
         case .perfil: return Textos.t("nav_perfil")
+        case .sincronizacion: return Textos.t("nav_sincronizacion")
         case .licencia: return Textos.t("nav_licencia")
         case .respaldo: return Textos.t("nav_respaldo")
         case .ajustes: return Textos.t("nav_ajustes")
@@ -146,6 +148,7 @@ public enum RutaApp: String, Sendable, Hashable, CaseIterable, Identifiable {
         case .locales: return "storefront.fill"
         case .empleados: return "person.2.fill"
         case .perfil: return "person.crop.circle.fill"
+        case .sincronizacion: return "arrow.triangle.2.circlepath"
         case .licencia: return "checkmark.seal.fill"
         case .respaldo: return "externaldrive.fill.badge.checkmark"
         case .ajustes: return "gearshape.fill"
@@ -161,7 +164,7 @@ public enum RutaApp: String, Sendable, Hashable, CaseIterable, Identifiable {
             return "Catálogo"
         case .registros, .pagoElectronico, .locales, .empleados, .perfil:
             return "Gestión"
-        case .licencia, .respaldo, .ajustes, .ayuda:
+        case .licencia, .respaldo, .sincronizacion, .ajustes, .ayuda:
             return "Sistema"
         }
     }
@@ -868,4 +871,328 @@ public enum EstadoCarga<Valor: Sendable>: Sendable {
     case cargando
     case listo(Valor)
     case error(ErrorUi)
+}
+
+// MARK: - Sincronización (MOD-14, SYN-01..15)
+
+public enum ModoTransporteUi: String, Sendable, Hashable, CaseIterable {
+    case hotspot
+    case wifiMdns
+    case relayE2ee
+
+    public var etiqueta: String {
+        switch self {
+        case .hotspot: return "Hotspot móvil / PC"
+        case .wifiMdns: return "Misma Wi-Fi (mDNS)"
+        case .relayE2ee: return "Datos móviles (relay E2EE)"
+        }
+    }
+}
+
+public enum PoliticaConflictoUi: String, Sendable, Hashable, CaseIterable {
+    case principalDecide
+    case lastWriteWins
+
+    public var etiqueta: String {
+        switch self {
+        case .principalDecide: return "Decide el Principal"
+        case .lastWriteWins: return "Último cambio gana (LWW)"
+        }
+    }
+}
+
+public enum AvisoSyncUi: String, Sendable, Hashable {
+    case sinConexion
+    case esperandoPares
+    case conectando
+    case sincronizando
+    case alDia
+    case conConflictos
+    case error
+    case revocado
+
+    public var etiqueta: String {
+        switch self {
+        case .sinConexion: return "Sin conexión"
+        case .esperandoPares: return "Esperando dispositivos"
+        case .conectando: return "Conectando…"
+        case .sincronizando: return "Sincronizando…"
+        case .alDia: return "Al día"
+        case .conConflictos: return "Con conflictos"
+        case .error: return "Error de sincronización"
+        case .revocado: return "Acceso revocado"
+        }
+    }
+}
+
+public enum EstadoComandoSyncUi: String, Sendable, Hashable {
+    case pendiente
+    case enviado
+    case aplicado
+    case rechazado
+
+    public var etiqueta: String {
+        switch self {
+        case .pendiente: return "Pendiente"
+        case .enviado: return "Enviado"
+        case .aplicado: return "Aplicado"
+        case .rechazado: return "Rechazado"
+        }
+    }
+}
+
+public enum ResolucionConflictoUi: String, Sendable, Hashable {
+    case conservarPrincipal
+    case aplicarSecundaria
+}
+
+public struct EstadoSyncUi: Sendable, Hashable {
+    public let aviso: AvisoSyncUi
+    public let pendientes: Int64
+    public let enviados: Int64
+    public let aplicados: Int64
+    public let rechazados: Int64
+    public let conflictosPendientes: Int64
+    public let turnosPorConfirmar: Int64
+    public let transportePreferido: ModoTransporteUi
+    public let politicaConflicto: PoliticaConflictoUi
+    public let servidorActivo: Bool
+    public let direccionServidor: String?
+    public let direccionRemota: String?
+    public let relayUrl: String?
+    public let relaySala: String?
+    public let clavePublicaLocalHex: String
+    public let ultimoSyncEnMs: Int64?
+    public let ultimoMensaje: String?
+    public let emparejado: Bool
+
+    public init(
+        aviso: AvisoSyncUi = .sinConexion,
+        pendientes: Int64 = 0,
+        enviados: Int64 = 0,
+        aplicados: Int64 = 0,
+        rechazados: Int64 = 0,
+        conflictosPendientes: Int64 = 0,
+        turnosPorConfirmar: Int64 = 0,
+        transportePreferido: ModoTransporteUi = .wifiMdns,
+        politicaConflicto: PoliticaConflictoUi = .principalDecide,
+        servidorActivo: Bool = false,
+        direccionServidor: String? = nil,
+        direccionRemota: String? = nil,
+        relayUrl: String? = nil,
+        relaySala: String? = nil,
+        clavePublicaLocalHex: String = "",
+        ultimoSyncEnMs: Int64? = nil,
+        ultimoMensaje: String? = nil,
+        emparejado: Bool = false
+    ) {
+        self.aviso = aviso
+        self.pendientes = pendientes
+        self.enviados = enviados
+        self.aplicados = aplicados
+        self.rechazados = rechazados
+        self.conflictosPendientes = conflictosPendientes
+        self.turnosPorConfirmar = turnosPorConfirmar
+        self.transportePreferido = transportePreferido
+        self.politicaConflicto = politicaConflicto
+        self.servidorActivo = servidorActivo
+        self.direccionServidor = direccionServidor
+        self.direccionRemota = direccionRemota
+        self.relayUrl = relayUrl
+        self.relaySala = relaySala
+        self.clavePublicaLocalHex = clavePublicaLocalHex
+        self.ultimoSyncEnMs = ultimoSyncEnMs
+        self.ultimoMensaje = ultimoMensaje
+        self.emparejado = emparejado
+    }
+}
+
+public struct QrVinculacionUi: Sendable, Hashable {
+    public let qrTexto: String
+    public let localId: String
+    public let localNombre: String
+    public let tokenResumen: String
+    public let endpoints: [String]
+    public let relayUrl: String?
+    public let relaySala: String?
+    public let emitidoEnMs: Int64
+    public let expiraEnMs: Int64
+
+    public init(
+        qrTexto: String,
+        localId: String,
+        localNombre: String,
+        tokenResumen: String,
+        endpoints: [String],
+        relayUrl: String?,
+        relaySala: String?,
+        emitidoEnMs: Int64,
+        expiraEnMs: Int64
+    ) {
+        self.qrTexto = qrTexto
+        self.localId = localId
+        self.localNombre = localNombre
+        self.tokenResumen = tokenResumen
+        self.endpoints = endpoints
+        self.relayUrl = relayUrl
+        self.relaySala = relaySala
+        self.emitidoEnMs = emitidoEnMs
+        self.expiraEnMs = expiraEnMs
+    }
+}
+
+public struct ResultadoSyncUi: Sendable, Hashable {
+    public let enviadosAplicados: Int64
+    public let enviadosDuplicados: Int64
+    public let conflictosDetectados: Int64
+    public let enviadosRechazados: Int64
+    public let recibidosAplicados: Int64
+    public let copiaBaseAplicada: Bool
+    public let cierreRemotoAplicado: Bool
+    public let peerDispositivoId: String
+    public let localId: String
+    public let finalizadoEnMs: Int64
+
+    public init(
+        enviadosAplicados: Int64,
+        enviadosDuplicados: Int64,
+        conflictosDetectados: Int64,
+        enviadosRechazados: Int64,
+        recibidosAplicados: Int64,
+        copiaBaseAplicada: Bool,
+        cierreRemotoAplicado: Bool,
+        peerDispositivoId: String,
+        localId: String,
+        finalizadoEnMs: Int64
+    ) {
+        self.enviadosAplicados = enviadosAplicados
+        self.enviadosDuplicados = enviadosDuplicados
+        self.conflictosDetectados = conflictosDetectados
+        self.enviadosRechazados = enviadosRechazados
+        self.recibidosAplicados = recibidosAplicados
+        self.copiaBaseAplicada = copiaBaseAplicada
+        self.cierreRemotoAplicado = cierreRemotoAplicado
+        self.peerDispositivoId = peerDispositivoId
+        self.localId = localId
+        self.finalizadoEnMs = finalizadoEnMs
+    }
+}
+
+public struct AnuncioPrincipalUi: Sendable, Hashable, Identifiable {
+    public var id: String { "\(principalDeviceId)-\(endpoint)" }
+    public let negocioNombre: String
+    public let principalDeviceId: String
+    public let endpoint: String
+    public let transporte: ModoTransporteUi
+    public let emitidoEnMs: Int64
+
+    public init(
+        negocioNombre: String,
+        principalDeviceId: String,
+        endpoint: String,
+        transporte: ModoTransporteUi,
+        emitidoEnMs: Int64
+    ) {
+        self.negocioNombre = negocioNombre
+        self.principalDeviceId = principalDeviceId
+        self.endpoint = endpoint
+        self.transporte = transporte
+        self.emitidoEnMs = emitidoEnMs
+    }
+}
+
+public struct ConfigHotspotUi: Sendable, Hashable {
+    public let plataforma: String
+    public let esProgramatico: Bool
+    public let ssid: String
+    public let claveWpa2: String
+    public let mecanismo: String
+    public let pasos: [String]
+
+    public init(
+        plataforma: String,
+        esProgramatico: Bool,
+        ssid: String,
+        claveWpa2: String,
+        mecanismo: String,
+        pasos: [String]
+    ) {
+        self.plataforma = plataforma
+        self.esProgramatico = esProgramatico
+        self.ssid = ssid
+        self.claveWpa2 = claveWpa2
+        self.mecanismo = mecanismo
+        self.pasos = pasos
+    }
+}
+
+public struct ComandoSyncUi: Sendable, Hashable, Identifiable {
+    public let id: String
+    public let huella: String
+    public let localId: String
+    public let origen: String
+    public let tipoComando: String
+    public let estado: EstadoComandoSyncUi
+    public let intentos: Int
+    public let creadoEnMs: Int64
+
+    public init(
+        id: String,
+        huella: String,
+        localId: String,
+        origen: String,
+        tipoComando: String,
+        estado: EstadoComandoSyncUi,
+        intentos: Int,
+        creadoEnMs: Int64
+    ) {
+        self.id = id
+        self.huella = huella
+        self.localId = localId
+        self.origen = origen
+        self.tipoComando = tipoComando
+        self.estado = estado
+        self.intentos = intentos
+        self.creadoEnMs = creadoEnMs
+    }
+}
+
+public struct ConflictoSyncUi: Sendable, Hashable, Identifiable {
+    public let id: String
+    public let localId: String
+    public let huellaComando: String
+    public let tipoEntidad: String
+    public let entidadId: String
+    public let descripcion: String
+    public let origenDispositivoId: String
+    public let valorPrincipalJson: String
+    public let valorSecundariaJson: String
+    public let detectadoEnMs: Int64
+    public let resolucion: ResolucionConflictoUi?
+
+    public init(
+        id: String,
+        localId: String,
+        huellaComando: String,
+        tipoEntidad: String,
+        entidadId: String,
+        descripcion: String,
+        origenDispositivoId: String,
+        valorPrincipalJson: String,
+        valorSecundariaJson: String,
+        detectadoEnMs: Int64,
+        resolucion: ResolucionConflictoUi?
+    ) {
+        self.id = id
+        self.localId = localId
+        self.huellaComando = huellaComando
+        self.tipoEntidad = tipoEntidad
+        self.entidadId = entidadId
+        self.descripcion = descripcion
+        self.origenDispositivoId = origenDispositivoId
+        self.valorPrincipalJson = valorPrincipalJson
+        self.valorSecundariaJson = valorSecundariaJson
+        self.detectadoEnMs = detectadoEnMs
+        self.resolucion = resolucion
+    }
 }

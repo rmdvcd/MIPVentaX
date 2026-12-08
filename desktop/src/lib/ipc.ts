@@ -7,15 +7,22 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { invocarSimulado } from './ipcSimulado';
 import type {
   AbrirTurnoEntrada,
+  AnuncioPrincipalDto,
   CerrarTurnoEntrada,
   ClienteFijoDto,
+  ComandoSyncDto,
+  ConfigHotspotDto,
+  ConfigurarSyncEntrada,
+  ConflictoSyncDto,
   ConsolidadoDto,
   CrearClienteEntrada,
   CrearInsumoEntrada,
   CrearProductoEntrada,
   CrearServicioEntrada,
   ErrorComando,
+  EstadoComandoSyncDto,
   EstadoLicenciaDto,
+  EstadoSyncDto,
   InfoNucleoDto,
   InsumoDto,
   LocalActivoDto,
@@ -24,10 +31,13 @@ import type {
   PerfilDto,
   PrecioHistoricoDto,
   ProductoDto,
+  QrVinculacionDto,
   RegistrarVentaEntrada,
   RegistroAuditoriaDto,
+  ResolucionConflictoDto,
   ResultadoProductoDto,
   ResultadoRespaldoDto,
+  ResultadoSyncDto,
   ResumenLocalDto,
   RevincularEntrada,
   RolDto,
@@ -210,4 +220,44 @@ export const api = {
     llamar<ResultadoRespaldoDto>('cmd_respaldo_importar', { rutaOrigen, contrasena }),
   listarAuditoria: (localId: string) =>
     llamar<RegistroAuditoriaDto[]>('cmd_auditoria_listar', { localId }),
+
+  // Sincronización (`MOD-14`, `SYN-01..15`, `USR-08`)
+  confirmarCierreTurno: (localId: string, turnoId: string, confirmadoPor: string) =>
+    llamar<TurnoDto>('cmd_turno_confirmar_cierre', { localId, turnoId, confirmadoPor }),
+  estadoSync: () => llamar<EstadoSyncDto>('cmd_sync_estado'),
+  configurarSync: (entrada: ConfigurarSyncEntrada) =>
+    llamar<EstadoSyncDto>('cmd_sync_configurar', { entrada }),
+  iniciarServidorSync: (puertoTcp = 47832, puertoUdp = 47831) =>
+    llamar<EstadoSyncDto>('cmd_sync_iniciar_servidor', { puertoTcp, puertoUdp }),
+  detenerServidorSync: () => llamar<EstadoSyncDto>('cmd_sync_detener_servidor'),
+  generarQrVinculacion: (localId: string, ttlSegundos = 900) =>
+    llamar<QrVinculacionDto>('cmd_sync_generar_qr', { localId, ttlSegundos }),
+  vincularConQr: (qrTexto: string, nombreEmpleado: string | null) =>
+    llamar<EstadoSyncDto>('cmd_sync_vincular_qr', { qrTexto, nombreEmpleado }),
+  sincronizarAhora: (direccionOpcional: string | null = null, forzarCopiaBase = false) =>
+    llamar<ResultadoSyncDto>('cmd_sync_sincronizar', { direccionOpcional, forzarCopiaBase }),
+  atenderRelayUnaVez: (relayUrl: string, salaHex: string, timeoutMs = 10000) =>
+    llamar<ResultadoSyncDto>('cmd_sync_atender_relay', { relayUrl, salaHex, timeoutMs }),
+  descubrirPrincipalesSync: (puertoUdp = 47831, timeoutMs = 800) =>
+    llamar<AnuncioPrincipalDto[]>('cmd_sync_descubrir', { puertoUdp, timeoutMs }),
+  prepararHotspotSync: (ssidOpcional: string | null = null) =>
+    llamar<ConfigHotspotDto>('cmd_sync_preparar_hotspot', { ssidOpcional }),
+  listarBandejaSync: (
+    localId: string | null = null,
+    estadoFiltro: EstadoComandoSyncDto | null = null,
+  ) => llamar<ComandoSyncDto[]>('cmd_sync_bandeja', { localId, estadoFiltro }),
+  listarConflictosSync: (soloPendientes = true) =>
+    llamar<ConflictoSyncDto[]>('cmd_sync_conflictos', { soloPendientes }),
+  resolverConflictoSync: (
+    conflictoId: string,
+    resolucion: ResolucionConflictoDto,
+    autor: string,
+  ) =>
+    llamar<ConflictoSyncDto>('cmd_sync_resolver_conflicto', {
+      conflictoId,
+      resolucion,
+      autor,
+    }),
+  enviarCierreRemoto: (dispositivoId: string, motivo: string, revocarAcceso: boolean) =>
+    llamar<void>('cmd_sync_cierre_remoto', { dispositivoId, motivo, revocarAcceso }),
 };

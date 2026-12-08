@@ -10,24 +10,36 @@ import {
 } from './formato';
 import type {
   AbrirTurnoEntrada,
+  AnuncioPrincipalDto,
   CerrarTurnoEntrada,
   ClienteFijoDto,
+  ComandoSyncDto,
+  ConfigHotspotDto,
+  ConfigurarSyncEntrada,
+  ConflictoSyncDto,
   ConsolidadoDto,
   CrearClienteEntrada,
   CrearInsumoEntrada,
   CrearProductoEntrada,
   CrearServicioEntrada,
   ErrorComando,
+  EstadoComandoSyncDto,
   EstadoLicenciaDto,
+  EstadoSyncDto,
   InfoNucleoDto,
   InsumoDto,
   LocalActivoDto,
   LocalDto,
+  ModoTransporteDto,
   ModoUsoDto,
   PerfilDto,
+  PoliticaConflictoDto,
   PrecioHistoricoDto,
   ProductoDto,
+  QrVinculacionDto,
   RegistrarVentaEntrada,
+  ResolucionConflictoDto,
+  ResultadoSyncDto,
   RegistroAuditoriaDto,
   ResultadoProductoDto,
   ResultadoRespaldoDto,
@@ -80,6 +92,18 @@ interface EstadoSim {
   perfil: PerfilDto;
   auditoria: RegistroAuditoriaDto[];
   respaldos: Map<string, { bytes: number; locales: number; creado_ms: number; contrasena: string }>;
+  syncTransporte: ModoTransporteDto;
+  syncPolitica: PoliticaConflictoDto;
+  syncServidorActivo: boolean;
+  syncDireccionServidor: string | null;
+  syncDireccionRemota: string | null;
+  syncRelayUrl: string | null;
+  syncRelaySala: string | null;
+  syncEmparejado: boolean;
+  syncUltimoMs: number | null;
+  syncUltimoMensaje: string | null;
+  syncBandeja: ComandoSyncDto[];
+  syncConflictos: ConflictoSyncDto[];
 }
 
 function crearSemilla(): EstadoSim {
@@ -568,6 +592,18 @@ function crearSemilla(): EstadoSim {
     perfil,
     auditoria,
     respaldos: new Map(),
+    syncTransporte: 'WifiMdns',
+    syncPolitica: 'PrincipalDecide',
+    syncServidorActivo: false,
+    syncDireccionServidor: null,
+    syncDireccionRemota: null,
+    syncRelayUrl: null,
+    syncRelaySala: null,
+    syncEmparejado: false,
+    syncUltimoMs: null,
+    syncUltimoMensaje: null,
+    syncBandeja: [],
+    syncConflictos: [],
   };
 }
 
@@ -1606,7 +1642,272 @@ export async function invocarSimulado<T>(
       exigirAccesoLocal(localId);
       return structuredClone(st.auditoria.filter((a) => a.local_id === localId)) as T;
     }
+    case 'cmd_turno_confirmar_cierre': {
+      exigirAbierto();
+      if (st.rol !== 'Principal') {
+        err('MVX-ROL-001', 'negocio', 'Solo el dispositivo principal puede confirmar cierres.');
+      }
+      const localId = String(args.localId);
+      const turnoId = String(args.turnoId);
+      const confirmadoPor = String(args.confirmadoPor || 'Dueño');
+      const idx = st.turnos.findIndex((x) => x.local_id === localId && x.id === turnoId);
+      if (idx < 0) err('MVX-NEG-404', 'negocio', 'No se encontró el turno solicitado.');
+      const tAct = st.turnos[idx]!;
+      const cerrado: TurnoDto = {
+        ...tAct,
+        estado: 'Cerrado',
+        cerrado_en_ms: Date.now(),
+        cerrado_por: confirmadoPor,
+      };
+      st.turnos[idx] = cerrado;
+      return structuredClone(cerrado) as T;
+    }
+    case 'cmd_sync_estado': {
+      exigirAbierto();
+      return construirEstadoSyncSim() as T;
+    }
+    case 'cmd_sync_configurar': {
+      exigirAbierto();
+      const entrada = args.entrada as ConfigurarSyncEntrada;
+      st.syncTransporte = entrada.transporte_preferido;
+      st.syncPolitica = entrada.politica_conflicto;
+      st.syncRelayUrl = entrada.relay_url?.trim() || null;
+      st.syncRelaySala =
+        entrada.relay_sala?.trim() ||
+        (st.syncRelayUrl ? 'a1b2c3d4'.repeat(8) : null);
+      return construirEstadoSyncSim() as T;
+    }
+    case 'cmd_sync_iniciar_servidor': {
+      exigirAbierto();
+      if (st.rol !== 'Principal') {
+        err('MVX-ROL-001', 'negocio', 'Solo el dispositivo principal puede iniciar el receptor.');
+      }
+      if (st.modo !== 'Multiusuario') {
+        err('MVX-ROL-004', 'negocio', 'Activa el modo varios dispositivos para sincronizar.');
+      }
+      const puerto = Number(args.puertoTcp) || 47832;
+      st.syncServidorActivo = true;
+      st.syncDireccionServidor = `192.168.43.1:${puerto}`;
+      return construirEstadoSyncSim() as T;
+    }
+    case 'cmd_sync_detener_servidor': {
+      exigirAbierto();
+      st.syncServidorActivo = false;
+      st.syncDireccionServidor = null;
+      return construirEstadoSyncSim() as T;
+    }
+    case 'cmd_sync_generar_qr': {
+      exigirAbierto();
+      if (st.rol !== 'Principal') {
+        err('MVX-ROL-001', 'negocio', 'Solo el dispositivo principal genera QR de vinculación.');
+      }
+      if (st.modo !== 'Multiusuario') {
+        err('MVX-ROL-004', 'negocio', 'Activa el modo varios dispositivos para generar QR.');
+      }
+      const localId = String(args.localId);
+      const ttlSeg = Math.max(60, Number(args.ttlSegundos) || 900);
+      const loc = st.locales.find((l) => l.id === localId);
+      if (!loc) err('MVX-NEG-404', 'negocio', 'No se encontró el local indicado.');
+      const ahora = Date.now();
+      const eps = st.syncDireccionServidor ? [st.syncDireccionServidor] : ['192.168.43.1:47832'];
+      const payload = {
+        v: 1,
+        negocio_nombre: st.perfil.nombre_negocio,
+        local_id: loc.id,
+        local_nombre: loc.nombre,
+        principal_device_id: 'desktop-principal-demo',
+        principal_pub_hex: '1f'.repeat(32),
+        token_efimero_hex: '9e'.repeat(32),
+        endpoints: eps,
+        relay_url: st.syncRelayUrl,
+        relay_sala: st.syncRelaySala,
+        emitido_en_ms: ahora,
+        expira_en_ms: ahora + ttlSeg * 1000,
+        firma_hex: 'aa'.repeat(64),
+      };
+      const dto: QrVinculacionDto = {
+        qr_texto: `MVXSYNC1:${JSON.stringify(payload)}`,
+        local_id: loc.id,
+        local_nombre: loc.nombre,
+        token_resumen: '9e9e9e9e',
+        endpoints: eps,
+        relay_url: st.syncRelayUrl,
+        relay_sala: st.syncRelaySala,
+        emitido_en_ms: ahora,
+        expira_en_ms: payload.expira_en_ms,
+      };
+      return dto as T;
+    }
+    case 'cmd_sync_vincular_qr': {
+      exigirAbierto();
+      const texto = String(args.qrTexto || '').trim();
+      if (!texto.startsWith('MVXSYNC1:')) {
+        err('MVX-SYN-001', 'validacion', 'El código QR de vinculación es inválido o ya expiró.');
+      }
+      let parsed: { local_id?: string; endpoints?: string[]; relay_url?: string | null; relay_sala?: string | null };
+      try {
+        parsed = JSON.parse(texto.slice('MVXSYNC1:'.length)) as typeof parsed;
+      } catch {
+        err('MVX-SYN-001', 'validacion', 'El código QR de vinculación es inválido o ya expiró.');
+      }
+      const locId = parsed.local_id || st.locales[0]?.id || '11111111-1111-4111-8111-111111111101';
+      st.rol = 'Secundaria';
+      st.modo = 'Multiusuario';
+      st.rolPersistido = true;
+      st.localAsignadoId = locId;
+      st.localActivo = { Unico: { local_id: locId } };
+      st.accesoRevocadoEnMs = null;
+      st.syncEmparejado = true;
+      st.syncDireccionRemota = parsed.endpoints?.[0] ?? '192.168.43.1:47832';
+      if (parsed.relay_url) st.syncRelayUrl = parsed.relay_url;
+      if (parsed.relay_sala) st.syncRelaySala = parsed.relay_sala;
+      return construirEstadoSyncSim() as T;
+    }
+    case 'cmd_sync_sincronizar': {
+      exigirAbierto();
+      if (st.accesoRevocadoEnMs !== null) {
+        err('MVX-ROL-003', 'seguridad', 'Acceso revocado por el dispositivo principal.');
+      }
+      const pendientes = st.syncBandeja.filter((c) => c.estado === 'Pendiente');
+      for (const c of pendientes) {
+        c.estado = 'Aplicado';
+        c.intentos += 1;
+      }
+      const ahora = Date.now();
+      st.syncUltimoMs = ahora;
+      st.syncUltimoMensaje = null;
+      const res: ResultadoSyncDto = {
+        enviados_aplicados: pendientes.length,
+        enviados_duplicados: 0,
+        conflictos_detectados: 0,
+        enviados_rechazados: 0,
+        recibidos_aplicados: 0,
+        copia_base_aplicada: Boolean(args.forzarCopiaBase),
+        cierre_remoto_aplicado: false,
+        peer_dispositivo_id: 'desktop-principal-demo',
+        local_id: st.localAsignadoId ?? st.locales[0]?.id ?? '',
+        finalizado_en_ms: ahora,
+      };
+      return res as T;
+    }
+    case 'cmd_sync_atender_relay': {
+      exigirAbierto();
+      const ahora = Date.now();
+      st.syncUltimoMs = ahora;
+      const res: ResultadoSyncDto = {
+        enviados_aplicados: 0,
+        enviados_duplicados: 0,
+        conflictos_detectados: 0,
+        enviados_rechazados: 0,
+        recibidos_aplicados: 0,
+        copia_base_aplicada: false,
+        cierre_remoto_aplicado: false,
+        peer_dispositivo_id: 'relay-peer-demo',
+        local_id: st.locales[0]?.id ?? '',
+        finalizado_en_ms: ahora,
+      };
+      return res as T;
+    }
+    case 'cmd_sync_descubrir': {
+      exigirAbierto();
+      const anuncios: AnuncioPrincipalDto[] = st.syncServidorActivo
+        ? [
+            {
+              negocio_nombre: st.perfil.nombre_negocio,
+              principal_device_id: 'desktop-principal-demo',
+              endpoint: st.syncDireccionServidor ?? '192.168.43.1:47832',
+              transporte: st.syncTransporte,
+              emitido_en_ms: Date.now(),
+            },
+          ]
+        : [];
+      return anuncios as T;
+    }
+    case 'cmd_sync_preparar_hotspot': {
+      exigirAbierto();
+      const base = String(args.ssidOpcional || '').trim() || 'MIPVentaX-Cafeteria';
+      const cfg: ConfigHotspotDto = {
+        plataforma: 'linux',
+        es_programatico: true,
+        ssid: base,
+        clave_wpa2: 'Mvx7Kp4Qn9Tz',
+        mecanismo: 'NetworkManager (nmcli / D-Bus)',
+        pasos: [
+          'Activa el receptor LAN en MIPVentaX.',
+          `Crea el punto de acceso Wi-Fi «${base}» desde NetworkManager.`,
+          'Conecta cada dispositivo secundario a esa red y escanea el QR.',
+        ],
+      };
+      return cfg as T;
+    }
+    case 'cmd_sync_bandeja': {
+      exigirAbierto();
+      const locId = (args.localId as string | null) ?? null;
+      const est = (args.estadoFiltro as EstadoComandoSyncDto | null) ?? null;
+      return structuredClone(
+        st.syncBandeja.filter((c) => (!locId || c.local_id === locId) && (!est || c.estado === est)),
+      ) as T;
+    }
+    case 'cmd_sync_conflictos': {
+      exigirAbierto();
+      const solo = Boolean(args.soloPendientes);
+      return structuredClone(
+        solo ? st.syncConflictos.filter((c) => c.resolucion === null) : st.syncConflictos,
+      ) as T;
+    }
+    case 'cmd_sync_resolver_conflicto': {
+      exigirAbierto();
+      const cid = String(args.conflictoId);
+      const res = args.resolucion as ResolucionConflictoDto;
+      const item = st.syncConflictos.find((c) => c.id === cid);
+      if (!item) err('MVX-NEG-404', 'negocio', 'Conflicto no encontrado.');
+      item.resolucion = res;
+      return structuredClone(item) as T;
+    }
+    case 'cmd_sync_cierre_remoto': {
+      exigirAbierto();
+      return undefined as T;
+    }
     default:
       err('MVX-INF-999', 'infraestructura', `Comando no reconocido: ${cmd}`);
   }
+}
+
+function construirEstadoSyncSim(): EstadoSyncDto {
+  const pend = st.syncBandeja.filter((c) => c.estado === 'Pendiente').length;
+  const env = st.syncBandeja.filter((c) => c.estado === 'Enviado').length;
+  const apl = st.syncBandeja.filter((c) => c.estado === 'Aplicado').length;
+  const rech = st.syncBandeja.filter((c) => c.estado === 'Rechazado').length;
+  const conf = st.syncConflictos.filter((c) => c.resolucion === null).length;
+  const turnosPend = st.turnos.filter((t) => t.estado === 'PendienteConfirmacionCierre').length;
+  const aviso =
+    st.accesoRevocadoEnMs !== null
+      ? 'Revocado'
+      : conf > 0
+        ? 'ConConflictos'
+        : st.syncServidorActivo
+          ? 'EsperandoPares'
+          : st.syncUltimoMs !== null && pend === 0
+            ? 'AlDia'
+            : 'SinConexion';
+  return {
+    aviso,
+    pendientes: pend,
+    enviados: env,
+    aplicados: apl,
+    rechazados: rech,
+    conflictos_pendientes: conf,
+    turnos_por_confirmar: turnosPend,
+    transporte_preferido: st.syncTransporte,
+    politica_conflicto: st.syncPolitica,
+    servidor_activo: st.syncServidorActivo,
+    direccion_servidor: st.syncDireccionServidor,
+    direccion_remota: st.syncDireccionRemota,
+    relay_url: st.syncRelayUrl,
+    relay_sala: st.syncRelaySala,
+    clave_publica_local_hex: '1f'.repeat(32),
+    ultimo_sync_en_ms: st.syncUltimoMs,
+    ultimo_mensaje: st.syncUltimoMensaje,
+    emparejado: st.syncEmparejado,
+  };
 }

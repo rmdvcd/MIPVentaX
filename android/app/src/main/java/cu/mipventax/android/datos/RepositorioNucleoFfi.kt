@@ -2,9 +2,15 @@
 package cu.mipventax.android.datos
 
 import cu.mipventax.core.AbrirTurnoEntrada
+import cu.mipventax.core.AnuncioPrincipalDto
+import cu.mipventax.core.AvisoSyncDto
 import cu.mipventax.core.CerrarTurnoEntrada
 import cu.mipventax.core.ClienteFijoDto
+import cu.mipventax.core.ComandoSyncDto
 import cu.mipventax.core.ConfigCoreDto
+import cu.mipventax.core.ConfigHotspotDto
+import cu.mipventax.core.ConfigurarSyncEntrada
+import cu.mipventax.core.ConflictoSyncDto
 import cu.mipventax.core.ConsolidadoDto
 import cu.mipventax.core.CrearClienteEntrada
 import cu.mipventax.core.CrearInsumoEntrada
@@ -13,7 +19,9 @@ import cu.mipventax.core.CrearServicioEntrada
 import cu.mipventax.core.DenominacionConteoDto
 import cu.mipventax.core.DestinoRaizDto
 import cu.mipventax.core.DetalleVentaDto
+import cu.mipventax.core.EstadoComandoSyncDto
 import cu.mipventax.core.EstadoLicenciaDto
+import cu.mipventax.core.EstadoSyncDto
 import cu.mipventax.core.EstadoTurnoDto
 import cu.mipventax.core.InfoNucleoDto
 import cu.mipventax.core.InsumoDto
@@ -23,14 +31,19 @@ import cu.mipventax.core.LocalDto
 import cu.mipventax.core.MetodoPagoDto
 import cu.mipventax.core.MipVentaXCore
 import cu.mipventax.core.MipVentaXException
+import cu.mipventax.core.ModoTransporteDto
 import cu.mipventax.core.ModoUsoDto
 import cu.mipventax.core.PerfilDto
+import cu.mipventax.core.PoliticaConflictoDto
 import cu.mipventax.core.PrecioHistoricoDto
 import cu.mipventax.core.ProductoDto
+import cu.mipventax.core.QrVinculacionDto
 import cu.mipventax.core.RegistrarVentaEntrada
 import cu.mipventax.core.RegistroAuditoriaDto
+import cu.mipventax.core.ResolucionConflictoDto
 import cu.mipventax.core.ResultadoProductoDto
 import cu.mipventax.core.ResultadoRespaldoDto
+import cu.mipventax.core.ResultadoSyncDto
 import cu.mipventax.core.ResumenLocalDto
 import cu.mipventax.core.RevincularEntrada
 import cu.mipventax.core.RolDto
@@ -385,6 +398,95 @@ class RepositorioNucleoFfi(
         core.listarAuditoria(localId).map { it.aUi() }
     }
 
+    override suspend fun confirmarCierreTurno(
+        localId: String,
+        turnoId: String,
+        confirmadoPor: String,
+    ): TurnoUi = ejecutar {
+        core.confirmarCierreTurno(localId, turnoId, confirmadoPor).aUi()
+    }
+
+    override suspend fun estadoSync(): EstadoSyncUi = ejecutar {
+        core.estadoSync().aUi()
+    }
+
+    override suspend fun configurarSync(
+        transporte: ModoTransporteUi,
+        politica: PoliticaConflictoUi,
+        relayUrl: String?,
+        relaySala: String?,
+    ): EstadoSyncUi = ejecutar {
+        core.configurarSync(
+            ConfigurarSyncEntrada(
+                transportePreferido = transporte.aDto(),
+                politicaConflicto = politica.aDto(),
+                relayUrl = relayUrl,
+                relaySala = relaySala,
+            ),
+        ).aUi()
+    }
+
+    override suspend fun iniciarServidorSync(puertoTcp: Int, puertoUdp: Int): EstadoSyncUi = ejecutar {
+        core.iniciarServidorSync(puertoTcp.toUShort(), puertoUdp.toUShort()).aUi()
+    }
+
+    override suspend fun detenerServidorSync(): EstadoSyncUi = ejecutar {
+        core.detenerServidorSync().aUi()
+    }
+
+    override suspend fun generarQrVinculacion(localId: String, ttlSegundos: Int): QrVinculacionUi = ejecutar {
+        core.generarQrVinculacion(localId, ttlSegundos.toUInt()).aUi()
+    }
+
+    override suspend fun vincularConQr(qrTexto: String, nombreEmpleado: String?): EstadoSyncUi = ejecutar {
+        core.vincularConQr(qrTexto, nombreEmpleado).aUi()
+    }
+
+    override suspend fun sincronizarAhora(
+        direccionOpcional: String?,
+        forzarCopiaBase: Boolean,
+    ): ResultadoSyncUi = ejecutar {
+        core.sincronizarAhora(direccionOpcional, forzarCopiaBase).aUi()
+    }
+
+    override suspend fun descubrirPrincipalesSync(
+        puertoUdp: Int,
+        timeoutMs: Int,
+    ): List<AnuncioPrincipalUi> = ejecutar {
+        core.descubrirPrincipalesSync(puertoUdp.toUShort(), timeoutMs.toUInt()).map { it.aUi() }
+    }
+
+    override suspend fun prepararHotspotSync(ssidOpcional: String?): ConfigHotspotUi = ejecutar {
+        core.prepararHotspotSync(ssidOpcional).aUi()
+    }
+
+    override suspend fun listarBandejaSync(
+        localId: String?,
+        estadoFiltro: EstadoComandoSyncUi?,
+    ): List<ComandoSyncUi> = ejecutar {
+        core.listarBandejaSync(localId, estadoFiltro?.aDto()).map { it.aUi() }
+    }
+
+    override suspend fun listarConflictosSync(soloPendientes: Boolean): List<ConflictoSyncUi> = ejecutar {
+        core.listarConflictosSync(soloPendientes).map { it.aUi() }
+    }
+
+    override suspend fun resolverConflictoSync(
+        conflictoId: String,
+        resolucion: ResolucionConflictoUi,
+        autor: String,
+    ): ConflictoSyncUi = ejecutar {
+        core.resolverConflictoSync(conflictoId, resolucion.aDto(), autor).aUi()
+    }
+
+    override suspend fun enviarCierreRemoto(
+        dispositivoId: String,
+        motivo: String,
+        revocarAcceso: Boolean,
+    ) = ejecutar {
+        core.enviarCierreRemoto(dispositivoId, motivo, revocarAcceso)
+    }
+
     override fun close() {
         runCatching { core.cerrar() }
         runCatching { core.close() }
@@ -628,3 +730,148 @@ private fun ResultadoRespaldoDto.aUi() = RespaldoUi(
 )
 
 private fun RegistroAuditoriaDto.aUi() = AuditoriaUi(id, entidad, entidadId, localId, accion, fechaMs, autor)
+
+private fun ModoTransporteDto.aUi(): ModoTransporteUi = when (this) {
+    ModoTransporteDto.HOTSPOT -> ModoTransporteUi.HOTSPOT
+    ModoTransporteDto.WIFI_MDNS -> ModoTransporteUi.WIFI_MDNS
+    ModoTransporteDto.RELAY_E2EE -> ModoTransporteUi.RELAY_E2EE
+}
+
+private fun ModoTransporteUi.aDto(): ModoTransporteDto = when (this) {
+    ModoTransporteUi.HOTSPOT -> ModoTransporteDto.HOTSPOT
+    ModoTransporteUi.WIFI_MDNS -> ModoTransporteDto.WIFI_MDNS
+    ModoTransporteUi.RELAY_E2EE -> ModoTransporteDto.RELAY_E2EE
+}
+
+private fun PoliticaConflictoDto.aUi(): PoliticaConflictoUi = when (this) {
+    PoliticaConflictoDto.PRINCIPAL_DECIDE -> PoliticaConflictoUi.PRINCIPAL_DECIDE
+    PoliticaConflictoDto.LAST_WRITE_WINS -> PoliticaConflictoUi.LAST_WRITE_WINS
+}
+
+private fun PoliticaConflictoUi.aDto(): PoliticaConflictoDto = when (this) {
+    PoliticaConflictoUi.PRINCIPAL_DECIDE -> PoliticaConflictoDto.PRINCIPAL_DECIDE
+    PoliticaConflictoUi.LAST_WRITE_WINS -> PoliticaConflictoDto.LAST_WRITE_WINS
+}
+
+private fun AvisoSyncDto.aUi(): AvisoSyncUi = when (this) {
+    AvisoSyncDto.SIN_CONEXION -> AvisoSyncUi.SIN_CONEXION
+    AvisoSyncDto.ESPERANDO_PARES -> AvisoSyncUi.ESPERANDO_PARES
+    AvisoSyncDto.CONECTANDO -> AvisoSyncUi.CONECTANDO
+    AvisoSyncDto.SINCRONIZANDO -> AvisoSyncUi.SINCRONIZANDO
+    AvisoSyncDto.AL_DIA -> AvisoSyncUi.AL_DIA
+    AvisoSyncDto.CON_CONFLICTOS -> AvisoSyncUi.CON_CONFLICTOS
+    AvisoSyncDto.ERROR -> AvisoSyncUi.ERROR
+    AvisoSyncDto.REVOCADO -> AvisoSyncUi.REVOCADO
+}
+
+private fun EstadoComandoSyncDto.aUi(): EstadoComandoSyncUi = when (this) {
+    EstadoComandoSyncDto.PENDIENTE -> EstadoComandoSyncUi.PENDIENTE
+    EstadoComandoSyncDto.ENVIADO -> EstadoComandoSyncUi.ENVIADO
+    EstadoComandoSyncDto.APLICADO -> EstadoComandoSyncUi.APLICADO
+    EstadoComandoSyncDto.RECHAZADO -> EstadoComandoSyncUi.RECHAZADO
+}
+
+private fun EstadoComandoSyncUi.aDto(): EstadoComandoSyncDto = when (this) {
+    EstadoComandoSyncUi.PENDIENTE -> EstadoComandoSyncDto.PENDIENTE
+    EstadoComandoSyncUi.ENVIADO -> EstadoComandoSyncDto.ENVIADO
+    EstadoComandoSyncUi.APLICADO -> EstadoComandoSyncDto.APLICADO
+    EstadoComandoSyncUi.RECHAZADO -> EstadoComandoSyncDto.RECHAZADO
+}
+
+private fun ResolucionConflictoDto.aUi(): ResolucionConflictoUi = when (this) {
+    ResolucionConflictoDto.CONSERVAR_PRINCIPAL -> ResolucionConflictoUi.CONSERVAR_PRINCIPAL
+    ResolucionConflictoDto.APLICAR_SECUNDARIA -> ResolucionConflictoUi.APLICAR_SECUNDARIA
+}
+
+private fun ResolucionConflictoUi.aDto(): ResolucionConflictoDto = when (this) {
+    ResolucionConflictoUi.CONSERVAR_PRINCIPAL -> ResolucionConflictoDto.CONSERVAR_PRINCIPAL
+    ResolucionConflictoUi.APLICAR_SECUNDARIA -> ResolucionConflictoDto.APLICAR_SECUNDARIA
+}
+
+private fun EstadoSyncDto.aUi() = EstadoSyncUi(
+    aviso = aviso.aUi(),
+    pendientes = pendientes.toLong(),
+    enviados = enviados.toLong(),
+    aplicados = aplicados.toLong(),
+    rechazados = rechazados.toLong(),
+    conflictosPendientes = conflictosPendientes.toLong(),
+    turnosPorConfirmar = turnosPorConfirmar.toLong(),
+    transportePreferido = transportePreferido.aUi(),
+    politicaConflicto = politicaConflicto.aUi(),
+    servidorActivo = servidorActivo,
+    direccionServidor = direccionServidor,
+    direccionRemota = direccionRemota,
+    relayUrl = relayUrl,
+    relaySala = relaySala,
+    clavePublicaLocalHex = clavePublicaLocalHex,
+    ultimoSyncEnMs = ultimoSyncEnMs,
+    ultimoMensaje = ultimoMensaje,
+    emparejado = emparejado,
+)
+
+private fun QrVinculacionDto.aUi() = QrVinculacionUi(
+    qrTexto = qrTexto,
+    localId = localId,
+    localNombre = localNombre,
+    tokenResumen = tokenResumen,
+    endpoints = endpoints,
+    relayUrl = relayUrl,
+    relaySala = relaySala,
+    emitidoEnMs = emitidoEnMs,
+    expiraEnMs = expiraEnMs,
+)
+
+private fun ResultadoSyncDto.aUi() = ResultadoSyncUi(
+    enviadosAplicados = enviadosAplicados.toLong(),
+    enviadosDuplicados = enviadosDuplicados.toLong(),
+    conflictosDetectados = conflictosDetectados.toLong(),
+    enviadosRechazados = enviadosRechazados.toLong(),
+    recibidosAplicados = recibidosAplicados.toLong(),
+    copiaBaseAplicada = copiaBaseAplicada,
+    cierreRemotoAplicado = cierreRemotoAplicado,
+    peerDispositivoId = peerDispositivoId,
+    localId = localId,
+    finalizadoEnMs = finalizadoEnMs,
+)
+
+private fun AnuncioPrincipalDto.aUi() = AnuncioPrincipalUi(
+    negocioNombre = negocioNombre,
+    principalDeviceId = principalDeviceId,
+    endpoint = endpoint,
+    transporte = transporte.aUi(),
+    emitidoEnMs = emitidoEnMs,
+)
+
+private fun ConfigHotspotDto.aUi() = ConfigHotspotUi(
+    plataforma = plataforma,
+    esProgramatico = esProgramatico,
+    ssid = ssid,
+    claveWpa2 = claveWpa2,
+    mecanismo = mecanismo,
+    pasos = pasos,
+)
+
+private fun ComandoSyncDto.aUi() = ComandoSyncUi(
+    id = id,
+    huella = huella,
+    localId = localId,
+    origen = origen,
+    tipoComando = tipoComando,
+    estado = estado.aUi(),
+    intentos = intentos.toInt(),
+    creadoEnMs = creadoEnMs,
+)
+
+private fun ConflictoSyncDto.aUi() = ConflictoSyncUi(
+    id = id,
+    localId = localId,
+    huellaComando = huellaComando,
+    tipoEntidad = tipoEntidad,
+    entidadId = entidadId,
+    descripcion = descripcion,
+    origenDispositivoId = origenDispositivoId,
+    valorPrincipalJson = valorPrincipalJson,
+    valorSecundariaJson = valorSecundariaJson,
+    detectadoEnMs = detectadoEnMs,
+    resolucion = resolucion?.aUi(),
+)

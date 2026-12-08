@@ -201,6 +201,38 @@ test.describe('MIPVentaX Desktop MVP (FAS-07)', () => {
     await expect(fila).toContainText('Revocado');
   });
 
+  test('FAS-11 MOD-14: badge sync en cabecera, transporte/política, receptor LAN, QR efímero y guía hotspot', async ({
+    page,
+  }) => {
+    await page.goto('/');
+
+    // Badge AvisoSync visible en cabecera (SYN-12) y navega a MOD-14
+    await expect(page.getByTestId('badge-sync')).toBeVisible();
+    await page.getByTestId('badge-sync').click();
+    await expect(page.getByTestId('vista-sincronizacion')).toBeVisible();
+
+    // Activar multiusuario desde MOD-14
+    await page.getByTestId('btn-sync-migrar-multi').click();
+    await expect(page.getByTestId('panel-sync-principal')).toBeVisible();
+
+    // Configurar transporte Relay E2EE + política LWW (SYN-04, SYN-13)
+    await page.getByTestId('select-sync-transporte').selectOption('RelayE2ee');
+    await page.getByTestId('input-sync-relay-url').fill('192.168.1.50:47890');
+    await page.getByTestId('select-sync-politica').selectOption('LastWriteWins');
+    await page.getByTestId('btn-sync-guardar-config').click();
+
+    // Iniciar receptor LAN + generar QR MVXSYNC1 + asistente hotspot (SYN-01..05, ARQ-17)
+    await page.getByTestId('btn-sync-servidor').click();
+    await expect(page.getByTestId('sync-dir-servidor')).toContainText(':47832');
+    await expect(page.getByTestId('badge-sync')).toContainText('Esperando dispositivos');
+
+    await page.getByTestId('btn-sync-generar-qr').click();
+    await expect(page.getByTestId('box-sync-qr')).toBeVisible();
+
+    await page.getByTestId('btn-sync-hotspot').click();
+    await expect(page.getByTestId('box-sync-hotspot')).toContainText('MIPVentaX-Cafeteria');
+  });
+
   test('accesibilidad básica: objetivos táctiles >= 44px y sin overflow horizontal en 640px (zoom 200%)', async ({ page }) => {
     await page.goto('/');
 

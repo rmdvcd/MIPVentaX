@@ -31,6 +31,12 @@ public final class AppEstado: ObservableObject {
     // Datos proyectados desde el núcleo Rust
     @Published public var info: InfoUi?
     @Published public var licencia: LicenciaUi = .none(bloquea: false)
+    @Published public var estadoSync = EstadoSyncUi()
+    @Published public var bandejaSync: [ComandoSyncUi] = []
+    @Published public var conflictosSync: [ConflictoSyncUi] = []
+    @Published public var qrSync: QrVinculacionUi?
+    @Published public var hotspotSync: ConfigHotspotUi?
+    @Published public var anunciosSync: [AnuncioPrincipalUi] = []
     @Published public var locales: [LocalUi] = []
     @Published public var vinculaciones: [VinculacionUi] = []
     @Published public var seleccionLocal: SeleccionLocalUi = .todosLosLocales
@@ -224,6 +230,9 @@ public final class AppEstado: ObservableObject {
             licencia = try await puente.estadoLicencia()
             locales = try await puente.listarLocales(soloActivos: false)
             perfil = try await puente.obtenerPerfil()
+            estadoSync = (try? await puente.estadoSync()) ?? EstadoSyncUi()
+            bandejaSync = (try? await puente.listarBandejaSync(localId: nil, estadoFiltro: nil)) ?? []
+            conflictosSync = (try? await puente.listarConflictosSync(soloPendientes: true)) ?? []
 
             guard let locId = localOperativoId else {
                 limpiarDatosLocal()
@@ -1074,6 +1083,140 @@ public final class AppEstado: ObservableObject {
     }
 
     @discardableResult
+    // MARK: - Sincronización (MOD-14, SYN-01..15, USR-08)
+
+    public func configurarSync(
+        transporte: ModoTransporteUi,
+        politica: PoliticaConflictoUi,
+        relayUrl: String?,
+        relaySala: String?
+    ) async -> Bool {
+        await ejecutarMutacion {
+            let urlLimpia = relayUrl?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let salaLimpia = relaySala?.trimmingCharacters(in: .whitespacesAndNewlines)
+            self.estadoSync = try await self.puente.configurarSync(
+                transporte: transporte,
+                politica: politica,
+                relayUrl: (urlLimpia?.isEmpty == false) ? urlLimpia : nil,
+                relaySala: (salaLimpia?.isEmpty == false) ? salaLimpia : nil
+            )
+            self.publicarToast(
+                nivel: .exito,
+                titulo: "Preferencias guardadas",
+                detalle: "Transporte y política actualizados."
+            )
+        }
+    }
+
+    public func alternarServidorSync() async -> Bool {
+        await ejecutarMutacion {
+            let est: EstadoSyncUi
+            if self.estadoSync.servidorActivo {
+                est = try await self.puente.detenerServidorSync()
+            } else {
+                est = try await self.puente.iniciarServidorSync(puertoTcp: 47832, puertoUdp: 47831)
+            }
+            self.estadoSync = est
+            let detalle = est.servidorActivo
+                ? (est.direccionServidor.map { "Escuchando en \($0)" } ?? "Listo para pares.")
+                : "Receptor detenido."
+            self.publicarToast(
+                nivel: .info,
+                titulo: est.servidorActivo ? "Receptor activo" : "Receptor detenido",
+                detalle: detalle
+            )
+        }
+    }
+
+    public func generarQrVinculacion(localId: String) async -> Bool {
+        await ejecutarMutacion {
+            self.qrSync = try await self.puente.generarQrVinculacion(localId: localId, ttlSegundos: 900)
+            self.publicarToast(nivel: .exito, titulo: "QR generado", detalle: "Válido durante 15 minutos.")
+        }
+    }
+
+    public func prepararHotspotSync(ssidOpcional: String?) async -> Bool {
+        await ejecutarMutacion {
+            let limpio = ssidOpcional?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let cfg = try await self.puente.prepararHotspotSync(
+                ssidOpcional: (limpio?.isEmpty == false) ? limpio : nil
+            )
+            self.hotspotSync = cfg
+            self.publicarToast(nivel: .info, titulo: "Guía de hotspot lista", detalle: "SSID: \(cfg.ssid)")
+        }
+    }
+
+    public func vincularConQr(qrTexto: String, nombreEmpleado: String?) async -> Bool {
+        await ejecutarMutacion {
+            let nom = nombreEmpleado?.trimmingCharacters(in: .whitespacesAndNewlines)
+            _ = try await self.puente.vincularConQr(
+                qrTexto: qrTexto.trimmingCharacters(in: .whitespacesAndNewlines),
+                nombreEmpleado: (nom?.isEmpty == false) ? nom : nil
+            )
+            await self.recargarDatos()
+            self.publicarToast(nivel: .exito, titulo: "Dispositivo emparejado", detalle: "Listo para sincronizar.")
+        }
+    }
+
+    public func descubrirPrincipalesSync() async -> Bool {
+        await ejecutarMutacion {
+            self.anunciosSync = try await self.puente.descubrirPrincipalesSync(puertoUdp: 47831, timeoutMs: 600)
+            if self.anunciosSync.isEmpty {
+                self.publicarToast(nivel: .info, titulo: "Sin resultados", detalle: "Comparte Wi-Fi o hotspot.")
+            }
+        }
+    }
+
+    public func sincronizarAhora(direccionOpcional: String?, forzarCopia: Bool) async -> Bool {
+        await ejecutarMutacion {
+            let dir = direccionOpcional?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let res = try await self.puente.sincronizarAhora(
+                direccionOpcional: (dir?.isEmpty == false) ? dir : nil,
+                forzarCopiaBase: forzarCopia
+            )
+            await self.recargarDatos()
+            if res.cierreRemotoAplicado {
+                self.publicarToast(
+                    nivel: .error,
+                    titulo: "Acceso revocado",
+                    detalle: "El principal ordenó cerrar y bloquear esta sesión."
+                )
+            } else {
+                self.publicarToast(
+                    nivel: .exito,
+                    titulo: "Sincronización completada",
+                    detalle: "Enviados: \(res.enviadosAplicados) · Recibidos: \(res.recibidosAplicados)"
+                )
+            }
+        }
+    }
+
+    public func resolverConflictoSync(conflictoId: String, resolucion: ResolucionConflictoUi) async -> Bool {
+        await ejecutarMutacion {
+            let autor = (self.perfil?.nombre.isEmpty == false) ? (self.perfil?.nombre ?? "Principal") : "Principal"
+            _ = try await self.puente.resolverConflictoSync(
+                conflictoId: conflictoId,
+                resolucion: resolucion,
+                autor: autor
+            )
+            await self.recargarDatos()
+            self.publicarToast(nivel: .exito, titulo: "Conflicto resuelto", detalle: "Registrado en auditoría.")
+        }
+    }
+
+    public func confirmarCierreTurno(localId: String, turnoId: String) async -> Bool {
+        await ejecutarMutacion {
+            let autor = (self.perfil?.nombre.isEmpty == false) ? (self.perfil?.nombre ?? "Principal") : "Principal"
+            _ = try await self.puente.confirmarCierreTurno(
+                localId: localId,
+                turnoId: turnoId,
+                confirmadoPor: autor
+            )
+            await self.recargarDatos()
+            self.publicarToast(nivel: .exito, titulo: "Turno cerrado", detalle: "Confirmación encolada.")
+        }
+    }
+
     private func ejecutarMutacion(_ bloque: () async throws -> Void) async -> Bool {
         guard !mutando else { return false }
         mutando = true

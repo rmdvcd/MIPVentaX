@@ -10,13 +10,12 @@
 use std::path::Path;
 
 use mipventax_core::{
-    AppResult, Clock, Cup, DispositivoId, EntidadId, FixedClock, Hex, Instante, MIPVentaXError, Rol,
+    AppResult, Clock, Cup, DispositivoId, EntidadId, FixedClock, Hex, Instante, MIPVentaXError,
+    OperacionId, Rol,
 };
-use mipventax_crypto::{
-    hash_sha256, huella_comando, ClavePublicaEd25519, NonceAead, ParametrosKdf, SalKdf,
-};
+use mipventax_crypto::{hash_sha256, ClavePublicaEd25519, NonceAead, ParametrosKdf, SalKdf};
 use mipventax_data::{BaseDatos, ClaveBaseDatos};
-use mipventax_domain::model::{ComandoSync, EstadoComandoSync, HuellaComando, Vinculacion};
+use mipventax_domain::model::{EstadoComandoSync, Vinculacion};
 use mipventax_ffi::{
     AbrirTurnoEntrada, ConfigCoreDto, CrearClienteEntrada, CrearInsumoEntrada,
     CrearProductoEntrada, CrearServicioEntrada, LineaVentaEntrada, MIPVentaXCore, MetodoPagoDto,
@@ -424,6 +423,7 @@ pub fn ejecutar_vectors(dir_golden: &Path) -> Result<ResumenVectores, String> {
 }
 
 /// Simula sincronización multi-local (hotspot/`Wi-Fi`, reconexión con duplicados y ataque cruzado, `RUST-11`).
+#[allow(clippy::too_many_lines, clippy::similar_names)]
 pub fn ejecutar_sync_sim(escenario: &str) -> AppResult<ResumenSyncSim> {
     let reloj = FixedClock::desde_epoch_ms(EPOCH_SEED_MS)?;
     let t0 = reloj.ahora();
@@ -436,12 +436,14 @@ pub fn ejecutar_sync_sim(escenario: &str) -> AppResult<ResumenSyncSim> {
     let sec_a = DispositivoId::nuevo();
     let sec_b = DispositivoId::nuevo();
 
+    let id_a = mipventax_sync::IdentidadSync::generar()?;
+    let id_b = mipventax_sync::IdentidadSync::generar()?;
     bd.sync().guardar_vinculacion(&Vinculacion::nueva(
         EntidadId::nuevo(),
         Rol::Secundaria,
         loc_a.id().clone(),
         sec_a.clone(),
-        &"aa".repeat(32),
+        &id_a.clave_publica_hex(),
         t0,
     )?)?;
     bd.sync().guardar_vinculacion(&Vinculacion::nueva(
@@ -449,38 +451,102 @@ pub fn ejecutar_sync_sim(escenario: &str) -> AppResult<ResumenSyncSim> {
         Rol::Secundaria,
         loc_b.id().clone(),
         sec_b.clone(),
-        &"bb".repeat(32),
+        &id_b.clave_publica_hex(),
         t0,
     )?)?;
+
+    let mut backoff = mipventax_sync::ReintentoConexion::con_semilla(500, 10_000, 20, 7);
+    let _ = backoff.siguiente_espera_ms();
 
     let mut aceptados = 0_usize;
     let mut duplicados = 0_usize;
     let mut cruces = 0_usize;
 
-    let lotes = [
-        (loc_a.id(), &sec_a, b"venta-vedado-1".as_slice()),
-        (loc_a.id(), &sec_a, b"venta-vedado-1".as_slice()), // duplicado tras reconexión WiFi
-        (loc_a.id(), &sec_a, b"venta-vedado-2".as_slice()),
-        (loc_b.id(), &sec_b, b"venta-playa-1".as_slice()),
-        (loc_b.id(), &sec_b, b"venta-playa-1".as_slice()), // duplicado hotspot
-        (loc_a.id(), &sec_b, b"inyeccion-cruzada".as_slice()), // cruce ilegal B -> A
-    ];
+    let prod_v1 = mipventax_domain::model::Servicio::nuevo(
+        EntidadId::parsear("srv-vedado-1")?,
+        loc_a.id().clone(),
+        "Entrega rápida",
+        Cup::desde_centavos(2_500),
+        true,
+    )?;
+    let prod_v2 = mipventax_domain::model::Servicio::nuevo(
+        EntidadId::parsear("srv-vedado-2")?,
+        loc_a.id().clone(),
+        "Empaque regalo",
+        Cup::desde_centavos(1_000),
+        true,
+    )?;
+    let prod_p1 = mipventax_domain::model::Servicio::nuevo(
+        EntidadId::parsear("srv-playa-1")?,
+        loc_b.id().clone(),
+        "Domicilio Playa",
+        Cup::desde_centavos(3_000),
+        true,
+    )?;
 
-    for (loc_id, disp, raw) in lotes {
-        let cmd = ComandoSync::nuevo(
-            EntidadId::nuevo(),
-            HuellaComando::parsear(&huella_comando(raw).a_hex())?,
-            loc_id.clone(),
-            disp.clone(),
-            &format!(r#"{{"escenario":"{escenario}","len":{}}}"#, raw.len()),
-        )?;
-        match owner.validar_y_encolar_comando_sync(&cmd) {
-            Ok(true) => aceptados += 1,
-            Ok(false) => duplicados += 1,
+    let op_v1 = OperacionId::parsear("op-sim-v1")?;
+    let op_v2 = OperacionId::parsear("op-sim-v2")?;
+    let op_p1 = OperacionId::parsear("op-sim-p1")?;
+    let op_x = OperacionId::parsear("op-sim-cruce")?;
+
+    let s_v1 = mipventax_sync::SobreComando::crear_y_firmar(
+        &id_a,
+        &op_v1,
+        loc_a.id(),
+        sec_a.as_str(),
+        t0,
+        mipventax_sync::TipoComandoPayload::UpsertServicio {
+            servicio: prod_v1.clone(),
+            base_hash_hex: None,
+        },
+    )?;
+    let s_v2 = mipventax_sync::SobreComando::crear_y_firmar(
+        &id_a,
+        &op_v2,
+        loc_a.id(),
+        sec_a.as_str(),
+        t0,
+        mipventax_sync::TipoComandoPayload::UpsertServicio {
+            servicio: prod_v2,
+            base_hash_hex: None,
+        },
+    )?;
+    let s_p1 = mipventax_sync::SobreComando::crear_y_firmar(
+        &id_b,
+        &op_p1,
+        loc_b.id(),
+        sec_b.as_str(),
+        t0,
+        mipventax_sync::TipoComandoPayload::UpsertServicio {
+            servicio: prod_p1,
+            base_hash_hex: None,
+        },
+    )?;
+    let s_cruce = mipventax_sync::SobreComando::crear_y_firmar(
+        &id_b,
+        &op_x,
+        loc_a.id(),
+        sec_b.as_str(),
+        t0,
+        mipventax_sync::TipoComandoPayload::UpsertServicio {
+            servicio: prod_v1,
+            base_hash_hex: None,
+        },
+    )?;
+
+    let bandeja = mipventax_sync::BandejaComandos::nueva(&bd);
+    let ctx_prin = ContextoDispositivo::Principal;
+    let sobres = [&s_v1, &s_v1, &s_v2, &s_p1, &s_p1, &s_cruce];
+    for sobre in sobres {
+        sobre.verificar_firma(None)?;
+        match bandeja.encolar_sobre(sobre, Some(&ctx_prin)) {
+            Ok((_, true)) => aceptados += 1,
+            Ok((_, false)) => duplicados += 1,
             Err(MIPVentaXError::LocalNoAsignado) => cruces += 1,
             Err(e) => return Err(e),
         }
     }
+    backoff.registrar_exito();
 
     let pend_a = bd
         .sync()

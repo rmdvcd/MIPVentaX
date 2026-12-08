@@ -718,3 +718,250 @@ pub struct RegistroAuditoriaDto {
     /// Autor.
     pub autor: String,
 }
+
+// ────────────────────────── SINCRONIZACIÓN (`MOD-14`, `SYN-01..15`) ──────────────────────────
+
+/// Transporte preferido de sincronización (`SYN-01..04`, `ARQ-17`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+pub enum ModoTransporteDto {
+    /// Punto de acceso (hotspot) del Principal (móvil o PC).
+    Hotspot,
+    /// Misma red `Wi-Fi` / LAN con descubrimiento `mDNS` y UDP.
+    WifiMdns,
+    /// Relay opcional por datos móviles con cifrado extremo a extremo (`SYN-04`).
+    RelayE2ee,
+}
+
+/// Política de resolución de conflictos para entidades mutables (`SYN-13`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+pub enum PoliticaConflictoDto {
+    /// El usuario Principal decide qué versión conservar (por defecto).
+    PrincipalDecide,
+    /// Prevalece la escritura más reciente (*last-write-wins*).
+    LastWriteWins,
+}
+
+/// Aviso visible de estado de sincronización (`SYN-12`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+pub enum AvisoSyncDto {
+    /// Sin conexión activa (operando offline).
+    SinConexion,
+    /// Principal escuchando pares en LAN/hotspot.
+    EsperandoPares,
+    /// Negociando conexión y autenticación mutua.
+    Conectando,
+    /// Transfiriendo copia inicial o comandos.
+    Sincronizando,
+    /// Bandeja al día sin pendientes ni conflictos.
+    AlDia,
+    /// Existen conflictos mutables pendientes de revisión (`SYN-13`).
+    ConConflictos,
+    /// Último intento terminó con error transitorio.
+    Error,
+    /// Acceso revocado por el dispositivo Principal (`SYN-11`, `SEC-11`).
+    Revocado,
+}
+
+/// Estado de un comando en la bandeja persistente (`SYN-07`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+pub enum EstadoComandoSyncDto {
+    /// En espera de transmisión.
+    Pendiente,
+    /// Transmitido esperando acuse.
+    Enviado,
+    /// Aplicado de forma idempotente.
+    Aplicado,
+    /// Rechazado por permiso, conflicto o validación.
+    Rechazado,
+}
+
+/// Decisión del Principal al resolver un conflicto (`SYN-13`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+pub enum ResolucionConflictoDto {
+    /// Conserva la versión actual del Principal.
+    ConservarPrincipal,
+    /// Aplica la versión enviada por la Secundaria.
+    AplicarSecundaria,
+}
+
+/// Instantánea completa de estado de sincronización para la UI (`SYN-12`, `MOD-14`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct EstadoSyncDto {
+    /// Aviso principal visible en cabecera y pantalla.
+    pub aviso: AvisoSyncDto,
+    /// Comandos pendientes de envío.
+    pub pendientes: u64,
+    /// Comandos enviados esperando acuse.
+    pub enviados: u64,
+    /// Comandos aplicados idempotentemente.
+    pub aplicados: u64,
+    /// Comandos rechazados.
+    pub rechazados: u64,
+    /// Conflictos mutables pendientes (`SYN-13`).
+    pub conflictos_pendientes: u64,
+    /// Turnos en `PendienteConfirmacionCierre` (`USR-08`).
+    pub turnos_por_confirmar: u64,
+    /// Transporte preferido configurado.
+    pub transporte_preferido: ModoTransporteDto,
+    /// Política de conflictos activa.
+    pub politica_conflicto: PoliticaConflictoDto,
+    /// `true` si el receptor TCP del Principal está escuchando.
+    pub servidor_activo: bool,
+    /// Dirección local del receptor TCP (`ip:puerto`).
+    pub direccion_servidor: Option<String>,
+    /// Dirección remota emparejada (`ip:puerto`).
+    pub direccion_remota: Option<String>,
+    /// Dirección TCP/URL opcional del relay E2EE (`SYN-04`).
+    pub relay_url: Option<String>,
+    /// Sala opaca del relay (64 hex).
+    pub relay_sala: Option<String>,
+    /// Clave pública local de sincronización (64 hex).
+    pub clave_publica_local_hex: String,
+    /// Última sincronización exitosa en ms UTC.
+    pub ultimo_sync_en_ms: Option<i64>,
+    /// Último aviso o error seguro (sin secretos ni PII).
+    pub ultimo_mensaje: Option<String>,
+    /// `true` si la secundaria está emparejada.
+    pub emparejado: bool,
+}
+
+/// Entrada para actualizar transporte, política de conflictos y relay E2EE.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct ConfigurarSyncEntrada {
+    /// Transporte preferido.
+    pub transporte_preferido: ModoTransporteDto,
+    /// Política de conflictos para campos mutables.
+    pub politica_conflicto: PoliticaConflictoDto,
+    /// Dirección TCP opcional del relay E2EE (`host:puerto`).
+    pub relay_url: Option<String>,
+    /// Sala opaca del relay (64 hex); si es `None` y hay `relay_url`, se genera automáticamente.
+    pub relay_sala: Option<String>,
+}
+
+/// QR de vinculación efímero emitido y firmado por el Principal (`SYN-05`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct QrVinculacionDto {
+    /// Cadena completa `MVXSYNC1:<json>` para renderizar como QR o copiar.
+    pub qr_texto: String,
+    /// Local asignado a la secundaria.
+    pub local_id: String,
+    /// Nombre legible del local.
+    pub local_nombre: String,
+    /// Resumen corto del token efímero (8 hex, seguro para soporte).
+    pub token_resumen: String,
+    /// Endpoints `ip:puerto` incluidos en el QR.
+    pub endpoints: Vec<String>,
+    /// Dirección opcional del relay E2EE.
+    pub relay_url: Option<String>,
+    /// Sala opaca opcional del relay.
+    pub relay_sala: Option<String>,
+    /// Instante de emisión UTC (ms).
+    pub emitido_en_ms: i64,
+    /// Instante de expiración UTC (ms).
+    pub expira_en_ms: i64,
+}
+
+/// Resultado de un ciclo de sincronización (`SYN-07..11`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct ResultadoSyncDto {
+    /// Comandos enviados y aplicados por primera vez.
+    pub enviados_aplicados: u64,
+    /// Comandos duplicados descartados por idempotencia.
+    pub enviados_duplicados: u64,
+    /// Conflictos mutables detectados (`SYN-13`).
+    pub conflictos_detectados: u64,
+    /// Comandos rechazados.
+    pub enviados_rechazados: u64,
+    /// Deltas del Principal aplicados en la secundaria.
+    pub recibidos_aplicados: u64,
+    /// `true` si se aplicó la copia inicial cifrada (`SYN-10`).
+    pub copia_base_aplicada: bool,
+    /// `true` si se recibió `CierreRemoto` o revocación (`SYN-11`).
+    pub cierre_remoto_aplicado: bool,
+    /// Identificador del dispositivo remoto.
+    pub peer_dispositivo_id: String,
+    /// Local sincronizado.
+    pub local_id: String,
+    /// Instante de finalización UTC (ms).
+    pub finalizado_en_ms: i64,
+}
+
+/// Principal descubierto en red local vía `mDNS` o baliza UDP (`SYN-01`, `SYN-03`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct AnuncioPrincipalDto {
+    /// Nombre visible del negocio.
+    pub negocio_nombre: String,
+    /// Identificador del dispositivo Principal.
+    pub principal_device_id: String,
+    /// Dirección `ip:puerto` lista para conectar.
+    pub endpoint: String,
+    /// Transporte anunciado.
+    pub transporte: ModoTransporteDto,
+    /// Instante de emisión UTC (ms).
+    pub emitido_en_ms: i64,
+}
+
+/// Guía y credenciales sugeridas para levantar un hotspot del Principal (`SYN-02`, `ARQ-17`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct ConfigHotspotDto {
+    /// Plataforma detectada (`linux`, `windows`, `macos`, `android`, `ios`).
+    pub plataforma: String,
+    /// `true` si el SO soporta activación programática; `false` si requiere Ajustes guiados.
+    pub es_programatico: bool,
+    /// Nombre de red `Wi-Fi` sugerido.
+    pub ssid: String,
+    /// Contraseña WPA2 sugerida (12 caracteres).
+    pub clave_wpa2: String,
+    /// Mecanismo nativo correspondiente al SO.
+    pub mecanismo: String,
+    /// Pasos guiados en español (Cuba).
+    pub pasos: Vec<String>,
+}
+
+/// Comando persistido en la bandeja de sincronización (`SYN-07`, `MOD-14`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct ComandoSyncDto {
+    /// Identificador único.
+    pub id: String,
+    /// Huella `SHA-256` única (64 hex).
+    pub huella: String,
+    /// Local al que pertenece.
+    pub local_id: String,
+    /// Dispositivo origen.
+    pub origen: String,
+    /// Tipo de comando (`venta`, `abrir_turno`, `producto`, etc.).
+    pub tipo_comando: String,
+    /// Estado actual.
+    pub estado: EstadoComandoSyncDto,
+    /// Número de intentos registrados.
+    pub intentos: u32,
+    /// Instante de creación UTC (ms).
+    pub creado_en_ms: i64,
+}
+
+/// Conflicto mutable pendiente o resuelto (`SYN-13`, `MOD-14`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct ConflictoSyncDto {
+    /// Identificador único del conflicto.
+    pub id: String,
+    /// Local afectado.
+    pub local_id: String,
+    /// Huella del comando en conflicto.
+    pub huella_comando: String,
+    /// Tipo de entidad (`producto`, `insumo`, `servicio`, `cliente`).
+    pub tipo_entidad: String,
+    /// ID de la entidad afectada.
+    pub entidad_id: String,
+    /// Nombre legible de la entidad.
+    pub descripcion: String,
+    /// Dispositivo secundario origen.
+    pub origen_dispositivo_id: String,
+    /// Versión JSON actual en el Principal.
+    pub valor_principal_json: String,
+    /// Versión JSON propuesta por la Secundaria.
+    pub valor_secundaria_json: String,
+    /// Instante de detección UTC (ms).
+    pub detectado_en_ms: i64,
+    /// Resolución aplicada (`None` si sigue pendiente).
+    pub resolucion: Option<ResolucionConflictoDto>,
+}

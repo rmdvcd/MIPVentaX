@@ -13,6 +13,7 @@
     | 'perfil'
     | 'locales'
     | 'empleados'
+    | 'sync'
     | 'licencia'
     | 'respaldo'
     | 'ajustes'
@@ -182,5 +183,8 @@
   {:else if nombre === 'pausa'}
     <rect x="6" y="5" width="4" height="14" rx="1" />
     <rect x="14" y="5" width="4" height="14" rx="1" />
+  {:else if nombre === 'sync'}
+    <path d="M20 11a8 8 0 0 0-14.5-4.5M4 4v4.5h4.5" />
+    <path d="M4 13a8 8 0 0 0 14.5 4.5M20 20v-4.5h-4.5" />
   {/if}
 </svg>

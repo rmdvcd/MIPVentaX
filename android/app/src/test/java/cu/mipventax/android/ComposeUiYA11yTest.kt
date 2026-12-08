@@ -223,6 +223,41 @@ class ComposeUiYA11yTest {
         vm.close()
     }
 
+    @Test
+    fun pantalla_sincronizacion_flujo_principal_y_accesibilidad() {
+        val fake = RepositorioNucleoFalso()
+        val vm = crearVm(fake)
+        var rootView: View? = null
+
+        compose.setContent {
+            rootView = LocalView.current
+            AppMIPVentaX(vm = vm, rutaRespaldoSugerida = "/tmp/respaldo.mipventax")
+        }
+        compose.waitForIdle()
+
+        // Navegar desde el botón de sincronización en cabecera (`SYN-12`)
+        compose.onNodeWithTag("btn-barra-sync").performClick()
+        compose.waitForIdle()
+        assertEquals(RutaApp.SINCRONIZACION, vm.estado.value.ruta)
+        compose.onNodeWithTag("pantalla-sincronizacion").assertIsDisplayed()
+
+        // Activar multiusuario, iniciar receptor, generar QR y preparar hotspot (`MOD-14`)
+        compose.onNodeWithTag("btn-sync-migrar-multi").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("btn-sync-servidor").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("txt-sync-dir").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("btn-sync-generar-qr").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("txt-sync-qr-info").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("btn-sync-hotspot").performScrollTo().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("txt-sync-hotspot").performScrollTo().assertIsDisplayed()
+
+        verificarAccesibilidadBasica("SINCRONIZACION", rootView)
+        vm.close()
+    }
+
     /**
      * TST-06 / UI-13 / UI-14 — Ejecuta Google Accessibility Test Framework (ATF) sobre la jerarquía
      * Android y audita el árbol semántico Compose:

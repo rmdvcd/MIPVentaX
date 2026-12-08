@@ -27,6 +27,7 @@ enum class RutaApp(val etiqueta: String, val soloPrincipal: Boolean = false) {
     LOCALES("Locales", soloPrincipal = true),
     EMPLEADOS("Empleados", soloPrincipal = true),
     PERFIL("Perfil"),
+    SINCRONIZACION("Sincronización"),
     LICENCIA("Licencia", soloPrincipal = true),
     RESPALDO("Respaldo", soloPrincipal = true),
     AJUSTES("Ajustes"),
@@ -364,4 +365,133 @@ data class SerieMensualUi(
     val anioMes: String,
     val ventasCentavos: Long,
     val cantidadVentas: Int,
+)
+
+enum class ModoTransporteUi(val etiqueta: String) {
+    HOTSPOT("Hotspot móvil / PC"),
+    WIFI_MDNS("Misma Wi-Fi (mDNS)"),
+    RELAY_E2EE("Datos móviles (relay E2EE)"),
+}
+
+enum class PoliticaConflictoUi(val etiqueta: String) {
+    PRINCIPAL_DECIDE("Decide el Principal"),
+    LAST_WRITE_WINS("Último cambio gana (LWW)"),
+}
+
+enum class AvisoSyncUi(val etiqueta: String) {
+    SIN_CONEXION("Sin conexión"),
+    ESPERANDO_PARES("Esperando dispositivos"),
+    CONECTANDO("Conectando…"),
+    SINCRONIZANDO("Sincronizando…"),
+    AL_DIA("Al día"),
+    CON_CONFLICTOS("Con conflictos"),
+    ERROR("Error de sincronización"),
+    REVOCADO("Acceso revocado"),
+}
+
+enum class EstadoComandoSyncUi(val etiqueta: String) {
+    PENDIENTE("Pendiente"),
+    ENVIADO("Enviado"),
+    APLICADO("Aplicado"),
+    RECHAZADO("Rechazado"),
+}
+
+enum class ResolucionConflictoUi {
+    CONSERVAR_PRINCIPAL,
+    APLICAR_SECUNDARIA,
+}
+
+@Immutable
+data class EstadoSyncUi(
+    val aviso: AvisoSyncUi = AvisoSyncUi.SIN_CONEXION,
+    val pendientes: Long = 0L,
+    val enviados: Long = 0L,
+    val aplicados: Long = 0L,
+    val rechazados: Long = 0L,
+    val conflictosPendientes: Long = 0L,
+    val turnosPorConfirmar: Long = 0L,
+    val transportePreferido: ModoTransporteUi = ModoTransporteUi.WIFI_MDNS,
+    val politicaConflicto: PoliticaConflictoUi = PoliticaConflictoUi.PRINCIPAL_DECIDE,
+    val servidorActivo: Boolean = false,
+    val direccionServidor: String? = null,
+    val direccionRemota: String? = null,
+    val relayUrl: String? = null,
+    val relaySala: String? = null,
+    val clavePublicaLocalHex: String = "",
+    val ultimoSyncEnMs: Long? = null,
+    val ultimoMensaje: String? = null,
+    val emparejado: Boolean = false,
+)
+
+@Immutable
+data class QrVinculacionUi(
+    val qrTexto: String,
+    val localId: String,
+    val localNombre: String,
+    val tokenResumen: String,
+    val endpoints: List<String>,
+    val relayUrl: String?,
+    val relaySala: String?,
+    val emitidoEnMs: Long,
+    val expiraEnMs: Long,
+)
+
+@Immutable
+data class ResultadoSyncUi(
+    val enviadosAplicados: Long,
+    val enviadosDuplicados: Long,
+    val conflictosDetectados: Long,
+    val enviadosRechazados: Long,
+    val recibidosAplicados: Long,
+    val copiaBaseAplicada: Boolean,
+    val cierreRemotoAplicado: Boolean,
+    val peerDispositivoId: String,
+    val localId: String,
+    val finalizadoEnMs: Long,
+)
+
+@Immutable
+data class AnuncioPrincipalUi(
+    val negocioNombre: String,
+    val principalDeviceId: String,
+    val endpoint: String,
+    val transporte: ModoTransporteUi,
+    val emitidoEnMs: Long,
+)
+
+@Immutable
+data class ConfigHotspotUi(
+    val plataforma: String,
+    val esProgramatico: Boolean,
+    val ssid: String,
+    val claveWpa2: String,
+    val mecanismo: String,
+    val pasos: List<String>,
+)
+
+@Immutable
+data class ComandoSyncUi(
+    val id: String,
+    val huella: String,
+    val localId: String,
+    val origen: String,
+    val tipoComando: String,
+    val estado: EstadoComandoSyncUi,
+    val intentos: Int,
+    val creadoEnMs: Long,
+)
+
+@Immutable
+data class ConflictoSyncUi(
+    val id: String,
+    val localId: String,
+    val huellaComando: String,
+    val tipoEntidad: String,
+    val entidadId: String,
+    val descripcion: String,
+    val origenDispositivoId: String,
+    val valorPrincipalJson: String,
+    val valorSecundariaJson: String,
+    val detectadoEnMs: Long,
+    val resolucion: ResolucionConflictoUi?,
 )
