@@ -654,3 +654,285 @@ fun PantallaLocales(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = 
         }
     }
 }
+
+/**
+ * UI-11 / USR-02 / USR-05 / USR-06 / USR-07 — Gestión de empleados y dispositivos secundarios (solo Principal).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PantallaEmpleados(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = Modifier) {
+    val localesActivos = remember(estado.locales) { estado.locales.filter { it.activo } }
+    var nombreEmp by rememberSaveable { mutableStateOf("") }
+    var dispositivoId by rememberSaveable { mutableStateOf("") }
+    var claveHex by rememberSaveable { mutableStateOf("") }
+    var localSel by rememberSaveable(localesActivos.size) { mutableStateOf(localesActivos.firstOrNull()?.id ?: "") }
+    var mostrarRevocadas by rememberSaveable { mutableStateOf(true) }
+    var reasignandoDisp by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmRevocarDisp by rememberSaveable { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(localesActivos) {
+        if (localSel.isEmpty() && localesActivos.isNotEmpty()) {
+            localSel = localesActivos.first().id
+        }
+    }
+
+    val lista = remember(estado.vinculaciones, mostrarRevocadas) {
+        if (mostrarRevocadas) estado.vinculaciones else estado.vinculaciones.filter { it.activa }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(MIPVentaXEspaciado.md)
+            .testTag("vista-empleados"),
+        verticalArrangement = Arrangement.spacedBy(MIPVentaXEspaciado.md),
+    ) {
+        CabeceraPantalla(
+            "Empleados",
+            "Vincula dispositivos secundarios, asigna su local y revoca el acceso cuando sea necesario.",
+        )
+
+        if (!estado.esPrincipal) {
+            BannerEstado(
+                tipo = TipoBanner.ADVERTENCIA,
+                titulo = "Solo dispositivo principal",
+                mensaje = "Tu dispositivo con rol Secundaria no tiene permiso para gestionar empleados.",
+                codigo = "MVX-ROL-001",
+            )
+            return
+        }
+
+        if (!estado.esMultiusuario) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("card-migrar-multi"),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            ) {
+                Column(
+                    modifier = Modifier.padding(MIPVentaXEspaciado.md),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    PildoraEstado("Un solo dispositivo", TipoBanner.INFO)
+                    Text("Activa el modo varios dispositivos", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        "Ahora operas en un solo dispositivo. Puedes migrar a varios dispositivos sin perder ningún dato; la licencia del dueño cubre todas las secundarias.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Button(
+                        onClick = { vm.migrarAMultiusuario() },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
+                            .testTag("btn-migrar-multi"),
+                    ) {
+                        Text("Activar varios dispositivos")
+                    }
+                }
+            }
+            return
+        }
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("form-vincular-empleado"),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        ) {
+            Column(
+                modifier = Modifier.padding(MIPVentaXEspaciado.md),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("Vincular dispositivo secundario", style = MaterialTheme.typography.titleMedium)
+                OutlinedTextField(
+                    value = nombreEmp,
+                    onValueChange = { nombreEmp = it },
+                    label = { Text("Nombre del empleado *") },
+                    placeholder = { Text("Ej. Ana López (Caja 1)") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("campo-emp-nombre"),
+                )
+                OutlinedTextField(
+                    value = dispositivoId,
+                    onValueChange = { dispositivoId = it },
+                    label = { Text("ID del dispositivo *") },
+                    placeholder = { Text("Ej. android-ana-01") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("campo-emp-disp"),
+                )
+                OutlinedTextField(
+                    value = claveHex,
+                    onValueChange = { claveHex = it },
+                    label = { Text("Clave pública (64 hex, opcional)") },
+                    placeholder = { Text("Vacío = generar huella provisional") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text("Local asignado:", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    localesActivos.forEach { loc ->
+                        FilterChip(
+                            selected = localSel == loc.id,
+                            onClick = { localSel = loc.id },
+                            label = { Text(loc.nombre) },
+                            modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
+                        )
+                    }
+                }
+                Button(
+                    onClick = {
+                        if (nombreEmp.isNotBlank() && dispositivoId.isNotBlank() && localSel.isNotBlank()) {
+                            vm.vincularSecundaria(nombreEmp, localSel, dispositivoId, claveHex.ifBlank { null })
+                            nombreEmp = ""
+                            dispositivoId = ""
+                            claveHex = ""
+                        }
+                    },
+                    enabled = nombreEmp.isNotBlank() && dispositivoId.isNotBlank() && localSel.isNotBlank(),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
+                        .testTag("btn-vincular-empleado"),
+                ) {
+                    Text("Vincular dispositivo")
+                }
+            }
+        }
+
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = mostrarRevocadas,
+                onClick = { mostrarRevocadas = true },
+                label = { Text("Todas (${estado.vinculaciones.size})") },
+                modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
+            )
+            FilterChip(
+                selected = !mostrarRevocadas,
+                onClick = { mostrarRevocadas = false },
+                label = { Text("Activas (${estado.vinculaciones.count { it.activa }})") },
+                modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
+            )
+        }
+
+        if (lista.isEmpty()) {
+            VistaEstadoVacio(
+                titulo = "Sin dispositivos secundarios vinculados",
+                descripcion = "Vincula el teléfono o equipo de un empleado y asígnale su local para comenzar.",
+            )
+        } else {
+            lista.forEach { v ->
+                OutlinedCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("fila-emp-${v.dispositivoId}"),
+                    border = BorderStroke(
+                        1.dp,
+                        if (v.activa) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.error,
+                    ),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(MIPVentaXEspaciado.md),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = v.nombreEmpleado,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = "${v.dispositivoId} · ${v.localNombre}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            PildoraEstado(
+                                texto = if (v.activa) "Activo" else "Revocado",
+                                tipo = if (v.activa) TipoBanner.EXITO else TipoBanner.ERROR,
+                            )
+                        }
+                        Text(
+                            text = "Vinculado: ${formatearFecha(v.creadoEnMs)}" +
+                                (v.revocadaEnMs?.let { " · Revocado: ${formatearFecha(it)}" } ?: ""),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (v.activa) {
+                            HorizontalDivider()
+                            if (reasignandoDisp == v.dispositivoId) {
+                                Text("Elige el nuevo local:", style = MaterialTheme.typography.labelLarge)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    localesActivos.forEach { loc ->
+                                        FilledTonalButton(
+                                            onClick = {
+                                                vm.reasignarLocalSecundaria(v.dispositivoId, loc.id)
+                                                reasignandoDisp = null
+                                            },
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
+                                                .testTag("btn-mover-${v.dispositivoId}-${loc.id}"),
+                                        ) {
+                                            Text(loc.nombre)
+                                        }
+                                    }
+                                    TextButton(
+                                        onClick = { reasignandoDisp = null },
+                                        modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
+                                    ) { Text("Cancelar") }
+                                }
+                            } else if (confirmRevocarDisp == v.dispositivoId) {
+                                Text(
+                                    text = "¿Confirmas revocar el acceso de ${v.nombreEmpleado}?",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = {
+                                            vm.revocarSecundaria(v.localId, v.dispositivoId, v.nombreEmpleado)
+                                            confirmRevocarDisp = null
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
+                                            .testTag("btn-confirmar-revocar-${v.dispositivoId}"),
+                                    ) { Text("Revocar acceso") }
+                                    TextButton(
+                                        onClick = { confirmRevocarDisp = null },
+                                        modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
+                                    ) { Text("Cancelar") }
+                                }
+                            } else {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (localesActivos.size > 1) {
+                                        OutlinedButton(
+                                            onClick = { reasignandoDisp = v.dispositivoId },
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
+                                                .testTag("btn-reasignar-${v.dispositivoId}"),
+                                        ) { Text("Reasignar local") }
+                                    }
+                                    TextButton(
+                                        onClick = { confirmRevocarDisp = v.dispositivoId },
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
+                                            .testTag("btn-revocar-${v.dispositivoId}"),
+                                    ) { Text("Revocar acceso") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -253,8 +253,26 @@ public struct PantallaAjustes: View {
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject private var estado: AppEstado
 
+    @State private var modoSel: ModoUsoUi = .monoUsuario
+    @State private var rolSel: RolUi = .principal
+    @State private var localAsigId = ""
+    @State private var confirmarRevincular = false
+
     public init(estado: AppEstado) {
         self.estado = estado
+    }
+
+    private var localesActivos: [LocalUi] {
+        estado.locales.filter(\.activo)
+    }
+
+    private var requiereRevincular: Bool {
+        guard let info = estado.info, info.rolPersistido else { return false }
+        if info.rol != rolSel || estado.accesoRevocado { return true }
+        if info.rol == .secundaria {
+            return (info.localAsignadoId ?? "") != localAsigId || modoSel != .multiusuario
+        }
+        return false
     }
 
     public var body: some View {
@@ -290,6 +308,92 @@ public struct PantallaAjustes: View {
                 }
 
                 TarjetaSeccion(
+                    titulo: "Modo de uso y rol (ARQ-12)",
+                    subtitulo: Textos.t("revincular_advertencia")
+                ) {
+                    if estado.esPrincipal && !estado.esMultiusuario {
+                        BotonPrimario(
+                            Textos.t("accion_migrar_multiusuario"),
+                            icono: "person.2.fill",
+                            cargando: estado.mutando
+                        ) {
+                            Task { _ = await estado.migrarAMultiusuario() }
+                        }
+                        .accessibilityIdentifier("btn-migrar-multi-ajustes")
+                    }
+
+                    HStack(spacing: MIPVentaXEspaciado.xs) {
+                        ChipFiltro(Textos.t("modo_monousuario"), seleccionado: modoSel == .monoUsuario) {
+                            modoSel = .monoUsuario
+                            rolSel = .principal
+                        }
+                        ChipFiltro(Textos.t("modo_multiusuario"), seleccionado: modoSel == .multiusuario) {
+                            modoSel = .multiusuario
+                        }
+                    }
+
+                    if modoSel == .multiusuario {
+                        HStack(spacing: MIPVentaXEspaciado.xs) {
+                            ChipFiltro(Textos.t("rol_principal"), seleccionado: rolSel == .principal) {
+                                rolSel = .principal
+                            }
+                            ChipFiltro(Textos.t("rol_secundaria"), seleccionado: rolSel == .secundaria) {
+                                rolSel = .secundaria
+                            }
+                        }
+                        if rolSel == .secundaria && !localesActivos.isEmpty {
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: MIPVentaXEspaciado.xs) {
+                                    ForEach(localesActivos) { loc in
+                                        ChipFiltro(loc.nombre, seleccionado: localAsigId == loc.id) {
+                                            localAsigId = loc.id
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if requiereRevincular {
+                        Toggle(isOn: $confirmarRevincular) {
+                            Text("Confirmo la re-vinculación explícita y cambio de rol")
+                                .font(.subheadline)
+                        }
+                        .frame(minHeight: MIPVentaXTactil.minimo)
+                        .accessibilityIdentifier("toggle-confirmar-revincular")
+                    }
+
+                    BotonPrimario(
+                        requiereRevincular ? Textos.t("accion_revincular") : "Aplicar modo / rol",
+                        icono: "arrow.triangle.2.circlepath",
+                        cargando: estado.mutando,
+                        deshabilitado: (requiereRevincular && !confirmarRevincular)
+                            || (rolSel == .secundaria && localAsigId.isEmpty)
+                    ) {
+                        let destino = rolSel == .secundaria ? localAsigId : nil
+                        Task {
+                            let ok = await estado.revincularDispositivo(
+                                nuevoModo: modoSel,
+                                nuevoRol: rolSel,
+                                localAsignadoId: destino,
+                                confirmarCambioRol: true
+                            )
+                            if ok {
+                                confirmarRevincular = false
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("btn-aplicar-rol")
+
+                    if !estado.esPrincipal && !estado.accesoRevocado {
+                        BotonSecundario("Simular acceso revocado", tono: .error, expandir: true) {
+                            Task { _ = await estado.aplicarRevocacionLocal(motivo: "Diagnóstico local") }
+                        }
+                        .accessibilityIdentifier("btn-simular-revocacion")
+                    }
+                }
+
+                TarjetaSeccion(
                     titulo: "Diagnóstico seguro del núcleo",
                     subtitulo: "Sin contraseñas ni claves privadas (SEC-07)"
                 ) {
@@ -311,6 +415,15 @@ public struct PantallaAjustes: View {
         }
         .background(paleta.fondo)
         .navigationTitle(Textos.t("nav_ajustes"))
+        .onAppear {
+            if let info = estado.info {
+                modoSel = info.modoUso
+                rolSel = info.rol
+                localAsigId = info.localAsignadoId ?? localesActivos.first?.id ?? ""
+            } else if localAsigId.isEmpty {
+                localAsigId = localesActivos.first?.id ?? ""
+            }
+        }
     }
 
     private func filaDiagnostico(_ clave: String, _ valor: String, paleta: MIPVentaXPaleta) -> some View {
@@ -327,12 +440,57 @@ public struct PantallaAjustes: View {
     }
 }
 
-// MARK: - UI-08: Onboarding básico
+// MARK: - USR-07 / ARQ-12: Bloqueo por acceso revocado
+
+public struct PantallaBloqueoRevocado: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @ObservedObject private var estado: AppEstado
+
+    public init(estado: AppEstado) {
+        self.estado = estado
+    }
+
+    public var body: some View {
+        let paleta = MIPVentaXTheme.paleta(para: colorScheme)
+        ScrollView {
+            VStack(alignment: .leading, spacing: MIPVentaXEspaciado.md) {
+                BannerAviso(
+                    titulo: Textos.t("acceso_revocado_titulo"),
+                    detalle: Textos.t("acceso_revocado_detalle"),
+                    icono: "lock.octagon.fill",
+                    tono: .error
+                )
+                TarjetaSeccion(
+                    titulo: "Código MVX-ROL-003",
+                    subtitulo: "No necesitas reinstalar la app."
+                ) {
+                    if let ms = estado.info?.accesoRevocadoEnMs {
+                        Text("Revocado el \(FormatoCup.formatearFecha(epochMs: ms))")
+                            .font(.caption)
+                            .foregroundStyle(paleta.textoSecundario)
+                    }
+                    BotonPrimario(Textos.t("accion_revincular"), icono: "shield.fill") {
+                        estado.navegar(a: .ajustes)
+                    }
+                    .accessibilityIdentifier("btn-ir-revincular")
+                }
+            }
+            .padding(MIPVentaXEspaciado.md)
+        }
+        .background(paleta.fondo)
+        .navigationTitle(Textos.t("acceso_revocado_titulo"))
+        .accessibilityIdentifier("bloqueo-acceso-revocado")
+    }
+}
+
+// MARK: - UI-08: Onboarding con elección de modo y rol
 
 public struct PantallaOnboarding: View {
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject private var estado: AppEstado
 
+    @State private var modo: ModoUsoUi = .monoUsuario
+    @State private var rol: RolUi = .principal
     @State private var nombreNegocio = ""
     @State private var nombreTitular = ""
     @State private var apellidos = ""
@@ -363,17 +521,49 @@ public struct PantallaOnboarding: View {
                 .padding(.top, MIPVentaXEspaciado.sm)
 
                 TarjetaSeccion(
-                    titulo: "Configuración inicial",
+                    titulo: "¿Cómo usarás este dispositivo?",
                     subtitulo: "Tus datos se guardan cifrados localmente en este iPhone o iPad."
                 ) {
-                    CampoTextoEstilizado("Nombre del negocio", placeholder: "Ej. Cafetería La Rampa", texto: $nombreNegocio, identificador: "onb-negocio")
-                    CampoTextoEstilizado("Tu nombre", placeholder: "Ej. Ana", texto: $nombreTitular, identificador: "onb-titular")
-                    CampoTextoEstilizado("Apellidos (opcional)", placeholder: "Ej. García", texto: $apellidos, identificador: "onb-apellidos")
-                    CampoTextoEstilizado("Primer local", placeholder: "Local Principal", texto: $nombreLocal, identificador: "onb-local")
-                    CampoTextoEstilizado("Dirección (opcional)", placeholder: "Ej. Calle 23 y L, Vedado", texto: $direccion)
+                    HStack(spacing: MIPVentaXEspaciado.xs) {
+                        ChipFiltro(Textos.t("modo_monousuario"), seleccionado: modo == .monoUsuario) {
+                            modo = .monoUsuario
+                            rol = .principal
+                        }
+                        .accessibilityIdentifier("onb-modo-mono")
+                        ChipFiltro(Textos.t("modo_multiusuario"), seleccionado: modo == .multiusuario) {
+                            modo = .multiusuario
+                        }
+                        .accessibilityIdentifier("onb-modo-multi")
+                    }
 
-                    Toggle("Activar período de prueba gratuito (15 días)", isOn: $iniciarPrueba)
-                        .frame(minHeight: MIPVentaXTactil.minimo)
+                    if modo == .multiusuario {
+                        HStack(spacing: MIPVentaXEspaciado.xs) {
+                            ChipFiltro(Textos.t("rol_principal"), seleccionado: rol == .principal) {
+                                rol = .principal
+                            }
+                            .accessibilityIdentifier("onb-rol-principal")
+                            ChipFiltro(Textos.t("rol_secundaria"), seleccionado: rol == .secundaria) {
+                                rol = .secundaria
+                            }
+                            .accessibilityIdentifier("onb-rol-secundaria")
+                        }
+                    }
+
+                    if rol == .principal {
+                        CampoTextoEstilizado("Nombre del negocio", placeholder: "Ej. Cafetería La Rampa", texto: $nombreNegocio, identificador: "onb-negocio")
+                        CampoTextoEstilizado("Tu nombre", placeholder: "Ej. Ana", texto: $nombreTitular, identificador: "onb-titular")
+                        CampoTextoEstilizado("Apellidos (opcional)", placeholder: "Ej. García", texto: $apellidos, identificador: "onb-apellidos")
+                        CampoTextoEstilizado("Primer local", placeholder: "Local Principal", texto: $nombreLocal, identificador: "onb-local")
+                        CampoTextoEstilizado("Dirección (opcional)", placeholder: "Ej. Calle 23 y L, Vedado", texto: $direccion)
+
+                        Toggle("Activar período de prueba gratuito (15 días)", isOn: $iniciarPrueba)
+                            .frame(minHeight: MIPVentaXTactil.minimo)
+                    } else {
+                        CampoTextoEstilizado("Local asignado", placeholder: "Ej. Caja Vedado", texto: $nombreLocal, identificador: "onb-local")
+                        Text("Esta caja secundaria queda cubierta por la licencia del dispositivo principal.")
+                            .font(.caption)
+                            .foregroundStyle(paleta.textoSecundario)
+                    }
 
                     BotonPrimario(
                         "Comenzar a operar",
@@ -387,7 +577,9 @@ public struct PantallaOnboarding: View {
                                 apellidosTitular: apellidos,
                                 nombreLocal: nombreLocal,
                                 direccionLocal: direccion,
-                                iniciarPrueba: iniciarPrueba
+                                iniciarPrueba: iniciarPrueba,
+                                modo: modo,
+                                rol: rol
                             )
                         }
                     }

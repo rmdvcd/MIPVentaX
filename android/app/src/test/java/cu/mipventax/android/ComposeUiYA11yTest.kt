@@ -170,7 +170,9 @@ class ComposeUiYA11yTest {
         val cambiosFlag = mutableListOf<Boolean>()
         val vm = crearVm(fake) { cambiosFlag.add(it) }
 
+        var rootView: View? = null
         compose.setContent {
+            rootView = LocalView.current.rootView
             AppMIPVentaX(vm = vm, rutaRespaldoSugerida = "/tmp/respaldo.mipventax")
         }
 
@@ -185,13 +187,39 @@ class ComposeUiYA11yTest {
         assertEquals(listOf(false), cambiosFlag)
         assertFalse(vm.estado.value.flagSecureActivo)
 
-        // Cambio a rol Secundaria impide navegar a Locales / Licencia / Respaldo
-        vm.cambiarRolYModo(ModoUsoUi.MULTIUSUARIO, RolUi.SECUNDARIA, "loc-1")
+        // FAS-10 (USR-05 / UI-11 / USR-06 / USR-07): migración mono -> multi y gestión de empleados
+        vm.navegar(RutaApp.EMPLEADOS)
+        compose.waitForIdle()
+        compose.onNodeWithTag("btn-migrar-multi").performScrollTo().performClick()
+        compose.waitForIdle()
+        assertEquals(ModoUsoUi.MULTIUSUARIO, vm.estado.value.info?.modoUso)
+
+        vm.vincularSecundaria("Ana López", "loc-1", "android-ana-01", null)
+        compose.waitForIdle()
+        assertEquals(1, vm.estado.value.vinculaciones.size)
+        vm.reasignarLocalSecundaria("android-ana-01", "loc-2")
+        compose.waitForIdle()
+        assertEquals("loc-2", vm.estado.value.vinculaciones.first().localId)
+        vm.revocarSecundaria("loc-2", "android-ana-01", "Ana López")
+        compose.waitForIdle()
+        assertFalse(vm.estado.value.vinculaciones.first().activa)
+        verificarAccesibilidadBasica("EMPLEADOS", rootView)
+
+        // Cambio a rol Secundaria (ARQ-12) impide navegar a Locales / Empleados / Licencia / Respaldo
+        vm.revincularDispositivo(ModoUsoUi.MULTIUSUARIO, RolUi.SECUNDARIA, "loc-1", confirmarCambioRol = true)
         compose.waitForIdle()
         assertFalse(vm.estado.value.esPrincipal)
         vm.navegar(RutaApp.LOCALES)
         assertEquals(RutaApp.INICIO, vm.estado.value.ruta)
+        vm.navegar(RutaApp.EMPLEADOS)
+        assertEquals(RutaApp.INICIO, vm.estado.value.ruta)
         assertTrue(compose.onAllNodesWithTag("selector-local").fetchSemanticsNodes().isEmpty())
+
+        // USR-07: revocación local muestra pantalla "Acceso revocado"
+        vm.aplicarRevocacionLocal("Fin de turno")
+        compose.waitForIdle()
+        assertTrue(vm.estado.value.accesoRevocado)
+        compose.onNodeWithTag("bloqueo-acceso-revocado").assertIsDisplayed()
         vm.close()
     }
 

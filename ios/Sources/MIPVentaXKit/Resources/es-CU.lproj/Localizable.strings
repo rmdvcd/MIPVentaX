@@ -1,5 +1,7 @@
 /* ARQ-09: Generado automáticamente desde shared/i18n/strings.es-CU.json. No editar a mano. */
 
+"acceso_revocado_detalle" = "El dispositivo principal revocó el acceso de este equipo. Pide al dueño una nueva vinculación para continuar.";
+"acceso_revocado_titulo" = "Acceso revocado";
 "accion_abrir_turno" = "Abrir turno";
 "accion_activar_licencia" = "Activar licencia";
 "accion_agregar" = "Agregar";
@@ -17,8 +19,11 @@
 "accion_guardar" = "Guardar cambios";
 "accion_importar_respaldo" = "Importar respaldo";
 "accion_limpiar_filtros" = "Limpiar filtros";
+"accion_migrar_multiusuario" = "Activar varios dispositivos";
+"accion_reasignar_local" = "Reasignar local";
 "accion_reintentar" = "Reintentar";
 "accion_retener" = "Retener orden";
+"accion_revincular" = "Re-vincular dispositivo";
 "accion_revocar_acceso" = "Revocar acceso";
 "accion_vender_igualmente" = "Vender igualmente";
 "accion_vincular_dispositivo" = "Vincular dispositivo";
@@ -28,6 +33,14 @@
 "cliente_ci_ejemplo" = "Ej. 92051412345";
 "cliente_ci_etiqueta" = "Carnet de identidad (11 dígitos)";
 "cliente_telefono_ejemplo" = "Ej. +53 51234567";
+"empleados_estado_activo" = "Activo";
+"empleados_estado_revocado" = "Revocado";
+"empleados_requiere_multi_descripcion" = "Ahora operas en un solo dispositivo. Puedes migrar a varios dispositivos sin perder ningún dato.";
+"empleados_requiere_multi_titulo" = "Activa el modo varios dispositivos";
+"empleados_subtitulo" = "Vincula dispositivos secundarios, asigna su local y revoca el acceso cuando sea necesario.";
+"empleados_vacio_descripcion" = "Vincula el teléfono o equipo de un empleado y asígnale su local para comenzar.";
+"empleados_vacio_titulo" = "Sin dispositivos secundarios vinculados";
+"error_acceso_revocado" = "Acceso revocado por el dispositivo principal. Re-vincula este equipo para volver a operar.";
 "error_almacen_formato" = "El registro del almacenamiento seguro está dañado o tiene una versión incompatible.";
 "error_almacen_io" = "No se pudo leer o guardar en el almacenamiento seguro del dispositivo.";
 "error_campo_demasiado_largo" = "El campo %1$@ supera el máximo de %2$@ caracteres.";
@@ -48,9 +61,12 @@
 "error_importe_negativo" = "El importe no puede ser negativo. Ingresa un valor mayor o igual a cero.";
 "error_interno" = "Ocurrió un fallo inesperado. Tus datos locales están protegidos; inténtalo nuevamente.";
 "error_local_inactivo" = "El local está desactivado y no permite nuevas operaciones.";
+"error_modo_mono_solo_principal" = "El modo de un solo dispositivo solo admite el rol Principal (dueño).";
+"error_modo_multiusuario_requerido" = "Activa el modo varios dispositivos (multiusuario) para gestionar empleados.";
 "error_permiso_denegado" = "Tu dispositivo con rol %1$@ no tiene permiso para esta acción.";
 "error_receta_duplicada" = "Este insumo ya forma parte de la receta del producto.";
 "error_reloj_invalido" = "La marca de tiempo está fuera del rango soportado.";
+"error_revincular_requerida" = "Para cambiar el rol persistido del dispositivo debes completar una re-vinculación explícita.";
 "error_stock_insuficiente" = "No hay suficiente existencia de %1$@. Disponible: %2$@.";
 "error_total_inconsistente" = "El total de la venta no coincide con la suma de sus líneas.";
 "error_transferencia_sin_referencia" = "Ingresa el número de transacción para ventas por transferencia.";
@@ -109,6 +125,7 @@
 "respaldo_etapa" = "Paso %1$@ de %2$@: %3$@";
 "respaldo_guardado" = "Respaldo guardado: %1$@";
 "respaldo_importado" = "Respaldo importado: %1$@";
+"revincular_advertencia" = "Cambiar el rol de este dispositivo requiere una re-vinculación explícita (no necesita reinstalar la app).";
 "rol_principal" = "Principal (dueño)";
 "rol_secundaria" = "Secundaria (empleado)";
 "turno_abierto" = "Turno abierto";

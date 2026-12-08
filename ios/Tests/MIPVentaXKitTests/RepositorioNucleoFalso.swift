@@ -114,9 +114,25 @@ public actor RepositorioNucleoFalso: PuenteNucleo {
         }
     }
 
+    private var vinculaciones: [VinculacionUi] = []
+
     public func infoNucleo() async throws -> InfoUi { infoEstado }
 
     public func cambiarRolYModo(nuevoModo: ModoUsoUi, nuevoRol: RolUi, localAsignadoId: String?) async throws -> InfoUi {
+        if nuevoModo == .monoUsuario && nuevoRol == .secundaria {
+            throw ExcepcionNucleoUi(error: ErrorUi(
+                code: "MVX-ROL-005",
+                categoria: "validacion",
+                mensaje: "El modo de un solo dispositivo solo admite Principal."
+            ))
+        }
+        if infoEstado.rolPersistido && infoEstado.rol != nuevoRol {
+            throw ExcepcionNucleoUi(error: ErrorUi(
+                code: "MVX-ROL-002",
+                categoria: "negocio",
+                mensaje: "Debes completar una re-vinculación explícita para cambiar el rol."
+            ))
+        }
         infoEstado = InfoUi(
             version: infoEstado.version,
             versionEsquema: infoEstado.versionEsquema,
@@ -125,11 +141,208 @@ public actor RepositorioNucleoFalso: PuenteNucleo {
             cerrado: infoEstado.cerrado,
             zonaHoraria: infoEstado.zonaHoraria,
             modoDesarrolloDisponible: infoEstado.modoDesarrolloDisponible,
-            resumenDispositivo: infoEstado.resumenDispositivo
+            resumenDispositivo: infoEstado.resumenDispositivo,
+            localAsignadoId: nuevoRol == .secundaria ? localAsignadoId : nil,
+            rolPersistido: true,
+            accesoRevocado: false,
+            accesoRevocadoEnMs: nil
         )
         if let localAsignadoId {
             localActivo = .unico(localId: localAsignadoId)
         }
+        return infoEstado
+    }
+
+    public func migrarAMultiusuario() async throws -> InfoUi {
+        try exigirPrincipal()
+        infoEstado = InfoUi(
+            version: infoEstado.version,
+            versionEsquema: infoEstado.versionEsquema,
+            rol: .principal,
+            modoUso: .multiusuario,
+            cerrado: infoEstado.cerrado,
+            zonaHoraria: infoEstado.zonaHoraria,
+            modoDesarrolloDisponible: infoEstado.modoDesarrolloDisponible,
+            resumenDispositivo: infoEstado.resumenDispositivo,
+            localAsignadoId: nil,
+            rolPersistido: true,
+            accesoRevocado: false,
+            accesoRevocadoEnMs: nil
+        )
+        return infoEstado
+    }
+
+    public func revincularDispositivo(
+        nuevoModo: ModoUsoUi,
+        nuevoRol: RolUi,
+        localAsignadoId: String?,
+        nombreLocalInicial: String?,
+        confirmarCambioRol: Bool
+    ) async throws -> InfoUi {
+        guard confirmarCambioRol else {
+            throw ExcepcionNucleoUi(error: ErrorUi(
+                code: "MVX-ROL-002",
+                categoria: "negocio",
+                mensaje: "Requiere confirmación explícita."
+            ))
+        }
+        if nuevoModo == .monoUsuario && nuevoRol == .secundaria {
+            throw ExcepcionNucleoUi(error: ErrorUi(
+                code: "MVX-ROL-005",
+                categoria: "validacion",
+                mensaje: "Mono-usuario solo admite Principal."
+            ))
+        }
+        var destino: String?
+        if nuevoRol == .secundaria {
+            if let lid = localAsignadoId, !lid.isEmpty {
+                destino = lid
+            } else if let nom = nombreLocalInicial, !nom.isEmpty {
+                let loc = LocalUi(id: nuevoId("loc"), nombre: nom, direccion: nil, activo: true, creadoEnMs: ahoraMs)
+                locales.append(loc)
+                destino = loc.id
+            } else {
+                throw ExcepcionNucleoUi(error: ErrorUi(
+                    code: "MVX-LOC-004",
+                    categoria: "seguridad",
+                    mensaje: "Debes indicar un local asignado."
+                ))
+            }
+            if let destino {
+                localActivo = .unico(localId: destino)
+            }
+        }
+        infoEstado = InfoUi(
+            version: infoEstado.version,
+            versionEsquema: infoEstado.versionEsquema,
+            rol: nuevoRol,
+            modoUso: nuevoModo,
+            cerrado: infoEstado.cerrado,
+            zonaHoraria: infoEstado.zonaHoraria,
+            modoDesarrolloDisponible: infoEstado.modoDesarrolloDisponible,
+            resumenDispositivo: infoEstado.resumenDispositivo,
+            localAsignadoId: destino,
+            rolPersistido: true,
+            accesoRevocado: false,
+            accesoRevocadoEnMs: nil
+        )
+        return infoEstado
+    }
+
+    public func vincularSecundaria(
+        nombreEmpleado: String,
+        localId: String,
+        dispositivoId: String,
+        clavePublicaHex: String?
+    ) async throws -> VinculacionUi {
+        try exigirPrincipal()
+        guard infoEstado.modoUso == .multiusuario else {
+            throw ExcepcionNucleoUi(error: ErrorUi(
+                code: "MVX-ROL-004",
+                categoria: "negocio",
+                mensaje: "Activa el modo varios dispositivos para gestionar empleados."
+            ))
+        }
+        guard let loc = locales.first(where: { $0.id == localId && $0.activo }) else {
+            throw ExcepcionNucleoUi(error: ErrorUi(
+                code: "MVX-DB-001",
+                categoria: "negocio",
+                mensaje: "Local no encontrado."
+            ))
+        }
+        let pk = (clavePublicaHex?.isEmpty == false) ? (clavePublicaHex ?? "") : String(repeating: "a", count: 64)
+        let vinc = VinculacionUi(
+            id: nuevoId("vinc"),
+            rol: .secundaria,
+            nombreEmpleado: nombreEmpleado,
+            localId: loc.id,
+            localNombre: loc.nombre,
+            dispositivoId: dispositivoId,
+            clavePublicaHex: pk,
+            creadoEnMs: ahoraMs,
+            revocadaEnMs: nil,
+            activa: true
+        )
+        vinculaciones.append(vinc)
+        return vinc
+    }
+
+    public func listarVinculaciones(localId: String?, soloActivas: Bool) async throws -> [VinculacionUi] {
+        try exigirPrincipal()
+        return vinculaciones.filter {
+            (localId == nil || $0.localId == localId) && (!soloActivas || $0.activa)
+        }
+    }
+
+    public func reasignarLocalSecundaria(dispositivoId: String, nuevoLocalId: String) async throws -> VinculacionUi {
+        try exigirPrincipal()
+        guard let loc = locales.first(where: { $0.id == nuevoLocalId && $0.activo }) else {
+            throw ExcepcionNucleoUi(error: ErrorUi(code: "MVX-DB-001", categoria: "negocio", mensaje: "Local no encontrado."))
+        }
+        guard let idx = vinculaciones.firstIndex(where: { $0.dispositivoId == dispositivoId }) else {
+            throw ExcepcionNucleoUi(error: ErrorUi(code: "MVX-DB-001", categoria: "negocio", mensaje: "No encontrada."))
+        }
+        let actual = vinculaciones[idx]
+        guard actual.activa else {
+            throw ExcepcionNucleoUi(error: ErrorUi(code: "MVX-ROL-003", categoria: "seguridad", mensaje: "Ya revocada."))
+        }
+        let act = VinculacionUi(
+            id: actual.id,
+            rol: actual.rol,
+            nombreEmpleado: actual.nombreEmpleado,
+            localId: loc.id,
+            localNombre: loc.nombre,
+            dispositivoId: actual.dispositivoId,
+            clavePublicaHex: actual.clavePublicaHex,
+            creadoEnMs: actual.creadoEnMs,
+            revocadaEnMs: nil,
+            activa: true
+        )
+        vinculaciones[idx] = act
+        return act
+    }
+
+    public func revocarSecundaria(localId: String, dispositivoId: String) async throws -> VinculacionUi {
+        try exigirPrincipal()
+        guard let idx = vinculaciones.firstIndex(where: { $0.dispositivoId == dispositivoId && $0.localId == localId }) else {
+            throw ExcepcionNucleoUi(error: ErrorUi(code: "MVX-DB-001", categoria: "negocio", mensaje: "No encontrada."))
+        }
+        let actual = vinculaciones[idx]
+        let rev = VinculacionUi(
+            id: actual.id,
+            rol: actual.rol,
+            nombreEmpleado: actual.nombreEmpleado,
+            localId: actual.localId,
+            localNombre: actual.localNombre,
+            dispositivoId: actual.dispositivoId,
+            clavePublicaHex: actual.clavePublicaHex,
+            creadoEnMs: actual.creadoEnMs,
+            revocadaEnMs: ahoraMs,
+            activa: false
+        )
+        vinculaciones[idx] = rev
+        return rev
+    }
+
+    public func aplicarRevocacionLocal(motivo: String?) async throws -> InfoUi {
+        guard infoEstado.rol == .secundaria else {
+            throw ExcepcionNucleoUi(error: ErrorUi(code: "MVX-ROL-001", categoria: "negocio", mensaje: "Solo Secundaria."))
+        }
+        _ = motivo
+        infoEstado = InfoUi(
+            version: infoEstado.version,
+            versionEsquema: infoEstado.versionEsquema,
+            rol: infoEstado.rol,
+            modoUso: infoEstado.modoUso,
+            cerrado: infoEstado.cerrado,
+            zonaHoraria: infoEstado.zonaHoraria,
+            modoDesarrolloDisponible: infoEstado.modoDesarrolloDisponible,
+            resumenDispositivo: infoEstado.resumenDispositivo,
+            localAsignadoId: infoEstado.localAsignadoId,
+            rolPersistido: true,
+            accesoRevocado: true,
+            accesoRevocadoEnMs: ahoraMs
+        )
         return infoEstado
     }
 

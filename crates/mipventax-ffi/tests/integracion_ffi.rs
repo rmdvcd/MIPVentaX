@@ -7,7 +7,8 @@ use mipventax_ffi::{
     AbrirTurnoEntrada, CerrarTurnoEntrada, ConfigCoreDto, CrearClienteEntrada, CrearInsumoEntrada,
     CrearProductoEntrada, CrearServicioEntrada, DenominacionConteoDto, DestinoRaizDto,
     EstadoLicenciaDto, EstadoTurnoDto, LineaVentaEntrada, LocalActivoDto, MIPVentaXCore,
-    MetodoPagoDto, ModoUsoDto, PerfilDto, RegistrarVentaEntrada, RolDto,
+    MetodoPagoDto, ModoUsoDto, PerfilDto, RegistrarVentaEntrada, RevincularEntrada, RolDto,
+    VincularSecundariaEntrada,
 };
 
 fn config_memoria(clave_hex: String, epoch_ms: i64) -> ConfigCoreDto {
@@ -266,12 +267,27 @@ async fn flujo_completo_pos_licencia_respaldo_y_simetria_de_rol() {
         ModoUsoDto::Multiusuario
     );
 
-    let _ = core
-        .cambiar_rol_y_modo(
+    // ARQ-12: una vez persistido el rol, cambiar_rol_y_modo rechaza cambiar de rol sin re-vinculación.
+    assert_eq!(
+        core.cambiar_rol_y_modo(
             ModoUsoDto::Multiusuario,
             RolDto::Secundaria,
             Some(playa.id.clone()),
         )
+        .await
+        .unwrap_err()
+        .code(),
+        "MVX-ROL-002"
+    );
+
+    let _ = core
+        .revincular_dispositivo(RevincularEntrada {
+            nuevo_modo: ModoUsoDto::Multiusuario,
+            nuevo_rol: RolDto::Secundaria,
+            local_asignado_id: Some(playa.id.clone()),
+            nombre_local_inicial: None,
+            confirmar_cambio_rol: true,
+        })
         .await
         .unwrap();
     assert_eq!(core.rol(), RolDto::Secundaria);
@@ -317,4 +333,577 @@ async fn flujo_completo_pos_licencia_respaldo_y_simetria_de_rol() {
         .unwrap();
     assert_eq!(t_pend.estado, EstadoTurnoDto::PendienteConfirmacionCierre);
     assert_eq!(t_pend.total_contado_centavos, Some(10_000));
+}
+
+/// `test:TST-15`, `test:ARQ-11`, `test:ARQ-12`, `test:ARQ-13`, `test:USR-01..07`, `test:RISK-06` —
+/// verifica:
+/// 1. Combinación inválida `MonoUsuario + Secundaria` rechazada (`MVX-ROL-005`).
+/// 2. Migración `MonoUsuario -> Multiusuario` (`USR-05`, `RISK-06`) preservando 100 % de los datos
+///    tras cerrar y reabrir la base cifrada `SQLCipher`.
+/// 3. Gestión de empleados/vinculaciones (`USR-06` asignar y reasignar local, `USR-07` revocar).
+/// 4. Persistencia de rol y local asignado tras reinicio + exigencia de re-vinculación explícita
+///    para cambiar rol (`ARQ-12`, `MVX-ROL-002`).
+/// 5. Matriz de permisos `Principal` vs `Secundaria` (`USR-03`, `USR-04`, `BKP-11`, `LOC-04`, `LOC-05`).
+/// 6. Bloqueo efectivo `"acceso revocado"` (`MVX-ROL-003`) persistido tras reinicio y recuperación
+///    mediante `revincular_dispositivo` (`USR-07`, `ARQ-12`).
+#[tokio::test]
+async fn tst_15_roles_persistencia_migracion_y_revocacion() {
+    let dir = tempfile::tempdir().unwrap();
+    let ruta_bd = dir.path().join("mipventax_fas10.db");
+    let ruta_str = ruta_bd.to_string_lossy().into_owned();
+    let clave = generar_clave_bd_hex().unwrap();
+    let t0 = 1_796_659_200_000_i64;
+
+    // 1. MonoUsuario + Secundaria prohibido en constructor.
+    let err_cfg = MIPVentaXCore::new(ConfigCoreDto {
+        ruta_bd: None,
+        clave_bd_hex: clave.clone(),
+        rol: RolDto::Secundaria,
+        modo_uso: ModoUsoDto::MonoUsuario,
+        local_asignado_id: Some("11111111-1111-4111-8111-111111111111".to_owned()),
+        device_id: "dev-invalido".to_owned(),
+        directorio_trust_json: None,
+        epoch_ms_fijo: Some(t0),
+    })
+    .err()
+    .unwrap();
+    assert_eq!(err_cfg.code(), "MVX-ROL-005");
+
+    // 2. Arrancar negocio MonoUsuario + Principal y poblar datos reales (RISK-06).
+    let abrir_principal = |cl: String, rt: String| {
+        MIPVentaXCore::new(ConfigCoreDto {
+            ruta_bd: Some(rt),
+            clave_bd_hex: cl,
+            rol: RolDto::Principal,
+            modo_uso: ModoUsoDto::MonoUsuario,
+            local_asignado_id: None,
+            device_id: "dueno-pc-01".to_owned(),
+            directorio_trust_json: None,
+            epoch_ms_fijo: Some(t0),
+        })
+        .unwrap()
+    };
+
+    let (loc_a_id, loc_b_id, prod_a_id, prod_b_id, venta_id) = {
+        let core = abrir_principal(clave.clone(), ruta_str.clone());
+        let info0 = core.info_nucleo().await.unwrap();
+        assert!(!info0.rol_persistido);
+        assert!(!info0.acceso_revocado);
+
+        // No se puede vincular secundaria en modo MonoUsuario (MVX-ROL-004).
+        let loc_a = core
+            .crear_local("Cafetería Vedado".to_owned(), Some("Calle 23".to_owned()))
+            .await
+            .unwrap();
+        let loc_b = core
+            .crear_local("Punto Playa".to_owned(), Some("5ta Ave".to_owned()))
+            .await
+            .unwrap();
+        assert_eq!(
+            core.vincular_secundaria(VincularSecundariaEntrada {
+                nombre_empleado: "Ana".to_owned(),
+                local_id: loc_a.id.clone(),
+                dispositivo_id: "emp-ana-01".to_owned(),
+                clave_publica_hex: None,
+            })
+            .await
+            .unwrap_err()
+            .code(),
+            "MVX-ROL-004"
+        );
+
+        let _ = core.iniciar_trial().await.unwrap();
+        core.guardar_perfil(PerfilDto {
+            nombre: "Ernesto".to_owned(),
+            apellidos: "Díaz".to_owned(),
+            ci: Some("89020212345".to_owned()),
+            telefono: Some("+5352001122".to_owned()),
+            nombre_negocio: "Grupo Habana".to_owned(),
+            logo_path: None,
+            tarjeta_pago_id: None,
+            telefono_pago_id: None,
+            rol: RolDto::Principal,
+            modo_uso: ModoUsoDto::MonoUsuario,
+        })
+        .await
+        .unwrap();
+
+        let prod_a = core
+            .crear_producto(CrearProductoEntrada {
+                local_id: loc_a.id.clone(),
+                categoria: "Bebidas".to_owned(),
+                nombre: "Expreso".to_owned(),
+                codigo_barras: Some("EXP-01".to_owned()),
+                precio_costo_centavos: 4_000,
+                precio_venta_centavos: 10_000,
+                cantidad_milesimas: 20_000,
+            })
+            .await
+            .unwrap()
+            .producto;
+        let prod_b = core
+            .crear_producto(CrearProductoEntrada {
+                local_id: loc_b.id.clone(),
+                categoria: "Dulces".to_owned(),
+                nombre: "Flan".to_owned(),
+                codigo_barras: None,
+                precio_costo_centavos: 6_000,
+                precio_venta_centavos: 15_000,
+                cantidad_milesimas: 12_000,
+            })
+            .await
+            .unwrap()
+            .producto;
+        let _ = core
+            .crear_insumo(CrearInsumoEntrada {
+                local_id: loc_a.id.clone(),
+                nombre: "Café molido".to_owned(),
+                unidad: "kg".to_owned(),
+                costo_centavos: 80_000,
+                cantidad_milesimas: 3_000,
+            })
+            .await
+            .unwrap();
+        let _ = core
+            .crear_servicio(CrearServicioEntrada {
+                local_id: loc_a.id.clone(),
+                nombre: "Mensajería".to_owned(),
+                precio_centavos: 25_000,
+            })
+            .await
+            .unwrap();
+        let _ = core
+            .crear_cliente(CrearClienteEntrada {
+                local_id: loc_a.id.clone(),
+                nombre: "Marta Ruiz".to_owned(),
+                ci: "91030354321".to_owned(),
+                telefono: Some("+5353112233".to_owned()),
+            })
+            .await
+            .unwrap();
+        let turno = core
+            .abrir_turno(AbrirTurnoEntrada {
+                local_id: loc_a.id.clone(),
+                abierto_por: "Ernesto".to_owned(),
+                fondo_inicial_centavos: 100_000,
+            })
+            .await
+            .unwrap();
+        let venta = core
+            .registrar_venta(RegistrarVentaEntrada {
+                operacion_id: "22222222-2222-4222-8222-222222222222".to_owned(),
+                local_id: loc_a.id.clone(),
+                turno_id: turno.id.clone(),
+                metodo_pago: MetodoPagoDto::Efectivo,
+                lineas: vec![LineaVentaEntrada {
+                    producto_id: prod_a.id.clone(),
+                    cantidad_milesimas: 3_000,
+                    precio_unitario_centavos: None,
+                }],
+                cliente_fijo_id: None,
+                vendedor: "Ernesto".to_owned(),
+            })
+            .await
+            .unwrap();
+
+        // USR-05: migrar MonoUsuario -> Multiusuario (idempotente).
+        let info_m = core.migrar_a_multiusuario().await.unwrap();
+        assert_eq!(info_m.modo_uso, ModoUsoDto::Multiusuario);
+        assert_eq!(info_m.rol, RolDto::Principal);
+        assert!(info_m.rol_persistido);
+        let info_m2 = core.migrar_a_multiusuario().await.unwrap();
+        assert_eq!(info_m2.modo_uso, ModoUsoDto::Multiusuario);
+
+        core.close().unwrap();
+        (loc_a.id, loc_b.id, prod_a.id, prod_b.id, venta.id)
+    };
+
+    // 3. Reabrir BD (pasando MonoUsuario por defecto) -> debe restaurar Multiusuario + 100 % datos (RISK-06).
+    {
+        let core = abrir_principal(clave.clone(), ruta_str.clone());
+        assert_eq!(core.modo_uso(), ModoUsoDto::Multiusuario);
+        assert_eq!(core.rol(), RolDto::Principal);
+        let info = core.info_nucleo().await.unwrap();
+        assert!(info.rol_persistido);
+        assert_eq!(core.listar_locales(true).await.unwrap().len(), 2);
+        let prods_a = core.listar_productos(loc_a_id.clone(), true).await.unwrap();
+        assert_eq!(prods_a.len(), 1);
+        assert_eq!(prods_a[0].id, prod_a_id);
+        assert_eq!(prods_a[0].cantidad_milesimas, 17_000);
+        assert_eq!(
+            core.listar_insumos(loc_a_id.clone(), true).await.unwrap().len(),
+            1
+        );
+        assert_eq!(
+            core.listar_servicios(loc_a_id.clone(), true)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            core.listar_clientes(loc_a_id.clone(), true)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        let ventas = core
+            .listar_ventas_rango(loc_a_id.clone(), t0 - 1_000, t0 + 1_000)
+            .await
+            .unwrap();
+        assert_eq!(ventas.len(), 1);
+        assert_eq!(ventas[0].id, venta_id);
+        assert_eq!(ventas[0].total_centavos, 30_000);
+        assert_eq!(
+            core.obtener_perfil().await.unwrap().unwrap().modo_uso,
+            ModoUsoDto::Multiusuario
+        );
+
+        // USR-06: vincular secundaria y reasignar local.
+        let v1 = core
+            .vincular_secundaria(VincularSecundariaEntrada {
+                nombre_empleado: "Ana López".to_owned(),
+                local_id: loc_a_id.clone(),
+                dispositivo_id: "emp-ana-01".to_owned(),
+                clave_publica_hex: None,
+            })
+            .await
+            .unwrap();
+        assert!(v1.activa);
+        assert_eq!(v1.nombre_empleado, "Ana López");
+        assert_eq!(v1.local_id, loc_a_id);
+        assert_eq!(v1.clave_publica_hex.len(), 64);
+
+        // Con secundaria activa no se puede regresar silenciosamente a MonoUsuario.
+        assert_eq!(
+            core.cambiar_rol_y_modo(ModoUsoDto::MonoUsuario, RolDto::Principal, None)
+                .await
+                .unwrap_err()
+                .code(),
+            "MVX-ROL-002"
+        );
+
+        let v1_mov = core
+            .reasignar_local_secundaria("emp-ana-01".to_owned(), loc_b_id.clone())
+            .await
+            .unwrap();
+        assert_eq!(v1_mov.local_id, loc_b_id);
+        assert_eq!(v1_mov.local_nombre, "Punto Playa");
+        assert_eq!(
+            core.listar_vinculaciones(Some(loc_b_id.clone()), true)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            core.listar_vinculaciones(Some(loc_a_id.clone()), true)
+                .await
+                .unwrap()
+                .len(),
+            0
+        );
+
+        // USR-07: revocar secundaria -> queda inactiva y no admite reasignación.
+        let v1_rev = core
+            .revocar_secundaria(loc_b_id.clone(), "emp-ana-01".to_owned())
+            .await
+            .unwrap();
+        assert!(!v1_rev.activa);
+        assert!(v1_rev.revocada_en_ms.is_some());
+        assert_eq!(
+            core.listar_vinculaciones(None, true).await.unwrap().len(),
+            0
+        );
+        assert_eq!(
+            core.listar_vinculaciones(None, false).await.unwrap().len(),
+            1
+        );
+        assert_eq!(
+            core.reasignar_local_secundaria("emp-ana-01".to_owned(), loc_a_id.clone())
+                .await
+                .unwrap_err()
+                .code(),
+            "MVX-ROL-003"
+        );
+
+        // Principal no puede auto-revocarse localmente.
+        assert_eq!(
+            core.aplicar_revocacion_local(None)
+                .await
+                .unwrap_err()
+                .code(),
+            "MVX-ROL-001"
+        );
+
+        // ARQ-12: re-vincular sin confirmación explícita falla con MVX-ROL-002.
+        assert_eq!(
+            core.revincular_dispositivo(RevincularEntrada {
+                nuevo_modo: ModoUsoDto::Multiusuario,
+                nuevo_rol: RolDto::Secundaria,
+                local_asignado_id: Some(loc_b_id.clone()),
+                nombre_local_inicial: None,
+                confirmar_cambio_rol: false,
+            })
+            .await
+            .unwrap_err()
+            .code(),
+            "MVX-ROL-002"
+        );
+
+        // Re-vincular con confirmación explícita a Secundaria atada a loc_b.
+        let info_sec = core
+            .revincular_dispositivo(RevincularEntrada {
+                nuevo_modo: ModoUsoDto::Multiusuario,
+                nuevo_rol: RolDto::Secundaria,
+                local_asignado_id: Some(loc_b_id.clone()),
+                nombre_local_inicial: None,
+                confirmar_cambio_rol: true,
+            })
+            .await
+            .unwrap();
+        assert_eq!(info_sec.rol, RolDto::Secundaria);
+        assert_eq!(info_sec.local_asignado_id.as_deref(), Some(loc_b_id.as_str()));
+        core.close().unwrap();
+    }
+
+    // 4. Reabrir BD con config Principal por defecto -> DEBE restaurar Secundaria en loc_b (ARQ-12).
+    {
+        let core = abrir_principal(clave.clone(), ruta_str.clone());
+        assert_eq!(core.rol(), RolDto::Secundaria);
+        assert_eq!(core.modo_uso(), ModoUsoDto::Multiusuario);
+        let info = core.info_nucleo().await.unwrap();
+        assert_eq!(info.local_asignado_id.as_deref(), Some(loc_b_id.as_str()));
+
+        // Matriz estricta de permisos de Secundaria (USR-04, BKP-11, LOC-04, LOC-05).
+        assert_eq!(
+            core.crear_local("Ilegal".to_owned(), None)
+                .await
+                .unwrap_err()
+                .code(),
+            "MVX-ROL-001"
+        );
+        assert_eq!(
+            core.editar_local(loc_b_id.clone(), "Hack".to_owned(), None)
+                .await
+                .unwrap_err()
+                .code(),
+            "MVX-ROL-001"
+        );
+        assert_eq!(
+            core.desactivar_local(loc_b_id.clone())
+                .await
+                .unwrap_err()
+                .code(),
+            "MVX-ROL-001"
+        );
+        assert_eq!(
+            core.seleccionar_local_activo(LocalActivoDto::TodosLosLocales)
+                .await
+                .unwrap_err()
+                .code(),
+            "MVX-ROL-001"
+        );
+        assert_eq!(
+            core.consolidado(t0 - 1_000, t0 + 1_000, true)
+                .await
+                .unwrap_err()
+                .code(),
+            "MVX-ROL-001"
+        );
+        assert_eq!(
+            core.cambiar_precio_producto(loc_b_id.clone(), prod_b_id.clone(), 9_000)
+                .await
+                .unwrap_err()
+                .code(),
+            "MVX-ROL-001"
+        );
+        assert_eq!(core.iniciar_trial().await.unwrap_err().code(), "MVX-ROL-001");
+        assert_eq!(
+            core.activar_licencia("GL1-INVALIDA".to_owned())
+                .await
+                .unwrap_err()
+                .code(),
+            "MVX-ROL-001"
+        );
+        assert_eq!(
+            core.exportar_respaldo_bytes("x".to_owned(), "Clave#2026".to_owned())
+                .await
+                .unwrap_err()
+                .code(),
+            "MVX-ROL-001"
+        );
+        assert_eq!(
+            core.importar_respaldo_bytes(vec![1, 2, 3], "x.mipventax".to_owned(), None)
+                .await
+                .unwrap_err()
+                .code(),
+            "MVX-ROL-001"
+        );
+        assert_eq!(
+            core.listar_vinculaciones(None, false)
+                .await
+                .unwrap_err()
+                .code(),
+            "MVX-ROL-001"
+        );
+        assert_eq!(
+            core.vincular_secundaria(VincularSecundariaEntrada {
+                nombre_empleado: "Otro".to_owned(),
+                local_id: loc_b_id.clone(),
+                dispositivo_id: "emp-x".to_owned(),
+                clave_publica_hex: None,
+            })
+            .await
+            .unwrap_err()
+            .code(),
+            "MVX-ROL-001"
+        );
+        assert_eq!(
+            core.revocar_secundaria(loc_b_id.clone(), "emp-ana-01".to_owned())
+                .await
+                .unwrap_err()
+                .code(),
+            "MVX-ROL-001"
+        );
+        assert_eq!(
+            core.migrar_a_multiusuario().await.unwrap_err().code(),
+            "MVX-ROL-001"
+        );
+        assert_eq!(
+            core.listar_productos(loc_a_id.clone(), true)
+                .await
+                .unwrap_err()
+                .code(),
+            "MVX-LOC-004"
+        );
+        // Secundaria no puede cambiar de rol ni de local con cambiar_rol_y_modo.
+        assert_eq!(
+            core.cambiar_rol_y_modo(ModoUsoDto::Multiusuario, RolDto::Principal, None)
+                .await
+                .unwrap_err()
+                .code(),
+            "MVX-ROL-002"
+        );
+        assert_eq!(
+            core.cambiar_rol_y_modo(
+                ModoUsoDto::Multiusuario,
+                RolDto::Secundaria,
+                Some(loc_a_id.clone()),
+            )
+            .await
+            .unwrap_err()
+            .code(),
+            "MVX-ROL-002"
+        );
+
+        // Secundaria SÍ opera libremente en su local asignado (loc_b).
+        assert_eq!(core.listar_locales(true).await.unwrap().len(), 1);
+        assert_eq!(
+            core.listar_productos(loc_b_id.clone(), true)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        let turno_b = core
+            .abrir_turno(AbrirTurnoEntrada {
+                local_id: loc_b_id.clone(),
+                abierto_por: "Ana".to_owned(),
+                fondo_inicial_centavos: 5_000,
+            })
+            .await
+            .unwrap();
+        let _venta_b = core
+            .registrar_venta(RegistrarVentaEntrada {
+                operacion_id: "33333333-3333-4333-8333-333333333333".to_owned(),
+                local_id: loc_b_id.clone(),
+                turno_id: turno_b.id,
+                metodo_pago: MetodoPagoDto::Efectivo,
+                lineas: vec![LineaVentaEntrada {
+                    producto_id: prod_b_id,
+                    cantidad_milesimas: 1_000,
+                    precio_unitario_centavos: None,
+                }],
+                cliente_fijo_id: None,
+                vendedor: "Ana".to_owned(),
+            })
+            .await
+            .unwrap();
+
+        // 5. USR-07: aplicar revocación local -> bloquea operaciones con MVX-ROL-003.
+        let info_rev = core
+            .aplicar_revocacion_local(Some("Fin de contrato".to_owned()))
+            .await
+            .unwrap();
+        assert!(info_rev.acceso_revocado);
+        assert!(info_rev.acceso_revocado_en_ms.is_some());
+        core.close().unwrap();
+    }
+
+    // 6. Reabrir tras revocación -> el bloqueo persiste y solo permite re-vincular.
+    {
+        let core = abrir_principal(clave, ruta_str);
+        assert!(core.info_nucleo().await.unwrap().acceso_revocado);
+        assert_eq!(
+            core.listar_productos(loc_b_id.clone(), true)
+                .await
+                .unwrap_err()
+                .code(),
+            "MVX-ROL-003"
+        );
+        assert_eq!(
+            core.abrir_turno(AbrirTurnoEntrada {
+                local_id: loc_b_id.clone(),
+                abierto_por: "Ana".to_owned(),
+                fondo_inicial_centavos: 1_000,
+            })
+            .await
+            .unwrap_err()
+            .code(),
+            "MVX-ROL-003"
+        );
+
+        // Re-vincular limpia el bloqueo de revocación y devuelve acceso operativo.
+        let info_ok = core
+            .revincular_dispositivo(RevincularEntrada {
+                nuevo_modo: ModoUsoDto::Multiusuario,
+                nuevo_rol: RolDto::Secundaria,
+                local_asignado_id: Some(loc_b_id.clone()),
+                nombre_local_inicial: None,
+                confirmar_cambio_rol: true,
+            })
+            .await
+            .unwrap();
+        assert!(!info_ok.acceso_revocado);
+        assert_eq!(
+            core.listar_productos(loc_b_id, true).await.unwrap().len(),
+            1
+        );
+    }
+}
+
+/// `test:UI-08`, `test:ARQ-12` — onboarding de secundaria en base limpia con local provisional.
+#[tokio::test]
+async fn onboarding_secundaria_en_base_limpia_crea_local_asignado() {
+    let clave = generar_clave_bd_hex().unwrap();
+    let core = MIPVentaXCore::new(config_memoria(clave, 1_796_659_200_000)).unwrap();
+    let info = core
+        .revincular_dispositivo(RevincularEntrada {
+            nuevo_modo: ModoUsoDto::Multiusuario,
+            nuevo_rol: RolDto::Secundaria,
+            local_asignado_id: None,
+            nombre_local_inicial: Some("Caja Centro Habana".to_owned()),
+            confirmar_cambio_rol: true,
+        })
+        .await
+        .unwrap();
+    assert_eq!(info.rol, RolDto::Secundaria);
+    assert_eq!(info.modo_uso, ModoUsoDto::Multiusuario);
+    assert!(info.rol_persistido);
+    let locales = core.listar_locales(true).await.unwrap();
+    assert_eq!(locales.len(), 1);
+    assert_eq!(locales[0].nombre, "Caja Centro Habana");
+    assert_eq!(info.local_asignado_id.as_deref(), Some(locales[0].id.as_str()));
 }

@@ -161,7 +161,7 @@ final class FlujosEstadoYA11yTests: XCTestCase {
 
         #if canImport(UIKit)
         // Verificar montaje SwiftUI real en UIHostingController (iOS Simulator)
-        for ruta in [RutaApp.inicio, .venta, .turno, .inventario, .licencia, .respaldo, .ajustes, .ayuda] {
+        for ruta in [RutaApp.inicio, .venta, .turno, .inventario, .locales, .empleados, .licencia, .respaldo, .ajustes, .ayuda] {
             estado.rutaActual = ruta
             let host = UIHostingController(rootView: AppMIPVentaXView(estado: estado))
             host.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
@@ -170,5 +170,69 @@ final class FlujosEstadoYA11yTests: XCTestCase {
             XCTAssertNotNil(host.view)
         }
         #endif
+    }
+
+    func testFas10MigracionEmpleadosRevincularYAccesoRevocado() async {
+        let repo = RepositorioNucleoFalso()
+        let estado = AppEstado(puente: repo, persistirPreferencias: false)
+        await estado.arrancar()
+
+        XCTAssertTrue(estado.esPrincipal)
+        XCTAssertFalse(estado.esMultiusuario)
+        XCTAssertTrue(estado.rutasVisibles.contains(.empleados))
+
+        // USR-05: migrar mono -> multi sin perder productos/locales
+        let prodsAntes = estado.productos.count
+        let okMulti = await estado.migrarAMultiusuario()
+        XCTAssertTrue(okMulti)
+        XCTAssertTrue(estado.esMultiusuario)
+        XCTAssertEqual(estado.productos.count, prodsAntes)
+
+        // USR-06: crear segundo local, vincular secundaria y reasignar local
+        let okLoc2 = await estado.crearLocal(nombre: "Sucursal Playa", direccion: nil)
+        XCTAssertTrue(okLoc2)
+        guard let loc2Id = estado.locales.first(where: { $0.id != "loc-1" })?.id else {
+            return XCTFail("Debe existir el segundo local")
+        }
+        let okVinc = await estado.vincularSecundaria(
+            nombreEmpleado: "Ana López",
+            localId: "loc-1",
+            dispositivoId: "ios-ana-01"
+        )
+        XCTAssertTrue(okVinc)
+        XCTAssertEqual(estado.vinculaciones.count, 1)
+        let okMov = await estado.reasignarLocalSecundaria(dispositivoId: "ios-ana-01", nuevoLocalId: loc2Id)
+        XCTAssertTrue(okMov)
+        XCTAssertEqual(estado.vinculaciones.first?.localId, loc2Id)
+
+        // USR-07: revocar secundaria
+        let okRev = await estado.revocarSecundaria(
+            localId: loc2Id,
+            dispositivoId: "ios-ana-01",
+            nombreEmpleado: "Ana López"
+        )
+        XCTAssertTrue(okRev)
+        XCTAssertEqual(estado.vinculaciones.first?.activa, false)
+
+        // ARQ-12: re-vincular a Secundaria oculta rutas solo Principal
+        let okSec = await estado.revincularDispositivo(
+            nuevoModo: .multiusuario,
+            nuevoRol: .secundaria,
+            localAsignadoId: "loc-1",
+            confirmarCambioRol: true
+        )
+        XCTAssertTrue(okSec)
+        XCTAssertFalse(estado.esPrincipal)
+        XCTAssertFalse(estado.rutasVisibles.contains(.empleados))
+        XCTAssertFalse(estado.rutasVisibles.contains(.locales))
+        XCTAssertFalse(estado.rutasVisibles.contains(.licencia))
+        XCTAssertFalse(estado.rutasVisibles.contains(.respaldo))
+
+        // USR-07: aplicar revocación local -> activa bloqueo y solo deja Ajustes/Ayuda
+        let okBloq = await estado.aplicarRevocacionLocal(motivo: "Fin de contrato")
+        XCTAssertTrue(okBloq)
+        XCTAssertTrue(estado.accesoRevocado)
+        XCTAssertFalse(estado.puedeAcceder(a: .venta))
+        XCTAssertTrue(estado.puedeAcceder(a: .ajustes))
     }
 }

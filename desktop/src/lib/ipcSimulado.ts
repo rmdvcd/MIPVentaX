@@ -32,12 +32,15 @@ import type {
   ResultadoProductoDto,
   ResultadoRespaldoDto,
   ResumenLocalDto,
+  RevincularEntrada,
   RolDto,
   ServicioDto,
   TarjetaCobroDto,
   TelefonoCobroDto,
   TurnoDto,
   VentaDto,
+  VinculacionDto,
+  VincularSecundariaEntrada,
 } from './tipos';
 
 function err(
@@ -57,11 +60,14 @@ interface EstadoSim {
   cerrado: boolean;
   rol: RolDto;
   modo: ModoUsoDto;
+  rolPersistido: boolean;
   localAsignadoId: string | null;
+  accesoRevocadoEnMs: number | null;
   proteccionPantalla: boolean;
   licencia: EstadoLicenciaDto;
   localActivo: LocalActivoDto;
   locales: LocalDto[];
+  vinculaciones: VinculacionDto[];
   productos: ProductoDto[];
   preciosHist: PrecioHistoricoDto[];
   insumos: InsumoDto[];
@@ -535,8 +541,10 @@ function crearSemilla(): EstadoSim {
   return {
     cerrado: false,
     rol: 'Principal',
-    modo: 'Multiusuario',
+    modo: 'MonoUsuario',
+    rolPersistido: true,
     localAsignadoId: null,
+    accesoRevocadoEnMs: null,
     proteccionPantalla: true,
     licencia: {
       Trial: {
@@ -547,6 +555,7 @@ function crearSemilla(): EstadoSim {
     },
     localActivo: { Unico: { local_id: idVedado } },
     locales,
+    vinculaciones: [],
     productos,
     preciosHist,
     insumos,
@@ -582,13 +591,34 @@ function exigirPrincipal(): void {
   if (st.rol !== 'Principal') {
     err(
       'MVX-ROL-001',
-      'seguridad',
+      'negocio',
       'Tu dispositivo con rol Secundaria no tiene permiso para esta acción.',
     );
   }
 }
 
+function exigirNoRevocado(): void {
+  if (st.rol === 'Secundaria' && st.accesoRevocadoEnMs !== null) {
+    err(
+      'MVX-ROL-003',
+      'seguridad',
+      'Acceso revocado por el dispositivo principal. Re-vincula este equipo para volver a operar.',
+    );
+  }
+}
+
+function clavePublicaSimulada(): string {
+  const bytes = new Uint8Array(32);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < 32; i++) bytes[i] = (i * 37 + 13) & 0xff;
+  }
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 function exigirAccesoLocal(localId: string): void {
+  exigirNoRevocado();
   if (st.rol === 'Secundaria' && st.localAsignadoId !== localId) {
     err(
       'MVX-LOC-004',
@@ -720,6 +750,10 @@ export async function invocarSimulado<T>(
         zona_horaria: 'America/Havana',
         modo_desarrollo_disponible: true,
         resumen_dispositivo: 'DEV-CU-9F4A…72B1',
+        local_asignado_id: st.rol === 'Secundaria' ? st.localAsignadoId : null,
+        rol_persistido: st.rolPersistido,
+        acceso_revocado: st.rol === 'Secundaria' && st.accesoRevocadoEnMs !== null,
+        acceso_revocado_en_ms: st.rol === 'Secundaria' ? st.accesoRevocadoEnMs : null,
       };
       return info as T;
     }
@@ -728,11 +762,45 @@ export async function invocarSimulado<T>(
       const nuevoModo = args.nuevoModo as ModoUsoDto;
       const nuevoRol = args.nuevoRol as RolDto;
       const localAsig = (args.localAsignadoId as string | null) ?? null;
+      if (nuevoModo === 'MonoUsuario' && nuevoRol === 'Secundaria') {
+        err(
+          'MVX-ROL-005',
+          'validacion',
+          'El modo de un solo dispositivo solo admite el rol Principal (dueño).',
+        );
+      }
+      if (st.rolPersistido) {
+        if (st.rol !== nuevoRol) {
+          err(
+            'MVX-ROL-002',
+            'negocio',
+            'Para cambiar el rol persistido del dispositivo debes completar una re-vinculación explícita.',
+          );
+        }
+        if (st.rol === 'Secundaria' && (st.localAsignadoId !== localAsig || nuevoModo !== 'Multiusuario')) {
+          err(
+            'MVX-ROL-002',
+            'negocio',
+            'Para cambiar el rol persistido del dispositivo debes completar una re-vinculación explícita.',
+          );
+        }
+      }
+      if (
+        st.rol === 'Principal' &&
+        nuevoModo === 'MonoUsuario' &&
+        st.vinculaciones.some((v) => v.activa)
+      ) {
+        err(
+          'MVX-ROL-002',
+          'negocio',
+          'Revoca los dispositivos secundarios activos o realiza una re-vinculación explícita.',
+        );
+      }
       if (nuevoRol === 'Secundaria') {
         if (!localAsig) {
           err(
             'MVX-LOC-004',
-            'validacion',
+            'seguridad',
             'Debes elegir un local asignado para el rol Secundaria.',
           );
         }
@@ -740,10 +808,187 @@ export async function invocarSimulado<T>(
         st.localActivo = { Unico: { local_id: localAsig } };
       } else {
         st.localAsignadoId = null;
+        st.accesoRevocadoEnMs = null;
       }
       st.modo = nuevoModo;
       st.rol = nuevoRol;
+      st.rolPersistido = true;
       st.perfil = { ...st.perfil, rol: nuevoRol, modo_uso: nuevoModo };
+      return invocarSimulado<T>('cmd_info_nucleo');
+    }
+    case 'cmd_migrar_a_multiusuario': {
+      exigirAbierto();
+      exigirPrincipal();
+      st.modo = 'Multiusuario';
+      st.rolPersistido = true;
+      st.accesoRevocadoEnMs = null;
+      st.perfil = { ...st.perfil, rol: 'Principal', modo_uso: 'Multiusuario' };
+      return invocarSimulado<T>('cmd_info_nucleo');
+    }
+    case 'cmd_revincular_dispositivo': {
+      exigirAbierto();
+      const ent = args.entrada as RevincularEntrada;
+      if (!ent.confirmar_cambio_rol) {
+        err(
+          'MVX-ROL-002',
+          'negocio',
+          'Para cambiar el rol persistido del dispositivo debes completar una re-vinculación explícita.',
+        );
+      }
+      if (ent.nuevo_modo === 'MonoUsuario' && ent.nuevo_rol === 'Secundaria') {
+        err(
+          'MVX-ROL-005',
+          'validacion',
+          'El modo de un solo dispositivo solo admite el rol Principal (dueño).',
+        );
+      }
+      if (ent.nuevo_rol === 'Secundaria') {
+        let locId = ent.local_asignado_id?.trim() || null;
+        if (locId && !st.locales.some((l) => l.id === locId)) {
+          if (ent.nombre_local_inicial?.trim()) {
+            st.locales.push({
+              id: locId,
+              nombre: ent.nombre_local_inicial.trim(),
+              direccion: null,
+              activo: true,
+              creado_en_ms: Date.now(),
+            });
+          } else {
+            err('MVX-DB-001', 'negocio', 'No se encontró el registro solicitado (local).');
+          }
+        } else if (!locId) {
+          const nom = ent.nombre_local_inicial?.trim();
+          if (!nom) {
+            err('MVX-LOC-004', 'seguridad', 'Debes indicar un local asignado para el rol Secundaria.');
+          }
+          locId = generarUuidV4();
+          st.locales.push({
+            id: locId,
+            nombre: nom,
+            direccion: null,
+            activo: true,
+            creado_en_ms: Date.now(),
+          });
+        }
+        st.localAsignadoId = locId;
+        st.localActivo = { Unico: { local_id: locId } };
+      } else {
+        st.localAsignadoId = null;
+      }
+      st.modo = ent.nuevo_modo;
+      st.rol = ent.nuevo_rol;
+      st.rolPersistido = true;
+      st.accesoRevocadoEnMs = null;
+      st.perfil = { ...st.perfil, rol: ent.nuevo_rol, modo_uso: ent.nuevo_modo };
+      return invocarSimulado<T>('cmd_info_nucleo');
+    }
+    case 'cmd_vinculacion_crear': {
+      exigirAbierto();
+      exigirPrincipal();
+      if (st.modo !== 'Multiusuario') {
+        err(
+          'MVX-ROL-004',
+          'negocio',
+          'Activa el modo varios dispositivos (multiusuario) para gestionar empleados.',
+        );
+      }
+      const ent = args.entrada as VincularSecundariaEntrada;
+      const nombre = ent.nombre_empleado.trim();
+      const disp = ent.dispositivo_id.trim();
+      if (!nombre) err('MVX-VAL-001', 'validacion', 'El campo nombre del empleado es obligatorio.');
+      if (!disp || disp.length > 64 || !/^[A-Za-z0-9_-]+$/.test(disp)) {
+        err('MVX-VAL-006', 'validacion', 'El identificador de dispositivo no es válido.');
+      }
+      const loc = st.locales.find((l) => l.id === ent.local_id);
+      if (!loc) err('MVX-DB-001', 'negocio', 'No se encontró el local indicado.');
+      if (!loc.activo) err('MVX-LOC-001', 'negocio', 'El local está desactivado.');
+      if (st.vinculaciones.some((v) => v.dispositivo_id === disp)) {
+        err('MVX-DB-002', 'negocio', 'Ya existe un dispositivo vinculado con ese identificador.');
+      }
+      const pk = ent.clave_publica_hex?.trim() || clavePublicaSimulada();
+      if (!/^[0-9a-fA-F]{64}$/.test(pk)) {
+        err('MVX-VAL-007', 'validacion', 'La clave pública debe tener exactamente 64 caracteres hexadecimales.');
+      }
+      const creada: VinculacionDto = {
+        id: generarUuidV4(),
+        rol: 'Secundaria',
+        nombre_empleado: nombre,
+        local_id: loc.id,
+        local_nombre: loc.nombre,
+        dispositivo_id: disp,
+        clave_publica_hex: pk.toLowerCase(),
+        creado_en_ms: Date.now(),
+        revocada_en_ms: null,
+        activa: true,
+      };
+      st.vinculaciones = [...st.vinculaciones, creada];
+      return structuredClone(creada) as T;
+    }
+    case 'cmd_vinculaciones_listar': {
+      exigirAbierto();
+      exigirPrincipal();
+      const locId = (args.localId as string | null)?.trim() || null;
+      const soloActivas = Boolean(args.soloActivas);
+      const lista = st.vinculaciones
+        .filter((v) => (!locId || v.local_id === locId) && (!soloActivas || v.activa))
+        .map((v) => ({
+          ...v,
+          local_nombre: st.locales.find((l) => l.id === v.local_id)?.nombre ?? v.local_id,
+        }));
+      return structuredClone(lista) as T;
+    }
+    case 'cmd_vinculacion_reasignar_local': {
+      exigirAbierto();
+      exigirPrincipal();
+      if (st.modo !== 'Multiusuario') {
+        err(
+          'MVX-ROL-004',
+          'negocio',
+          'Activa el modo varios dispositivos (multiusuario) para gestionar empleados.',
+        );
+      }
+      const disp = String(args.dispositivoId ?? '').trim();
+      const nuevoLocId = String(args.nuevoLocalId ?? '').trim();
+      const loc = st.locales.find((l) => l.id === nuevoLocId);
+      if (!loc) err('MVX-DB-001', 'negocio', 'No se encontró el local indicado.');
+      if (!loc.activo) err('MVX-LOC-001', 'negocio', 'El local está desactivado.');
+      const idx = st.vinculaciones.findIndex((v) => v.dispositivo_id === disp);
+      if (idx < 0) err('MVX-DB-001', 'negocio', 'No se encontró la vinculación indicada.');
+      if (!st.vinculaciones[idx].activa) {
+        err('MVX-ROL-003', 'seguridad', 'No se puede reasignar un dispositivo ya revocado.');
+      }
+      const act: VinculacionDto = {
+        ...st.vinculaciones[idx],
+        local_id: loc.id,
+        local_nombre: loc.nombre,
+      };
+      st.vinculaciones = st.vinculaciones.map((v, i) => (i === idx ? act : v));
+      return structuredClone(act) as T;
+    }
+    case 'cmd_vinculacion_revocar': {
+      exigirAbierto();
+      exigirPrincipal();
+      const locId = String(args.localId ?? '').trim();
+      const disp = String(args.dispositivoId ?? '').trim();
+      const idx = st.vinculaciones.findIndex(
+        (v) => v.dispositivo_id === disp && v.local_id === locId,
+      );
+      if (idx < 0) err('MVX-DB-001', 'negocio', 'No se encontró la vinculación indicada.');
+      const rev: VinculacionDto = {
+        ...st.vinculaciones[idx],
+        activa: false,
+        revocada_en_ms: Date.now(),
+      };
+      st.vinculaciones = st.vinculaciones.map((v, i) => (i === idx ? rev : v));
+      return structuredClone(rev) as T;
+    }
+    case 'cmd_aplicar_revocacion_local': {
+      exigirAbierto();
+      if (st.rol !== 'Secundaria') {
+        err('MVX-ROL-001', 'negocio', 'El dispositivo principal no puede revocarse a sí mismo.');
+      }
+      st.accesoRevocadoEnMs = Date.now();
+      st.rolPersistido = true;
       return invocarSimulado<T>('cmd_info_nucleo');
     }
     case 'cmd_locales_listar': {

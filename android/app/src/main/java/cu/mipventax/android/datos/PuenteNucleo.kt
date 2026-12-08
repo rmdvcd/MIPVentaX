@@ -12,6 +12,24 @@ data class LineaVentaReq(
 interface PuenteNucleo : Closeable {
     suspend fun infoNucleo(): InfoUi
     suspend fun cambiarRolYModo(nuevoModo: ModoUsoUi, nuevoRol: RolUi, localAsignadoId: String?): InfoUi
+    suspend fun migrarAMultiusuario(): InfoUi
+    suspend fun revincularDispositivo(
+        nuevoModo: ModoUsoUi,
+        nuevoRol: RolUi,
+        localAsignadoId: String?,
+        nombreLocalInicial: String?,
+        confirmarCambioRol: Boolean,
+    ): InfoUi
+    suspend fun vincularSecundaria(
+        nombreEmpleado: String,
+        localId: String,
+        dispositivoId: String,
+        clavePublicaHex: String?,
+    ): VinculacionUi
+    suspend fun listarVinculaciones(localId: String?, soloActivas: Boolean): List<VinculacionUi>
+    suspend fun reasignarLocalSecundaria(dispositivoId: String, nuevoLocalId: String): VinculacionUi
+    suspend fun revocarSecundaria(localId: String, dispositivoId: String): VinculacionUi
+    suspend fun aplicarRevocacionLocal(motivo: String?): InfoUi
     suspend fun verificarPanicSafety(detonar: Boolean): String
 
     // Locales y consolidado

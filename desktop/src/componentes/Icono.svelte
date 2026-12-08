@@ -12,6 +12,7 @@
     | 'pago'
     | 'perfil'
     | 'locales'
+    | 'empleados'
     | 'licencia'
     | 'respaldo'
     | 'ajustes'
@@ -173,6 +174,11 @@
     <path d="M12 4v11M7.5 11.5 12 16l4.5-4.5M4 19h16" />
   {:else if nombre === 'subir'}
     <path d="M12 16V5M7.5 9.5 12 5l4.5 4.5M4 19h16" />
+  {:else if nombre === 'empleados'}
+    <circle cx="9" cy="8" r="3.5" />
+    <path d="M3 19a6 6 0 0 1 12 0" />
+    <circle cx="17" cy="9" r="2.5" />
+    <path d="M16 14.5a4.5 4.5 0 0 1 5 4.5" />
   {:else if nombre === 'pausa'}
     <rect x="6" y="5" width="4" height="14" rx="1" />
     <rect x="14" y="5" width="4" height="14" rx="1" />

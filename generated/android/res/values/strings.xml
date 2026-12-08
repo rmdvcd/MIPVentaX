@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- ARQ-09: Generado automáticamente desde shared/i18n/strings.es-CU.json. No editar a mano. -->
 <resources>
+    <string name="acceso_revocado_detalle">El dispositivo principal revocó el acceso de este equipo. Pide al dueño una nueva vinculación para continuar.</string>
+    <string name="acceso_revocado_titulo">Acceso revocado</string>
     <string name="accion_abrir_turno">Abrir turno</string>
     <string name="accion_activar_licencia">Activar licencia</string>
     <string name="accion_agregar">Agregar</string>
@@ -18,8 +20,11 @@
     <string name="accion_guardar">Guardar cambios</string>
     <string name="accion_importar_respaldo">Importar respaldo</string>
     <string name="accion_limpiar_filtros">Limpiar filtros</string>
+    <string name="accion_migrar_multiusuario">Activar varios dispositivos</string>
+    <string name="accion_reasignar_local">Reasignar local</string>
     <string name="accion_reintentar">Reintentar</string>
     <string name="accion_retener">Retener orden</string>
+    <string name="accion_revincular">Re-vincular dispositivo</string>
     <string name="accion_revocar_acceso">Revocar acceso</string>
     <string name="accion_vender_igualmente">Vender igualmente</string>
     <string name="accion_vincular_dispositivo">Vincular dispositivo</string>
@@ -29,6 +34,14 @@
     <string name="cliente_ci_ejemplo">Ej. 92051412345</string>
     <string name="cliente_ci_etiqueta">Carnet de identidad (11 dígitos)</string>
     <string name="cliente_telefono_ejemplo">Ej. +53 51234567</string>
+    <string name="empleados_estado_activo">Activo</string>
+    <string name="empleados_estado_revocado">Revocado</string>
+    <string name="empleados_requiere_multi_descripcion">Ahora operas en un solo dispositivo. Puedes migrar a varios dispositivos sin perder ningún dato.</string>
+    <string name="empleados_requiere_multi_titulo">Activa el modo varios dispositivos</string>
+    <string name="empleados_subtitulo">Vincula dispositivos secundarios, asigna su local y revoca el acceso cuando sea necesario.</string>
+    <string name="empleados_vacio_descripcion">Vincula el teléfono o equipo de un empleado y asígnale su local para comenzar.</string>
+    <string name="empleados_vacio_titulo">Sin dispositivos secundarios vinculados</string>
+    <string name="error_acceso_revocado">Acceso revocado por el dispositivo principal. Re-vincula este equipo para volver a operar.</string>
     <string name="error_almacen_formato">El registro del almacenamiento seguro está dañado o tiene una versión incompatible.</string>
     <string name="error_almacen_io">No se pudo leer o guardar en el almacenamiento seguro del dispositivo.</string>
     <string name="error_campo_demasiado_largo">El campo %1$s supera el máximo de %2$s caracteres.</string>
@@ -49,9 +62,12 @@
     <string name="error_importe_negativo">El importe no puede ser negativo. Ingresa un valor mayor o igual a cero.</string>
     <string name="error_interno">Ocurrió un fallo inesperado. Tus datos locales están protegidos; inténtalo nuevamente.</string>
     <string name="error_local_inactivo">El local está desactivado y no permite nuevas operaciones.</string>
+    <string name="error_modo_mono_solo_principal">El modo de un solo dispositivo solo admite el rol Principal (dueño).</string>
+    <string name="error_modo_multiusuario_requerido">Activa el modo varios dispositivos (multiusuario) para gestionar empleados.</string>
     <string name="error_permiso_denegado">Tu dispositivo con rol %1$s no tiene permiso para esta acción.</string>
     <string name="error_receta_duplicada">Este insumo ya forma parte de la receta del producto.</string>
     <string name="error_reloj_invalido">La marca de tiempo está fuera del rango soportado.</string>
+    <string name="error_revincular_requerida">Para cambiar el rol persistido del dispositivo debes completar una re-vinculación explícita.</string>
     <string name="error_stock_insuficiente">No hay suficiente existencia de %1$s. Disponible: %2$s.</string>
     <string name="error_total_inconsistente">El total de la venta no coincide con la suma de sus líneas.</string>
     <string name="error_transferencia_sin_referencia">Ingresa el número de transacción para ventas por transferencia.</string>
@@ -110,6 +126,7 @@
     <string name="respaldo_etapa">Paso %1$s de %2$s: %3$s</string>
     <string name="respaldo_guardado">Respaldo guardado: %1$s</string>
     <string name="respaldo_importado">Respaldo importado: %1$s</string>
+    <string name="revincular_advertencia">Cambiar el rol de este dispositivo requiere una re-vinculación explícita (no necesita reinstalar la app).</string>
     <string name="rol_principal">Principal (dueño)</string>
     <string name="rol_secundaria">Secundaria (empleado)</string>
     <string name="turno_abierto">Turno abierto</string>

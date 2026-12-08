@@ -42,27 +42,36 @@
 
 <header class="mvx-topbar">
   <div class="mvx-topbar-left">
-    <label for="selector-local-activo" class="sr-only">{t('local_selector_etiqueta')}</label>
-    <select
-      id="selector-local-activo"
-      class="mvx-select selector-local"
-      data-testid="selector-local"
-      value={valorSelector}
-      disabled={!app.esPrincipal || app.locales.filter((l) => l.activo).length === 0}
-      aria-label={t('local_selector_etiqueta')}
-      onchange={alCambiarLocal}
-    >
-      {#if app.locales.filter((l) => l.activo).length === 0}
-        <option value="">Sin locales</option>
-      {:else}
-        {#each app.locales.filter((l) => l.activo) as loc (loc.id)}
-          <option value={loc.id}>{loc.nombre}</option>
-        {/each}
-        {#if app.esPrincipal}
+    {#if app.esPrincipal}
+      <label for="selector-local-activo" class="sr-only">{t('local_selector_etiqueta')}</label>
+      <select
+        id="selector-local-activo"
+        class="mvx-select selector-local"
+        data-testid="selector-local"
+        value={valorSelector}
+        disabled={app.locales.filter((l) => l.activo).length === 0}
+        aria-label={t('local_selector_etiqueta')}
+        onchange={alCambiarLocal}
+      >
+        {#if app.locales.filter((l) => l.activo).length === 0}
+          <option value="">Sin locales</option>
+        {:else}
+          {#each app.locales.filter((l) => l.activo) as loc (loc.id)}
+            <option value={loc.id}>{loc.nombre}</option>
+          {/each}
           <option value="TODOS">{t('local_todos')}</option>
         {/if}
-      {/if}
-    </select>
+      </select>
+    {:else}
+      <span
+        class="mvx-pill mvx-pill-neutro"
+        data-testid="badge-local-fijo"
+        title="Local asignado por el dispositivo principal"
+      >
+        <Icono nombre="locales" tamano={14} />
+        {app.nombreLocalCabecera}
+      </span>
+    {/if}
 
     {#if app.esVistaConsolidada}
       <span class="mvx-pill mvx-pill-info" data-testid="badge-consolidado">
@@ -112,6 +121,16 @@
         <Icono nombre="licencia" tamano={14} />
         {etiquetaLicencia.texto}
       </button>
+    {:else if app.accesoRevocado}
+      <span class="mvx-pill mvx-pill-error" data-testid="badge-acceso-revocado">
+        <Icono nombre="alerta" tamano={14} />
+        {t('acceso_revocado_titulo')}
+      </span>
+    {:else}
+      <span class="mvx-pill mvx-pill-info" data-testid="badge-secundaria-vinculada">
+        <Icono nombre="escudo" tamano={14} />
+        {t('rol_secundaria')}
+      </span>
     {/if}
 
     <button

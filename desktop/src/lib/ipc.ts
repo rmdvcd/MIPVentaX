@@ -29,12 +29,15 @@ import type {
   ResultadoProductoDto,
   ResultadoRespaldoDto,
   ResumenLocalDto,
+  RevincularEntrada,
   RolDto,
   ServicioDto,
   TarjetaCobroDto,
   TelefonoCobroDto,
   TurnoDto,
   VentaDto,
+  VinculacionDto,
+  VincularSecundariaEntrada,
 } from './tipos';
 
 export function esEntornoTauri(): boolean {
@@ -103,6 +106,22 @@ export const api = {
       nuevoRol,
       localAsignadoId,
     }),
+  migrarAMultiusuario: () => llamar<InfoNucleoDto>('cmd_migrar_a_multiusuario'),
+  revincularDispositivo: (entrada: RevincularEntrada) =>
+    llamar<InfoNucleoDto>('cmd_revincular_dispositivo', { entrada }),
+  vincularSecundaria: (entrada: VincularSecundariaEntrada) =>
+    llamar<VinculacionDto>('cmd_vinculacion_crear', { entrada }),
+  listarVinculaciones: (localId: string | null, soloActivas: boolean) =>
+    llamar<VinculacionDto[]>('cmd_vinculaciones_listar', { localId, soloActivas }),
+  reasignarLocalSecundaria: (dispositivoId: string, nuevoLocalId: string) =>
+    llamar<VinculacionDto>('cmd_vinculacion_reasignar_local', {
+      dispositivoId,
+      nuevoLocalId,
+    }),
+  revocarSecundaria: (localId: string, dispositivoId: string) =>
+    llamar<VinculacionDto>('cmd_vinculacion_revocar', { localId, dispositivoId }),
+  aplicarRevocacionLocal: (motivo: string | null = null) =>
+    llamar<InfoNucleoDto>('cmd_aplicar_revocacion_local', { motivo }),
   formatearCup: (centavos: number) => llamar<string>('cmd_formatear_cup', { centavos }),
   parsearCup: (entrada: string) => llamar<number>('cmd_parsear_cup', { entrada }),
   verificarPanicSafety: (detonar: boolean) =>

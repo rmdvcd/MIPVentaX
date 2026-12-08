@@ -91,6 +91,7 @@ public enum RutaApp: String, Sendable, Hashable, CaseIterable, Identifiable {
     case registros
     case pagoElectronico
     case locales
+    case empleados
     case perfil
     case licencia
     case respaldo
@@ -101,7 +102,7 @@ public enum RutaApp: String, Sendable, Hashable, CaseIterable, Identifiable {
 
     public var soloPrincipal: Bool {
         switch self {
-        case .locales, .licencia, .respaldo:
+        case .locales, .empleados, .licencia, .respaldo:
             return true
         default:
             return false
@@ -121,6 +122,7 @@ public enum RutaApp: String, Sendable, Hashable, CaseIterable, Identifiable {
         case .registros: return Textos.t("nav_registros")
         case .pagoElectronico: return Textos.t("nav_pago_electronico")
         case .locales: return Textos.t("nav_locales")
+        case .empleados: return Textos.t("nav_empleados")
         case .perfil: return Textos.t("nav_perfil")
         case .licencia: return Textos.t("nav_licencia")
         case .respaldo: return Textos.t("nav_respaldo")
@@ -142,6 +144,7 @@ public enum RutaApp: String, Sendable, Hashable, CaseIterable, Identifiable {
         case .registros: return "list.bullet.rectangle.portrait.fill"
         case .pagoElectronico: return "qrcode"
         case .locales: return "storefront.fill"
+        case .empleados: return "person.2.fill"
         case .perfil: return "person.crop.circle.fill"
         case .licencia: return "checkmark.seal.fill"
         case .respaldo: return "externaldrive.fill.badge.checkmark"
@@ -156,7 +159,7 @@ public enum RutaApp: String, Sendable, Hashable, CaseIterable, Identifiable {
             return "Operación"
         case .inventario, .productos, .insumos, .servicios, .precios:
             return "Catálogo"
-        case .registros, .pagoElectronico, .locales, .perfil:
+        case .registros, .pagoElectronico, .locales, .empleados, .perfil:
             return "Gestión"
         case .licencia, .respaldo, .ajustes, .ayuda:
             return "Sistema"
@@ -199,6 +202,10 @@ public struct InfoUi: Sendable, Hashable {
     public let zonaHoraria: String
     public let modoDesarrolloDisponible: Bool
     public let resumenDispositivo: String
+    public let localAsignadoId: String?
+    public let rolPersistido: Bool
+    public let accesoRevocado: Bool
+    public let accesoRevocadoEnMs: Int64?
 
     public init(
         version: String,
@@ -208,7 +215,11 @@ public struct InfoUi: Sendable, Hashable {
         cerrado: Bool,
         zonaHoraria: String,
         modoDesarrolloDisponible: Bool,
-        resumenDispositivo: String
+        resumenDispositivo: String,
+        localAsignadoId: String? = nil,
+        rolPersistido: Bool = false,
+        accesoRevocado: Bool = false,
+        accesoRevocadoEnMs: Int64? = nil
     ) {
         self.version = version
         self.versionEsquema = versionEsquema
@@ -218,6 +229,47 @@ public struct InfoUi: Sendable, Hashable {
         self.zonaHoraria = zonaHoraria
         self.modoDesarrolloDisponible = modoDesarrolloDisponible
         self.resumenDispositivo = resumenDispositivo
+        self.localAsignadoId = localAsignadoId
+        self.rolPersistido = rolPersistido
+        self.accesoRevocado = accesoRevocado
+        self.accesoRevocadoEnMs = accesoRevocadoEnMs
+    }
+}
+
+public struct VinculacionUi: Sendable, Hashable, Identifiable {
+    public let id: String
+    public let rol: RolUi
+    public let nombreEmpleado: String
+    public let localId: String
+    public let localNombre: String
+    public let dispositivoId: String
+    public let clavePublicaHex: String
+    public let creadoEnMs: Int64
+    public let revocadaEnMs: Int64?
+    public let activa: Bool
+
+    public init(
+        id: String,
+        rol: RolUi,
+        nombreEmpleado: String,
+        localId: String,
+        localNombre: String,
+        dispositivoId: String,
+        clavePublicaHex: String,
+        creadoEnMs: Int64,
+        revocadaEnMs: Int64?,
+        activa: Bool
+    ) {
+        self.id = id
+        self.rol = rol
+        self.nombreEmpleado = nombreEmpleado
+        self.localId = localId
+        self.localNombre = localNombre
+        self.dispositivoId = dispositivoId
+        self.clavePublicaHex = clavePublicaHex
+        self.creadoEnMs = creadoEnMs
+        self.revocadaEnMs = revocadaEnMs
+        self.activa = activa
     }
 }
 

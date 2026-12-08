@@ -7,8 +7,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use mipventax_core::{
-    AppResult, Cantidad, Clock, Cup, EntidadId, FixedClock, Hex, Instante, LocalId, MIPVentaXError,
-    ModoUso, OperacionId, Rol, SystemClock, ZONA_HORARIA_CUBA,
+    AppResult, Cantidad, Clock, Cup, DispositivoId, EntidadId, FixedClock, Hex, Instante, LocalId,
+    MIPVentaXError, ModoUso, OperacionId, Rol, SystemClock, ZONA_HORARIA_CUBA,
 };
 use mipventax_crypto::{llenar_aleatorio, ParametrosKdf};
 use mipventax_data::{BaseDatos, ClaveBaseDatos, LONGITUD_CLAVE_BD, VERSION_ESQUEMA_ACTUAL};
@@ -16,7 +16,7 @@ use mipventax_domain::model::{
     AccionAuditoria, ClienteFijo, ConteoCaja, DatosTransferencia, DenominacionCup, DetalleVenta,
     EstadoTurno, Insumo, Local, MetodoPago, Perfil, PrecioHistorico, Producto, RegistroAuditoria,
     ResumenTurno, Servicio, TarjetaCobro, TelefonoCobro, TipoLicencia, TipoMovimientoCaja, Turno,
-    UnidadMedida, Venta,
+    UnidadMedida, Venta, Vinculacion,
 };
 use mipventax_domain::usecase::AdvertenciaDominio;
 use mipventax_licencia::{
@@ -37,15 +37,21 @@ use crate::dto::{
     DenominacionConteoDto, DestinoRaizDto, DetalleVentaDto, EstadoLicenciaDto, EstadoTurnoDto,
     InfoNucleoDto, InsumoDto, LocalActivoDto, LocalDto, MetodoPagoDto, ModoUsoDto, PerfilDto,
     PrecioHistoricoDto, ProductoDto, RegistrarVentaEntrada, RegistroAuditoriaDto,
-    RespaldoExportadoDto, ResultadoProductoDto, ResultadoRespaldoDto, ResumenLocalDto, RolDto,
-    ServicioDto, TarjetaCobroDto, TelefonoCobroDto, TipoLicenciaDto, TurnoDto, VentaDto,
-    MAX_BYTES_RESPALDO_FFI,
+    RespaldoExportadoDto, ResultadoProductoDto, ResultadoRespaldoDto, ResumenLocalDto,
+    RevincularEntrada, RolDto, ServicioDto, TarjetaCobroDto, TelefonoCobroDto, TipoLicenciaDto,
+    TurnoDto, VentaDto, VinculacionDto, VincularSecundariaEntrada, MAX_BYTES_RESPALDO_FFI,
 };
 use crate::error::{ejecutar_async, ejecutar_seguro, FfiResult};
 
 const VERSION_APP: &str = env!("CARGO_PKG_VERSION");
 const CLAVE_CFG_TRIAL: &str = "licencia_trial_json";
 const CLAVE_CFG_CODIGO_LIC: &str = "licencia_codigo_gl1";
+const CLAVE_CFG_ROL: &str = "dispositivo_rol";
+const CLAVE_CFG_MODO: &str = "dispositivo_modo_uso";
+const CLAVE_CFG_LOCAL_ASIG: &str = "dispositivo_local_asignado_id";
+const CLAVE_CFG_REVOCADO_EN: &str = "dispositivo_acceso_revocado_en_ms";
+const CLAVE_CFG_NOMBRES_VINC: &str = "vinculacion_nombres_json";
+const MAX_NOMBRE_EMPLEADO: usize = 80;
 
 enum RelojNucleo {
     Sistema(SystemClock),
@@ -67,6 +73,8 @@ struct EstadoInterno {
     clave_bd: ClaveBaseDatos,
     contexto: ContextoDispositivo,
     modo_uso: ModoUso,
+    rol_persistido: bool,
+    acceso_revocado_en: Option<Instante>,
     reloj: RelojNucleo,
     licencias: LicenseManager,
     parametros_kdf_respaldo: ParametrosKdf,
@@ -85,6 +93,274 @@ struct EntradaAuditoria<'a> {
 impl EstadoInterno {
     fn gestor_locales(&self) -> LocalManager<'_> {
         LocalManager::nuevo(&self.bd, self.contexto.clone())
+    }
+
+    const fn local_asignado_id(&self) -> Option<&LocalId> {
+        match &self.contexto {
+            ContextoDispositivo::Principal => None,
+            ContextoDispositivo::Secundaria { local_asignado } => Some(local_asignado),
+        }
+    }
+
+    fn exigir_no_revocado(&self) -> AppResult<()> {
+        if self.contexto.rol() == Rol::Secundaria && self.acceso_revocado_en.is_some() {
+            return Err(MIPVentaXError::AccesoRevocado);
+        }
+        Ok(())
+    }
+
+    fn info_dto(&self, cerrado: bool) -> InfoNucleoDto {
+        InfoNucleoDto {
+            version: VERSION_APP.to_owned(),
+            version_esquema: VERSION_ESQUEMA_ACTUAL,
+            rol: convertir_rol_a_dto(self.contexto.rol()),
+            modo_uso: convertir_modo_a_dto(self.modo_uso),
+            cerrado,
+            zona_horaria: ZONA_HORARIA_CUBA.to_owned(),
+            modo_desarrollo_disponible: modo_desarrollo_disponible(),
+            resumen_dispositivo: self.licencias.device_id().resumen_soporte(),
+            local_asignado_id: self.local_asignado_id().map(|id| id.as_str().to_owned()),
+            rol_persistido: self.rol_persistido,
+            acceso_revocado: self.contexto.rol() == Rol::Secundaria
+                && self.acceso_revocado_en.is_some(),
+            acceso_revocado_en_ms: if self.contexto.rol() == Rol::Secundaria {
+                self.acceso_revocado_en.map(Instante::epoch_ms)
+            } else {
+                None
+            },
+        }
+    }
+
+    /// Restaura rol, modo, local asignado y revocación persistidos en `SQLCipher` (`ARQ-12`, `USR-07`).
+    fn restaurar_estado_dispositivo(&mut self) -> AppResult<()> {
+        let Some(rol_raw) = self.bd.config().obtener(CLAVE_CFG_ROL)? else {
+            return Ok(());
+        };
+        let modo_raw = self.bd.config().obtener(CLAVE_CFG_MODO)?;
+        let modo = match modo_raw.as_deref() {
+            Some("MULTIUSUARIO") => ModoUso::Multiusuario,
+            Some("MONO_USUARIO") | None => ModoUso::MonoUsuario,
+            Some(_) => return Err(MIPVentaXError::BaseDatosError),
+        };
+        let contexto = match rol_raw.as_str() {
+            "PRINCIPAL" => ContextoDispositivo::Principal,
+            "SECUNDARIA" => {
+                if modo == ModoUso::MonoUsuario {
+                    return Err(MIPVentaXError::ModoMonoSoloPrincipal);
+                }
+                let loc_raw = self
+                    .bd
+                    .config()
+                    .obtener(CLAVE_CFG_LOCAL_ASIG)?
+                    .filter(|s| !s.trim().is_empty())
+                    .ok_or(MIPVentaXError::LocalNoAsignado)?;
+                ContextoDispositivo::Secundaria {
+                    local_asignado: LocalId::parsear(loc_raw)?,
+                }
+            }
+            _ => return Err(MIPVentaXError::BaseDatosError),
+        };
+        let revocado = match self.bd.config().obtener(CLAVE_CFG_REVOCADO_EN)? {
+            Some(ms_str) if !ms_str.trim().is_empty() => {
+                let ms = ms_str
+                    .trim()
+                    .parse::<i64>()
+                    .map_err(|_| MIPVentaXError::BaseDatosError)?;
+                Some(Instante::desde_epoch_ms(ms)?)
+            }
+            _ => None,
+        };
+        self.contexto = contexto;
+        self.modo_uso = modo;
+        self.rol_persistido = true;
+        self.acceso_revocado_en = if self.contexto.rol() == Rol::Secundaria {
+            revocado
+        } else {
+            None
+        };
+        Ok(())
+    }
+
+    /// Persiste rol, modo, local asignado y marca de revocación en `SQLCipher` (`ARQ-12`).
+    fn persistir_estado_dispositivo(&self) -> AppResult<()> {
+        let rol_str = match self.contexto.rol() {
+            Rol::Principal => "PRINCIPAL",
+            Rol::Secundaria => "SECUNDARIA",
+        };
+        let modo_str = match self.modo_uso {
+            ModoUso::MonoUsuario => "MONO_USUARIO",
+            ModoUso::Multiusuario => "MULTIUSUARIO",
+        };
+        self.bd.config().establecer(CLAVE_CFG_ROL, rol_str)?;
+        self.bd.config().establecer(CLAVE_CFG_MODO, modo_str)?;
+        match self.local_asignado_id() {
+            Some(loc_id) => {
+                self.bd
+                    .config()
+                    .establecer(CLAVE_CFG_LOCAL_ASIG, loc_id.as_str())?;
+                self.bd.config().establecer_local_activo(loc_id)?;
+            }
+            None => {
+                self.bd.config().eliminar(CLAVE_CFG_LOCAL_ASIG)?;
+            }
+        }
+        match self.acceso_revocado_en {
+            Some(en) if self.contexto.rol() == Rol::Secundaria => {
+                self.bd
+                    .config()
+                    .establecer(CLAVE_CFG_REVOCADO_EN, &en.epoch_ms().to_string())?;
+            }
+            _ => {
+                self.bd.config().eliminar(CLAVE_CFG_REVOCADO_EN)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn sincronizar_perfil_rol_modo(&self) -> AppResult<()> {
+        if let Some(perfil) = self.bd.perfil().obtener_perfil()? {
+            let actualizado =
+                if self.modo_uso == ModoUso::Multiusuario && self.contexto.rol() == Rol::Principal {
+                    perfil.migrar_a_multiusuario_principal()
+                } else {
+                    Perfil::nuevo(
+                        perfil.nombre(),
+                        perfil.apellidos(),
+                        perfil.ci(),
+                        perfil.telefono(),
+                        perfil.nombre_negocio(),
+                        perfil.logo_path(),
+                        perfil.tarjeta_pago_id().cloned(),
+                        perfil.telefono_pago_id().cloned(),
+                        self.contexto.rol(),
+                        self.modo_uso,
+                    )?
+                };
+            self.bd.perfil().guardar_perfil(&actualizado)?;
+        }
+        Ok(())
+    }
+
+    fn resolver_contexto_destino(
+        &self,
+        nuevo_modo: ModoUsoDto,
+        nuevo_rol: RolDto,
+        local_asignado_id: Option<String>,
+        nombre_local_inicial: Option<String>,
+    ) -> AppResult<(ContextoDispositivo, ModoUso)> {
+        if nuevo_modo == ModoUsoDto::MonoUsuario && nuevo_rol == RolDto::Secundaria {
+            return Err(MIPVentaXError::ModoMonoSoloPrincipal);
+        }
+        let modo = convertir_modo_desde_dto(nuevo_modo);
+        let ctx = match nuevo_rol {
+            RolDto::Principal => ContextoDispositivo::Principal,
+            RolDto::Secundaria => {
+                if let Some(raw) = local_asignado_id
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    let id = LocalId::parsear(raw.to_owned())?;
+                    if self.bd.locales().obtener(&id)?.is_none() {
+                        if let Some(nombre) = nombre_local_inicial
+                            .as_deref()
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                        {
+                            let loc = Local::nuevo(
+                                id.clone(),
+                                nombre,
+                                None,
+                                true,
+                                self.reloj.como_clock().ahora(),
+                            )?;
+                            self.bd.locales().crear(&loc)?;
+                        } else {
+                            return Err(MIPVentaXError::NoEncontrado {
+                                entidad: "local".to_owned(),
+                            });
+                        }
+                    }
+                    ContextoDispositivo::Secundaria { local_asignado: id }
+                } else if let Some(nombre) = nombre_local_inicial
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                {
+                    let id = LocalId::nuevo();
+                    let loc = Local::nuevo(
+                        id.clone(),
+                        nombre,
+                        None,
+                        true,
+                        self.reloj.como_clock().ahora(),
+                    )?;
+                    self.bd.locales().crear(&loc)?;
+                    ContextoDispositivo::Secundaria { local_asignado: id }
+                } else {
+                    return Err(MIPVentaXError::LocalNoAsignado);
+                }
+            }
+        };
+        Ok((ctx, modo))
+    }
+
+    fn registrar_auditoria_si_hay_local(
+        &self,
+        entidad: &str,
+        entidad_id: &EntidadId,
+        accion: AccionAuditoria,
+        antes_json: Option<&str>,
+        despues_json: Option<&str>,
+        local_preferido: Option<&LocalId>,
+    ) -> AppResult<()> {
+        let local_destino = if let Some(pref) = local_preferido {
+            Some(pref.clone())
+        } else if let Some(asig) = self.local_asignado_id() {
+            Some(asig.clone())
+        } else {
+            self.bd
+                .locales()
+                .listar(false)?
+                .first()
+                .map(|l| l.id().clone())
+        };
+        if let Some(loc_id) = local_destino {
+            self.registrar_auditoria(EntradaAuditoria {
+                entidad,
+                entidad_id,
+                local_id: &loc_id,
+                accion,
+                antes_json,
+                despues_json,
+                autor: self.contexto.rol().etiqueta(),
+            })?;
+        }
+        Ok(())
+    }
+
+    fn cargar_nombres_vinculacion(&self) -> AppResult<BTreeMap<String, String>> {
+        match self.bd.config().obtener(CLAVE_CFG_NOMBRES_VINC)? {
+            Some(raw) if !raw.trim().is_empty() => {
+                Ok(serde_json::from_str(&raw).unwrap_or_default())
+            }
+            _ => Ok(BTreeMap::new()),
+        }
+    }
+
+    fn guardar_nombre_vinculacion(&self, dispositivo_id: &str, nombre: &str) -> AppResult<()> {
+        let mut mapa = self.cargar_nombres_vinculacion()?;
+        mapa.insert(dispositivo_id.to_owned(), nombre.to_owned());
+        let json = serde_json::to_string(&mapa).map_err(|_| MIPVentaXError::Interno)?;
+        self.bd.config().establecer(CLAVE_CFG_NOMBRES_VINC, &json)
+    }
+
+    fn mapa_nombres_locales(&self) -> AppResult<BTreeMap<String, String>> {
+        let mut mapa = BTreeMap::new();
+        for loc in self.bd.locales().listar(false)? {
+            mapa.insert(loc.id().as_str().to_owned(), loc.nombre().to_owned());
+        }
+        Ok(mapa)
     }
 
     fn registrar_auditoria(&self, entrada: EntradaAuditoria<'_>) -> AppResult<()> {
@@ -154,6 +430,18 @@ impl MIPVentaXCore {
         .await
     }
 
+    async fn con_estado_operativo<T, F>(&self, op: F) -> FfiResult<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&mut EstadoInterno) -> AppResult<T> + Send + 'static,
+    {
+        self.con_estado(move |st| {
+            st.exigir_no_revocado()?;
+            op(st)
+        })
+        .await
+    }
+
     /// Solo para pruebas de integración rápidas en Rust (usa `ParametrosKdf::minimo_seguro`).
     #[doc(hidden)]
     pub async fn usar_kdf_minimo_para_pruebas(&self) -> FfiResult<()> {
@@ -174,6 +462,9 @@ impl MIPVentaXCore {
             let clave_bytes: [u8; LONGITUD_CLAVE_BD] = Hex::decodificar_fijo(&config.clave_bd_hex)?;
             let clave_bd = ClaveBaseDatos::desde_bytes(clave_bytes);
 
+            if config.modo_uso == ModoUsoDto::MonoUsuario && config.rol == RolDto::Secundaria {
+                return Err(MIPVentaXError::ModoMonoSoloPrincipal);
+            }
             let contexto = match config.rol {
                 RolDto::Principal => ContextoDispositivo::Principal,
                 RolDto::Secundaria => {
@@ -223,16 +514,21 @@ impl MIPVentaXCore {
                 clave_bd,
                 contexto,
                 modo_uso: convertir_modo_desde_dto(config.modo_uso),
+                rol_persistido: false,
+                acceso_revocado_en: None,
                 reloj,
                 licencias,
                 parametros_kdf_respaldo: ParametrosKdf::por_defecto(),
             };
+            interno.restaurar_estado_dispositivo()?;
             interno.restaurar_estado_licencia()?;
+            let rol_inicial = convertir_rol_a_dto(interno.contexto.rol());
+            let modo_inicial = convertir_modo_a_dto(interno.modo_uso);
 
             Ok(Arc::new(Self {
                 estado: Arc::new(Mutex::new(Some(interno))),
-                rol_cache: Arc::new(Mutex::new(config.rol)),
-                modo_cache: Arc::new(Mutex::new(config.modo_uso)),
+                rol_cache: Arc::new(Mutex::new(rol_inicial)),
+                modo_cache: Arc::new(Mutex::new(modo_inicial)),
                 cerrado: Arc::new(AtomicBool::new(false)),
             }))
         })
@@ -283,22 +579,14 @@ impl MIPVentaXCore {
     /// Devuelve metadatos seguros de diagnóstico del núcleo.
     pub async fn info_nucleo(&self) -> FfiResult<InfoNucleoDto> {
         let cerrado = self.cerrado.load(Ordering::SeqCst);
-        self.con_estado(move |st| {
-            Ok(InfoNucleoDto {
-                version: VERSION_APP.to_owned(),
-                version_esquema: VERSION_ESQUEMA_ACTUAL,
-                rol: convertir_rol_a_dto(st.contexto.rol()),
-                modo_uso: convertir_modo_a_dto(st.modo_uso),
-                cerrado,
-                zona_horaria: ZONA_HORARIA_CUBA.to_owned(),
-                modo_desarrollo_disponible: modo_desarrollo_disponible(),
-                resumen_dispositivo: st.licencias.device_id().resumen_soporte(),
-            })
-        })
-        .await
+        self.con_estado(move |st| Ok(st.info_dto(cerrado))).await
     }
 
-    /// Cambia rol y modo en tiempo de ejecución sin cambiar de binario ni perder datos (`ARQ-11`, `USR-05`).
+    /// Configura y persiste el rol/modo en el primer arranque o actualiza el modo del `Principal`
+    /// (`ARQ-11`, `ARQ-12`, `ARQ-13`, `USR-05`).
+    ///
+    /// Si el rol ya fue persistido y se intenta cambiar (`Principal` ↔ `Secundaria`) o reasignar
+    /// el local de una `Secundaria`, devuelve `MVX-ROL-002` exigiendo [`Self::revincular_dispositivo`].
     pub async fn cambiar_rol_y_modo(
         &self,
         nuevo_modo: ModoUsoDto,
@@ -308,60 +596,376 @@ impl MIPVentaXCore {
         let rol_cache = Arc::clone(&self.rol_cache);
         let modo_cache = Arc::clone(&self.modo_cache);
         self.con_estado(move |st| {
-            let nuevo_ctx = match nuevo_rol {
-                RolDto::Principal => ContextoDispositivo::Principal,
-                RolDto::Secundaria => {
-                    let raw = local_asignado_id
-                        .as_deref()
-                        .ok_or(MIPVentaXError::LocalNoAsignado)?;
-                    let id = LocalId::parsear(raw.to_owned())?;
-                    if st.bd.locales().obtener(&id)?.is_none() {
-                        return Err(MIPVentaXError::NoEncontrado {
-                            entidad: "local".to_owned(),
-                        });
-                    }
-                    ContextoDispositivo::Secundaria { local_asignado: id }
-                }
-            };
-            st.contexto = nuevo_ctx;
-            st.modo_uso = convertir_modo_desde_dto(nuevo_modo);
-            if let Some(perfil) = st.bd.perfil().obtener_perfil()? {
-                let actualizado = if st.modo_uso == ModoUso::Multiusuario
-                    && st.contexto.rol() == Rol::Principal
-                {
-                    perfil.migrar_a_multiusuario_principal()
-                } else {
-                    Perfil::nuevo(
-                        perfil.nombre(),
-                        perfil.apellidos(),
-                        perfil.ci(),
-                        perfil.telefono(),
-                        perfil.nombre_negocio(),
-                        perfil.logo_path(),
-                        perfil.tarjeta_pago_id().cloned(),
-                        perfil.telefono_pago_id().cloned(),
-                        st.contexto.rol(),
-                        st.modo_uso,
-                    )?
-                };
-                st.bd.perfil().guardar_perfil(&actualizado)?;
+            if nuevo_modo == ModoUsoDto::MonoUsuario && nuevo_rol == RolDto::Secundaria {
+                return Err(MIPVentaXError::ModoMonoSoloPrincipal);
             }
+            let rol_destino = convertir_rol_desde_dto(nuevo_rol);
+            if st.rol_persistido {
+                if st.contexto.rol() != rol_destino {
+                    return Err(MIPVentaXError::RevincularRequerida);
+                }
+                if st.contexto.rol() == Rol::Secundaria {
+                    let actual_loc = st.local_asignado_id().map(LocalId::as_str);
+                    let nuevo_loc = local_asignado_id
+                        .as_deref()
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty());
+                    if actual_loc != nuevo_loc || nuevo_modo != ModoUsoDto::Multiusuario {
+                        return Err(MIPVentaXError::RevincularRequerida);
+                    }
+                }
+            }
+            if st.contexto.rol() == Rol::Principal
+                && nuevo_modo == ModoUsoDto::MonoUsuario
+                && !st.bd.sync().listar_todas_vinculaciones(true)?.is_empty()
+            {
+                return Err(MIPVentaXError::RevincularRequerida);
+            }
+            let (nuevo_ctx, modo) =
+                st.resolver_contexto_destino(nuevo_modo, nuevo_rol, local_asignado_id, None)?;
+            st.contexto = nuevo_ctx;
+            st.modo_uso = modo;
+            st.rol_persistido = true;
+            if st.contexto.rol() == Rol::Principal {
+                st.acceso_revocado_en = None;
+            }
+            st.persistir_estado_dispositivo()?;
+            st.sincronizar_perfil_rol_modo()?;
             if let Ok(mut g) = rol_cache.lock() {
                 *g = nuevo_rol;
             }
             if let Ok(mut g) = modo_cache.lock() {
                 *g = nuevo_modo;
             }
-            Ok(InfoNucleoDto {
-                version: VERSION_APP.to_owned(),
-                version_esquema: VERSION_ESQUEMA_ACTUAL,
-                rol: nuevo_rol,
-                modo_uso: nuevo_modo,
-                cerrado: false,
-                zona_horaria: ZONA_HORARIA_CUBA.to_owned(),
-                modo_desarrollo_disponible: modo_desarrollo_disponible(),
-                resumen_dispositivo: st.licencias.device_id().resumen_soporte(),
-            })
+            Ok(st.info_dto(false))
+        })
+        .await
+    }
+
+    /// Migra un dispositivo `Principal` de `MonoUsuario` a `Multiusuario` sin perder datos
+    /// (**solo `Principal`**, `USR-05`, `RISK-06`). Idempotente si ya está en `Multiusuario`.
+    pub async fn migrar_a_multiusuario(&self) -> FfiResult<InfoNucleoDto> {
+        let rol_cache = Arc::clone(&self.rol_cache);
+        let modo_cache = Arc::clone(&self.modo_cache);
+        self.con_estado(move |st| {
+            st.contexto.exigir_principal()?;
+            let antes = if st.modo_uso == ModoUso::MonoUsuario {
+                "{\"modo\":\"MONO_USUARIO\",\"rol\":\"PRINCIPAL\"}"
+            } else {
+                "{\"modo\":\"MULTIUSUARIO\",\"rol\":\"PRINCIPAL\"}"
+            };
+            let ya_multi = st.modo_uso == ModoUso::Multiusuario;
+            st.modo_uso = ModoUso::Multiusuario;
+            st.rol_persistido = true;
+            st.acceso_revocado_en = None;
+            st.persistir_estado_dispositivo()?;
+            st.sincronizar_perfil_rol_modo()?;
+            if !ya_multi {
+                let ent_id = EntidadId::nuevo();
+                st.registrar_auditoria_si_hay_local(
+                    "dispositivo",
+                    &ent_id,
+                    AccionAuditoria::Actualizar,
+                    Some(antes),
+                    Some("{\"modo\":\"MULTIUSUARIO\",\"rol\":\"PRINCIPAL\"}"),
+                    None,
+                )?;
+            }
+            if let Ok(mut g) = rol_cache.lock() {
+                *g = RolDto::Principal;
+            }
+            if let Ok(mut g) = modo_cache.lock() {
+                *g = ModoUsoDto::Multiusuario;
+            }
+            Ok(st.info_dto(false))
+        })
+        .await
+    }
+
+    /// Re-vincula explícitamente este dispositivo para cambiar su rol/modo/local persistido sin
+    /// reinstalar la aplicación (`ARQ-12`, `USR-01..04`). Limpia el estado de revocación previa.
+    pub async fn revincular_dispositivo(
+        &self,
+        entrada: RevincularEntrada,
+    ) -> FfiResult<InfoNucleoDto> {
+        let rol_cache = Arc::clone(&self.rol_cache);
+        let modo_cache = Arc::clone(&self.modo_cache);
+        self.con_estado(move |st| {
+            if !entrada.confirmar_cambio_rol {
+                return Err(MIPVentaXError::RevincularRequerida);
+            }
+            let rol_previo = st.contexto.rol().etiqueta().to_owned();
+            let (nuevo_ctx, modo) = st.resolver_contexto_destino(
+                entrada.nuevo_modo,
+                entrada.nuevo_rol,
+                entrada.local_asignado_id,
+                entrada.nombre_local_inicial,
+            )?;
+            st.contexto = nuevo_ctx;
+            st.modo_uso = modo;
+            st.rol_persistido = true;
+            st.acceso_revocado_en = None;
+            st.persistir_estado_dispositivo()?;
+            st.sincronizar_perfil_rol_modo()?;
+            let ent_id = EntidadId::nuevo();
+            let antes = format!("{{\"rol\":\"{rol_previo}\"}}");
+            let despues = format!("{{\"rol\":\"{}\"}}", st.contexto.rol().etiqueta());
+            st.registrar_auditoria_si_hay_local(
+                "dispositivo",
+                &ent_id,
+                AccionAuditoria::Actualizar,
+                Some(&antes),
+                Some(&despues),
+                None,
+            )?;
+            if let Ok(mut g) = rol_cache.lock() {
+                *g = entrada.nuevo_rol;
+            }
+            if let Ok(mut g) = modo_cache.lock() {
+                *g = entrada.nuevo_modo;
+            }
+            Ok(st.info_dto(false))
+        })
+        .await
+    }
+
+    // ────────────── EMPLEADOS / VINCULACIONES (`DB-18`, `USR-02`, `USR-06`, `USR-07`, `UI-11`) ──────────────
+
+    /// Vincula un dispositivo secundario a un local activo (**solo `Principal` en `Multiusuario`**).
+    pub async fn vincular_secundaria(
+        &self,
+        entrada: VincularSecundariaEntrada,
+    ) -> FfiResult<VinculacionDto> {
+        self.con_estado(move |st| {
+            st.contexto.exigir_principal()?;
+            if st.modo_uso != ModoUso::Multiusuario {
+                return Err(MIPVentaXError::ModoMultiusuarioRequerido);
+            }
+            let nombre = entrada.nombre_empleado.trim();
+            if nombre.is_empty() {
+                return Err(MIPVentaXError::CampoVacio {
+                    campo: "nombre del empleado".to_owned(),
+                });
+            }
+            if nombre.chars().count() > MAX_NOMBRE_EMPLEADO {
+                return Err(MIPVentaXError::CampoDemasiadoLargo {
+                    campo: "nombre del empleado".to_owned(),
+                    maximo: MAX_NOMBRE_EMPLEADO,
+                });
+            }
+            let loc_id = LocalId::parsear(entrada.local_id)?;
+            let local = st
+                .bd
+                .locales()
+                .obtener(&loc_id)?
+                .ok_or_else(|| MIPVentaXError::NoEncontrado {
+                    entidad: "local".to_owned(),
+                })?;
+            if !local.activo() {
+                return Err(MIPVentaXError::LocalInactivo);
+            }
+            let disp_id = DispositivoId::parsear(entrada.dispositivo_id)?;
+            let clave_hex = match entrada
+                .clave_publica_hex
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                Some(raw) => raw.to_owned(),
+                None => {
+                    let mut buf = [0_u8; 32];
+                    llenar_aleatorio(&mut buf)?;
+                    Hex::codificar(&buf)
+                }
+            };
+            let ahora = st.reloj.como_clock().ahora();
+            let vinc = Vinculacion::nueva(
+                EntidadId::nuevo(),
+                Rol::Secundaria,
+                loc_id.clone(),
+                disp_id.clone(),
+                &clave_hex,
+                ahora,
+            )?;
+            st.bd.sync().guardar_vinculacion(&vinc)?;
+            st.guardar_nombre_vinculacion(disp_id.as_str(), nombre)?;
+            let despues = format!(
+                "{{\"dispositivo_id\":\"{}\",\"local_id\":\"{}\"}}",
+                disp_id.as_str(),
+                loc_id.as_str()
+            );
+            st.registrar_auditoria(EntradaAuditoria {
+                entidad: "vinculacion",
+                entidad_id: vinc.id(),
+                local_id: &loc_id,
+                accion: AccionAuditoria::Crear,
+                antes_json: None,
+                despues_json: Some(&despues),
+                autor: st.contexto.rol().etiqueta(),
+            })?;
+            let nombres = st.cargar_nombres_vinculacion()?;
+            let locales = st.mapa_nombres_locales()?;
+            Ok(vinculacion_a_dto(&vinc, &nombres, &locales))
+        })
+        .await
+    }
+
+    /// Lista los dispositivos secundarios vinculados (**solo `Principal`**, `DB-18`, `UI-11`).
+    pub async fn listar_vinculaciones(
+        &self,
+        local_id: Option<String>,
+        solo_activas: bool,
+    ) -> FfiResult<Vec<VinculacionDto>> {
+        self.con_estado(move |st| {
+            st.contexto.exigir_principal()?;
+            let lista = match local_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                Some(raw) => {
+                    let loc = LocalId::parsear(raw.to_owned())?;
+                    st.bd.sync().listar_vinculaciones(&loc, solo_activas)?
+                }
+                None => st.bd.sync().listar_todas_vinculaciones(solo_activas)?,
+            };
+            let nombres = st.cargar_nombres_vinculacion()?;
+            let locales = st.mapa_nombres_locales()?;
+            Ok(lista
+                .iter()
+                .map(|v| vinculacion_a_dto(v, &nombres, &locales))
+                .collect())
+        })
+        .await
+    }
+
+    /// Reasigna una secundaria activa a otro local activo (**solo `Principal`**, `USR-06`).
+    pub async fn reasignar_local_secundaria(
+        &self,
+        dispositivo_id: String,
+        nuevo_local_id: String,
+    ) -> FfiResult<VinculacionDto> {
+        self.con_estado(move |st| {
+            st.contexto.exigir_principal()?;
+            if st.modo_uso != ModoUso::Multiusuario {
+                return Err(MIPVentaXError::ModoMultiusuarioRequerido);
+            }
+            let disp_id = DispositivoId::parsear(dispositivo_id)?;
+            let nuevo_loc = LocalId::parsear(nuevo_local_id)?;
+            let local = st
+                .bd
+                .locales()
+                .obtener(&nuevo_loc)?
+                .ok_or_else(|| MIPVentaXError::NoEncontrado {
+                    entidad: "local".to_owned(),
+                })?;
+            if !local.activo() {
+                return Err(MIPVentaXError::LocalInactivo);
+            }
+            let previa = st
+                .bd
+                .sync()
+                .obtener_vinculacion_por_dispositivo(&disp_id)?
+                .ok_or_else(|| MIPVentaXError::NoEncontrado {
+                    entidad: "vinculacion".to_owned(),
+                })?;
+            let antes = format!("{{\"local_id\":\"{}\"}}", previa.local_id().as_str());
+            let actualizada = st
+                .bd
+                .sync()
+                .reasignar_local_vinculacion(&disp_id, &nuevo_loc)?;
+            let despues = format!("{{\"local_id\":\"{}\"}}", nuevo_loc.as_str());
+            st.registrar_auditoria(EntradaAuditoria {
+                entidad: "vinculacion",
+                entidad_id: actualizada.id(),
+                local_id: &nuevo_loc,
+                accion: AccionAuditoria::Actualizar,
+                antes_json: Some(&antes),
+                despues_json: Some(&despues),
+                autor: st.contexto.rol().etiqueta(),
+            })?;
+            let nombres = st.cargar_nombres_vinculacion()?;
+            let locales = st.mapa_nombres_locales()?;
+            Ok(vinculacion_a_dto(&actualizada, &nombres, &locales))
+        })
+        .await
+    }
+
+    /// Revoca el acceso de un dispositivo secundario (**solo `Principal`**, `USR-07`, `SEC-11`).
+    pub async fn revocar_secundaria(
+        &self,
+        local_id: String,
+        dispositivo_id: String,
+    ) -> FfiResult<VinculacionDto> {
+        self.con_estado(move |st| {
+            st.contexto.exigir_principal()?;
+            let loc_id = LocalId::parsear(local_id)?;
+            let disp_id = DispositivoId::parsear(dispositivo_id)?;
+            let ahora = st.reloj.como_clock().ahora();
+            st.bd.sync().revocar_vinculacion(&loc_id, &disp_id, ahora)?;
+            let revocada = st
+                .bd
+                .sync()
+                .obtener_vinculacion_por_dispositivo(&disp_id)?
+                .ok_or_else(|| MIPVentaXError::NoEncontrado {
+                    entidad: "vinculacion".to_owned(),
+                })?;
+            let despues = format!(
+                "{{\"dispositivo_id\":\"{}\",\"revocada_en_ms\":{}}}",
+                disp_id.as_str(),
+                ahora.epoch_ms()
+            );
+            st.registrar_auditoria(EntradaAuditoria {
+                entidad: "vinculacion",
+                entidad_id: revocada.id(),
+                local_id: &loc_id,
+                accion: AccionAuditoria::Revocar,
+                antes_json: Some("{\"activa\":true}"),
+                despues_json: Some(&despues),
+                autor: st.contexto.rol().etiqueta(),
+            })?;
+            let nombres = st.cargar_nombres_vinculacion()?;
+            let locales = st.mapa_nombres_locales()?;
+            Ok(vinculacion_a_dto(&revocada, &nombres, &locales))
+        })
+        .await
+    }
+
+    /// Marca localmente una `Secundaria` como revocada por el `Principal` y bloquea sus
+    /// operaciones con `MVX-ROL-003` hasta una nueva re-vinculación (`USR-07`).
+    pub async fn aplicar_revocacion_local(
+        &self,
+        motivo: Option<String>,
+    ) -> FfiResult<InfoNucleoDto> {
+        self.con_estado(move |st| {
+            if st.contexto.rol() != Rol::Secundaria {
+                return Err(MIPVentaXError::PermisoDenegado {
+                    rol: st.contexto.rol().etiqueta().to_owned(),
+                });
+            }
+            let ahora = st.reloj.como_clock().ahora();
+            st.acceso_revocado_en = Some(ahora);
+            st.rol_persistido = true;
+            st.persistir_estado_dispositivo()?;
+            let ent_id = EntidadId::nuevo();
+            let detalle = motivo
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .unwrap_or("revocada_por_principal");
+            let despues = format!(
+                "{{\"acceso_revocado\":true,\"motivo\":{}}}",
+                serde_json::to_string(detalle).unwrap_or_else(|_| "\"revocada\"".to_owned())
+            );
+            st.registrar_auditoria_si_hay_local(
+                "dispositivo",
+                &ent_id,
+                AccionAuditoria::Revocar,
+                Some("{\"acceso_revocado\":false}"),
+                Some(&despues),
+                None,
+            )?;
+            Ok(st.info_dto(false))
         })
         .await
     }
@@ -455,7 +1059,7 @@ impl MIPVentaXCore {
         desde_ms: i64,
         hasta_ms: i64,
     ) -> FfiResult<ResumenLocalDto> {
-        self.con_estado(move |st| {
+        self.con_estado_operativo(move |st| {
             let id = LocalId::parsear(local_id)?;
             let desde = Instante::desde_epoch_ms(desde_ms)?;
             let hasta = Instante::desde_epoch_ms(hasta_ms)?;
@@ -490,7 +1094,7 @@ impl MIPVentaXCore {
         &self,
         entrada: CrearProductoEntrada,
     ) -> FfiResult<ResultadoProductoDto> {
-        self.con_estado(move |st| {
+        self.con_estado_operativo(move |st| {
             let loc_id = LocalId::parsear(entrada.local_id)?;
             st.contexto.exigir_acceso_local(&loc_id)?;
             let res = Producto::nuevo(
@@ -530,7 +1134,7 @@ impl MIPVentaXCore {
         local_id: String,
         solo_activos: bool,
     ) -> FfiResult<Vec<ProductoDto>> {
-        self.con_estado(move |st| {
+        self.con_estado_operativo(move |st| {
             let loc_id = LocalId::parsear(local_id)?;
             st.contexto.exigir_acceso_local(&loc_id)?;
             let lista = st.bd.productos().listar(&loc_id, solo_activos)?;
@@ -546,7 +1150,7 @@ impl MIPVentaXCore {
         producto_id: String,
         nuevo_precio_centavos: i64,
     ) -> FfiResult<ResultadoProductoDto> {
-        self.con_estado(move |st| {
+        self.con_estado_operativo(move |st| {
             let loc_id = LocalId::parsear(local_id)?;
             let prod_id = EntidadId::parsear(producto_id)?;
             let (prod, adv) = st.gestor_locales().cambiar_precio_en_local(
@@ -569,7 +1173,7 @@ impl MIPVentaXCore {
         local_id: String,
         producto_id: String,
     ) -> FfiResult<Vec<PrecioHistoricoDto>> {
-        self.con_estado(move |st| {
+        self.con_estado_operativo(move |st| {
             let loc_id = LocalId::parsear(local_id)?;
             st.contexto.exigir_acceso_local(&loc_id)?;
             let prod_id = EntidadId::parsear(producto_id)?;
@@ -581,7 +1185,7 @@ impl MIPVentaXCore {
 
     /// Crea un insumo (`MOD-05`).
     pub async fn crear_insumo(&self, entrada: CrearInsumoEntrada) -> FfiResult<InsumoDto> {
-        self.con_estado(move |st| {
+        self.con_estado_operativo(move |st| {
             let loc_id = LocalId::parsear(entrada.local_id)?;
             st.contexto.exigir_acceso_local(&loc_id)?;
             let unidad = parsear_unidad(&entrada.unidad)?;
@@ -606,7 +1210,7 @@ impl MIPVentaXCore {
         local_id: String,
         solo_activos: bool,
     ) -> FfiResult<Vec<InsumoDto>> {
-        self.con_estado(move |st| {
+        self.con_estado_operativo(move |st| {
             let loc_id = LocalId::parsear(local_id)?;
             st.contexto.exigir_acceso_local(&loc_id)?;
             let lista = st.bd.insumos().listar(&loc_id, solo_activos)?;
@@ -617,7 +1221,7 @@ impl MIPVentaXCore {
 
     /// Crea un servicio (`MOD-06`).
     pub async fn crear_servicio(&self, entrada: CrearServicioEntrada) -> FfiResult<ServicioDto> {
-        self.con_estado(move |st| {
+        self.con_estado_operativo(move |st| {
             let loc_id = LocalId::parsear(entrada.local_id)?;
             st.contexto.exigir_acceso_local(&loc_id)?;
             let srv = Servicio::nuevo(
@@ -639,7 +1243,7 @@ impl MIPVentaXCore {
         local_id: String,
         solo_activos: bool,
     ) -> FfiResult<Vec<ServicioDto>> {
-        self.con_estado(move |st| {
+        self.con_estado_operativo(move |st| {
             let loc_id = LocalId::parsear(local_id)?;
             st.contexto.exigir_acceso_local(&loc_id)?;
             let lista = st.bd.servicios().listar(&loc_id, solo_activos)?;
@@ -652,7 +1256,7 @@ impl MIPVentaXCore {
 
     /// Abre un turno independiente en `entrada.local_id` (permitido a `Principal` y `Secundaria` en su local).
     pub async fn abrir_turno(&self, entrada: AbrirTurnoEntrada) -> FfiResult<TurnoDto> {
-        self.con_estado(move |st| {
+        self.con_estado_operativo(move |st| {
             let loc_id = LocalId::parsear(entrada.local_id)?;
             st.contexto.exigir_acceso_local(&loc_id)?;
             let turno = Turno::abrir(
@@ -679,7 +1283,7 @@ impl MIPVentaXCore {
 
     /// Obtiene el turno abierto o pendiente de confirmación de `local_id`.
     pub async fn obtener_turno_abierto(&self, local_id: String) -> FfiResult<Option<TurnoDto>> {
-        self.con_estado(move |st| {
+        self.con_estado_operativo(move |st| {
             let loc_id = LocalId::parsear(local_id)?;
             st.contexto.exigir_acceso_local(&loc_id)?;
             st.bd
@@ -694,7 +1298,7 @@ impl MIPVentaXCore {
 
     /// Lista los turnos de `local_id`.
     pub async fn listar_turnos(&self, local_id: String) -> FfiResult<Vec<TurnoDto>> {
-        self.con_estado(move |st| {
+        self.con_estado_operativo(move |st| {
             let loc_id = LocalId::parsear(local_id)?;
             st.contexto.exigir_acceso_local(&loc_id)?;
             let turnos = st.bd.turnos().listar(&loc_id)?;
@@ -705,7 +1309,7 @@ impl MIPVentaXCore {
 
     /// Cierra un turno (`Principal`) o solicita cierre *offline* pendiente de confirmación (`Secundaria`, `USR-08`).
     pub async fn cerrar_turno(&self, entrada: CerrarTurnoEntrada) -> FfiResult<TurnoDto> {
-        self.con_estado(move |st| {
+        self.con_estado_operativo(move |st| {
             let loc_id = LocalId::parsear(entrada.local_id)?;
             st.contexto.exigir_acceso_local(&loc_id)?;
             let turno_id = EntidadId::parsear(entrada.turno_id)?;
@@ -753,7 +1357,7 @@ impl MIPVentaXCore {
 
     /// Registra una venta de forma **idempotente** por `operacion_id` descontando stock atómicamente.
     pub async fn registrar_venta(&self, entrada: RegistrarVentaEntrada) -> FfiResult<VentaDto> {
-        self.con_estado(move |st| {
+        self.con_estado_operativo(move |st| {
             let loc_id = LocalId::parsear(entrada.local_id)?;
             st.contexto.exigir_acceso_local(&loc_id)?;
             let op_id = OperacionId::parsear(entrada.operacion_id)?;
@@ -866,7 +1470,7 @@ impl MIPVentaXCore {
         desde_ms: i64,
         hasta_ms: i64,
     ) -> FfiResult<Vec<VentaDto>> {
-        self.con_estado(move |st| {
+        self.con_estado_operativo(move |st| {
             let loc_id = LocalId::parsear(local_id)?;
             st.contexto.exigir_acceso_local(&loc_id)?;
             let desde = Instante::desde_epoch_ms(desde_ms)?;
@@ -881,7 +1485,7 @@ impl MIPVentaXCore {
 
     /// Crea un cliente fijo validando carné de identidad cubano de 11 dígitos.
     pub async fn crear_cliente(&self, entrada: CrearClienteEntrada) -> FfiResult<ClienteFijoDto> {
-        self.con_estado(move |st| {
+        self.con_estado_operativo(move |st| {
             let loc_id = LocalId::parsear(entrada.local_id)?;
             st.contexto.exigir_acceso_local(&loc_id)?;
             let cli = ClienteFijo::nuevo(
@@ -904,7 +1508,7 @@ impl MIPVentaXCore {
         local_id: String,
         solo_activos: bool,
     ) -> FfiResult<Vec<ClienteFijoDto>> {
-        self.con_estado(move |st| {
+        self.con_estado_operativo(move |st| {
             let loc_id = LocalId::parsear(local_id)?;
             st.contexto.exigir_acceso_local(&loc_id)?;
             let lista = st.bd.clientes().listar(&loc_id, solo_activos)?;
@@ -973,7 +1577,7 @@ impl MIPVentaXCore {
 
     /// Lista tarjetas de cobro de `local_id` (enmascaradas).
     pub async fn listar_tarjetas_cobro(&self, local_id: String) -> FfiResult<Vec<TarjetaCobroDto>> {
-        self.con_estado(move |st| {
+        self.con_estado_operativo(move |st| {
             let loc_id = LocalId::parsear(local_id)?;
             st.contexto.exigir_acceso_local(&loc_id)?;
             let lista = st.bd.perfil().listar_tarjetas(&loc_id)?;
@@ -1017,7 +1621,7 @@ impl MIPVentaXCore {
         &self,
         local_id: String,
     ) -> FfiResult<Vec<TelefonoCobroDto>> {
-        self.con_estado(move |st| {
+        self.con_estado_operativo(move |st| {
             let loc_id = LocalId::parsear(local_id)?;
             st.contexto.exigir_acceso_local(&loc_id)?;
             let lista = st.bd.perfil().listar_telefonos(&loc_id)?;
@@ -1160,6 +1764,9 @@ impl MIPVentaXCore {
                     |_| {},
                 )?
             };
+            if st.rol_persistido {
+                st.persistir_estado_dispositivo()?;
+            }
             st.restaurar_estado_licencia()?;
             Ok(respaldo_a_dto(&res))
         })
@@ -1228,7 +1835,7 @@ impl MIPVentaXCore {
 
     /// Lista registros inmutables de auditoría del local (`DB-17`).
     pub async fn listar_auditoria(&self, local_id: String) -> FfiResult<Vec<RegistroAuditoriaDto>> {
-        self.con_estado(move |st| {
+        self.con_estado_operativo(move |st| {
             let loc_id = LocalId::parsear(local_id)?;
             st.contexto.exigir_acceso_local(&loc_id)?;
             let regs = st.bd.auditoria().listar_por_local(&loc_id, 500)?;
@@ -1303,6 +1910,42 @@ const fn convertir_rol_a_dto(rol: Rol) -> RolDto {
     match rol {
         Rol::Principal => RolDto::Principal,
         Rol::Secundaria => RolDto::Secundaria,
+    }
+}
+
+const fn convertir_rol_desde_dto(rol: RolDto) -> Rol {
+    match rol {
+        RolDto::Principal => Rol::Principal,
+        RolDto::Secundaria => Rol::Secundaria,
+    }
+}
+
+fn vinculacion_a_dto(
+    v: &Vinculacion,
+    nombres: &BTreeMap<String, String>,
+    locales: &BTreeMap<String, String>,
+) -> VinculacionDto {
+    let disp = v.dispositivo_id().as_str().to_owned();
+    let loc_id = v.local_id().as_str().to_owned();
+    let nombre_empleado = nombres
+        .get(&disp)
+        .cloned()
+        .unwrap_or_else(|| disp.clone());
+    let local_nombre = locales
+        .get(&loc_id)
+        .cloned()
+        .unwrap_or_else(|| loc_id.clone());
+    VinculacionDto {
+        id: v.id().as_str().to_owned(),
+        rol: convertir_rol_a_dto(v.rol()),
+        nombre_empleado,
+        local_id: loc_id,
+        local_nombre,
+        dispositivo_id: disp,
+        clave_publica_hex: v.clave_publica_hex().to_owned(),
+        creado_en_ms: v.creado_en().epoch_ms(),
+        revocada_en_ms: v.revocada_en().map(Instante::epoch_ms),
+        activa: v.esta_activa(),
     }
 }
 

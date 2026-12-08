@@ -60,6 +60,10 @@ public struct AppMIPVentaXView: View {
             NavigationStack {
                 PantallaOnboarding(estado: estado)
             }
+        } else if estado.accesoRevocado {
+            NavigationStack {
+                vistaBloqueoRevocado
+            }
         } else if estado.licenciaBloqueada {
             NavigationStack {
                 vistaBloqueoLicencia
@@ -68,6 +72,35 @@ public struct AppMIPVentaXView: View {
             navegacionAmplia
         } else {
             navegacionCompacta
+        }
+    }
+
+    private var vistaBloqueoRevocado: some View {
+        let paleta = MIPVentaXTheme.paleta(para: colorScheme)
+        return VStack(spacing: 0) {
+            HStack(spacing: MIPVentaXEspaciado.xs) {
+                ChipFiltro("Bloqueo", seleccionado: estado.rutaActual != .ajustes && estado.rutaActual != .ayuda) {
+                    estado.rutaActual = .inicio
+                }
+                ChipFiltro(Textos.t("nav_ajustes"), seleccionado: estado.rutaActual == .ajustes) {
+                    estado.navegar(a: .ajustes)
+                }
+                .accessibilityIdentifier("rev-tab-ajustes")
+                ChipFiltro(Textos.t("nav_ayuda"), seleccionado: estado.rutaActual == .ayuda) {
+                    estado.navegar(a: .ayuda)
+                }
+            }
+            .padding(MIPVentaXEspaciado.sm)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(paleta.superficie)
+            Divider()
+            if estado.rutaActual == .ajustes {
+                PantallaAjustes(estado: estado)
+            } else if estado.rutaActual == .ayuda {
+                PantallaAyuda(estado: estado)
+            } else {
+                PantallaBloqueoRevocado(estado: estado)
+            }
         }
     }
 
@@ -249,6 +282,7 @@ public struct AppMIPVentaXView: View {
         case .registros: PantallaRegistros(estado: estado)
         case .pagoElectronico: PantallaPagoElectronico(estado: estado)
         case .locales: PantallaLocales(estado: estado)
+        case .empleados: PantallaEmpleados(estado: estado)
         case .perfil: PantallaPerfil(estado: estado)
         case .licencia: PantallaLicencia(estado: estado)
         case .respaldo: PantallaRespaldo(estado: estado)

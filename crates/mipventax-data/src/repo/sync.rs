@@ -212,6 +212,59 @@ impl<'a> SyncRepo<'a> {
             .map_err(|e| mapear_error(&e, "vinculacion"))?;
         Ok(())
     }
+
+    /// Lista todas las vinculaciones del negocio across locales (**solo `Principal`**, `DB-18`, `UI-11`).
+    pub fn listar_todas_vinculaciones(&self, solo_activas: bool) -> AppResult<Vec<Vinculacion>> {
+        let sql = if solo_activas {
+            "SELECT id, rol, local_id, dispositivo_id, clave_publica, creado_en, revocada_en \
+             FROM vinculacion WHERE revocada_en IS NULL \
+             ORDER BY creado_en ASC, id ASC"
+        } else {
+            "SELECT id, rol, local_id, dispositivo_id, clave_publica, creado_en, revocada_en \
+             FROM vinculacion ORDER BY creado_en ASC, id ASC"
+        };
+        let mut stmt = self
+            .conn
+            .prepare(sql)
+            .map_err(|e| mapear_error(&e, "vinculacion"))?;
+        let filas = stmt
+            .query_map([], extraer_fila_vinculacion)
+            .map_err(|e| mapear_error(&e, "vinculacion"))?;
+        let mut salida = Vec::new();
+        for item in filas {
+            salida.push(construir_vinculacion(
+                item.map_err(|e| mapear_error(&e, "vinculacion"))?,
+            )?);
+        }
+        Ok(salida)
+    }
+
+    /// Reasigna el local de una vinculación activa (`USR-06`).
+    pub fn reasignar_local_vinculacion(
+        &self,
+        dispositivo_id: &DispositivoId,
+        nuevo_local_id: &LocalId,
+    ) -> AppResult<Vinculacion> {
+        let existente = self
+            .obtener_vinculacion_por_dispositivo(dispositivo_id)?
+            .ok_or_else(|| MIPVentaXError::NoEncontrado {
+                entidad: "vinculacion".to_owned(),
+            })?;
+        if !existente.esta_activa() {
+            return Err(MIPVentaXError::AccesoRevocado);
+        }
+        self.conn
+            .execute(
+                "UPDATE vinculacion SET local_id = ?2 \
+                 WHERE dispositivo_id = ?1 AND revocada_en IS NULL",
+                params![dispositivo_id.as_str(), nuevo_local_id.as_str()],
+            )
+            .map_err(|e| mapear_error(&e, "vinculacion"))?;
+        self.obtener_vinculacion_por_dispositivo(dispositivo_id)?
+            .ok_or_else(|| MIPVentaXError::NoEncontrado {
+                entidad: "vinculacion".to_owned(),
+            })
+    }
 }
 
 type FilaComando = (String, String, String, String, String, String, i64);

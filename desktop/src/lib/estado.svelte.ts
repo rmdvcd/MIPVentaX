@@ -27,6 +27,7 @@ import {
   type ToastItem,
   type TurnoDto,
   type VentaDto,
+  type VinculacionDto,
 } from './tipos';
 
 const RANGO_INICIO_MS = 0;
@@ -49,6 +50,7 @@ class AlmacenApp {
   info = $state<InfoNucleoDto | null>(null);
   licencia = $state<EstadoLicenciaDto | null>(null);
   locales = $state<LocalDto[]>([]);
+  vinculaciones = $state<VinculacionDto[]>([]);
   localActivo = $state<LocalActivoDto>('TodosLosLocales');
   resumen = $state<ResumenLocalDto | null>(null);
   consolidado = $state<ConsolidadoDto | null>(null);
@@ -155,6 +157,12 @@ class AlmacenApp {
 
   esPrincipal = $derived(this.info?.rol === 'Principal');
 
+  esMultiusuario = $derived(this.info?.modo_uso === 'Multiusuario');
+
+  accesoRevocado = $derived(
+    this.info?.rol === 'Secundaria' && Boolean(this.info?.acceso_revocado),
+  );
+
   esVistaConsolidada = $derived(this.localActivo === 'TodosLosLocales' && this.esPrincipal);
 
   localOperativoId = $derived.by<string | null>(() => {
@@ -177,6 +185,8 @@ class AlmacenApp {
   });
 
   licenciaBloqueada = $derived.by<boolean>(() => {
+    // LIC-17 / USR-09: la licencia del Principal cubre las secundarias vinculadas.
+    if (!this.esPrincipal) return false;
     const lic = this.licencia;
     if (!lic) return false;
     if ('Trial' in lic) return lic.Trial.destino === 'Bloqueo';
@@ -214,7 +224,10 @@ class AlmacenApp {
   navegar(destino: RutaApp): void {
     if (
       !this.esPrincipal &&
-      (destino === 'licencia' || destino === 'respaldo' || destino === 'locales')
+      (destino === 'licencia' ||
+        destino === 'respaldo' ||
+        destino === 'locales' ||
+        destino === 'empleados')
     ) {
       this.notificar(
         'advertencia',
@@ -353,13 +366,19 @@ class AlmacenApp {
     const hasta = RANGO_FIN_MS;
 
     if (this.info?.rol === 'Principal') {
-      this.consolidado = await api.consolidado(desde, hasta, true);
+      const [cons, vincs] = await Promise.all([
+        api.consolidado(desde, hasta, true),
+        api.listarVinculaciones(null, false),
+      ]);
+      this.consolidado = cons;
+      this.vinculaciones = vincs;
     } else {
       this.consolidado = null;
+      this.vinculaciones = [];
     }
 
     const locId = this.localOperativoId;
-    if (!locId) {
+    if (!locId || (this.info?.rol === 'Secundaria' && this.info.acceso_revocado)) {
       this.resumen = null;
       this.turnoAbierto = null;
       this.turnos = [];

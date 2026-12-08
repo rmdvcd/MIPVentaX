@@ -25,6 +25,7 @@ enum class RutaApp(val etiqueta: String, val soloPrincipal: Boolean = false) {
     REGISTROS("Registros"),
     PAGO_ELECTRONICO("Pago electrónico"),
     LOCALES("Locales", soloPrincipal = true),
+    EMPLEADOS("Empleados", soloPrincipal = true),
     PERFIL("Perfil"),
     LICENCIA("Licencia", soloPrincipal = true),
     RESPALDO("Respaldo", soloPrincipal = true),
@@ -52,6 +53,24 @@ data class InfoUi(
     val zonaHoraria: String,
     val modoDesarrolloDisponible: Boolean,
     val resumenDispositivo: String,
+    val localAsignadoId: String? = null,
+    val rolPersistido: Boolean = false,
+    val accesoRevocado: Boolean = false,
+    val accesoRevocadoEnMs: Long? = null,
+)
+
+@Immutable
+data class VinculacionUi(
+    val id: String,
+    val rol: RolUi,
+    val nombreEmpleado: String,
+    val localId: String,
+    val localNombre: String,
+    val dispositivoId: String,
+    val clavePublicaHex: String,
+    val creadoEnMs: Long,
+    val revocadaEnMs: Long?,
+    val activa: Boolean,
 )
 
 @Immutable

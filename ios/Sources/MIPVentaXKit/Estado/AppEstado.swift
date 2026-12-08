@@ -32,6 +32,7 @@ public final class AppEstado: ObservableObject {
     @Published public var info: InfoUi?
     @Published public var licencia: LicenciaUi = .none(bloquea: false)
     @Published public var locales: [LocalUi] = []
+    @Published public var vinculaciones: [VinculacionUi] = []
     @Published public var seleccionLocal: SeleccionLocalUi = .todosLosLocales
     @Published public var resumenLocal: ResumenLocalUi?
     @Published public var consolidado: ConsolidadoUi?
@@ -94,6 +95,14 @@ public final class AppEstado: ObservableObject {
         (info?.rol ?? .principal) == .principal
     }
 
+    public var esMultiusuario: Bool {
+        info?.modoUso == .multiusuario
+    }
+
+    public var accesoRevocado: Bool {
+        info?.rol == .secundaria && (info?.accesoRevocado ?? false)
+    }
+
     public var licenciaBloqueada: Bool {
         esPrincipal && licencia.bloquea && !mostrarOnboarding
     }
@@ -136,6 +145,9 @@ public final class AppEstado: ObservableObject {
     public func puedeAcceder(a ruta: RutaApp) -> Bool {
         if ruta.soloPrincipal && !esPrincipal {
             return false
+        }
+        if accesoRevocado {
+            return ruta == .ajustes || ruta == .ayuda
         }
         if licenciaBloqueada {
             return ruta == .licencia || ruta == .respaldo || ruta == .ayuda || ruta == .ajustes
@@ -225,8 +237,14 @@ public final class AppEstado: ObservableObject {
 
             if esPrincipal {
                 consolidado = try await puente.consolidado(desdeMs: desde, hastaMs: hasta, soloActivos: true)
+                vinculaciones = try await puente.listarVinculaciones(localId: nil, soloActivas: false)
             } else {
                 consolidado = nil
+                vinculaciones = []
+            }
+            if accesoRevocado {
+                limpiarDatosLocal()
+                return
             }
             resumenLocal = try await puente.resumenLocal(localId: locId, desdeMs: desde, hastaMs: hasta)
             productos = try await puente.listarProductos(localId: locId, soloActivos: false)
@@ -283,12 +301,50 @@ public final class AppEstado: ObservableObject {
         apellidosTitular: String,
         nombreLocal: String,
         direccionLocal: String?,
-        iniciarPrueba: Bool
+        iniciarPrueba: Bool,
+        modo: ModoUsoUi = .monoUsuario,
+        rol: RolUi = .principal,
+        localAsignadoId: String? = nil
     ) async -> Bool {
+        let localNom = nombreLocal.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if rol == .secundaria {
+            let destino = localAsignadoId?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let tieneDestino = destino.map { !$0.isEmpty } ?? false
+            guard tieneDestino || !localNom.isEmpty else {
+                publicarToast(
+                    nivel: .advertencia,
+                    titulo: "Indica el local asignado",
+                    detalle: "Selecciona o escribe el nombre del local asignado a esta caja secundaria."
+                )
+                return false
+            }
+            return await ejecutarMutacion {
+                let infoNueva = try await self.puente.revincularDispositivo(
+                    nuevoModo: .multiusuario,
+                    nuevoRol: .secundaria,
+                    localAsignadoId: tieneDestino ? destino : nil,
+                    nombreLocalInicial: tieneDestino ? nil : localNom,
+                    confirmarCambioRol: true
+                )
+                self.info = infoNueva
+                if let asig = infoNueva.localAsignadoId {
+                    self.seleccionLocal = .unico(localId: asig)
+                }
+                self.mostrarOnboarding = false
+                self.rutaActual = .inicio
+                await self.recargarDatos()
+                self.publicarToast(
+                    nivel: .exito,
+                    titulo: "Secundaria configurada",
+                    detalle: "Restringida a su local asignado. Cubierta por la licencia del dueño."
+                )
+            }
+        }
+
         let negocio = nombreNegocio.trimmingCharacters(in: .whitespacesAndNewlines)
         let titular = nombreTitular.trimmingCharacters(in: .whitespacesAndNewlines)
         let apellidos = apellidosTitular.trimmingCharacters(in: .whitespacesAndNewlines)
-        let localNom = nombreLocal.trimmingCharacters(in: .whitespacesAndNewlines)
 
         guard !negocio.isEmpty, !titular.isEmpty, !localNom.isEmpty else {
             publicarToast(
@@ -300,6 +356,22 @@ public final class AppEstado: ObservableObject {
         }
 
         return await ejecutarMutacion {
+            let infoPrevia = self.info
+            if infoPrevia?.rolPersistido == true && infoPrevia?.rol != .principal {
+                self.info = try await self.puente.revincularDispositivo(
+                    nuevoModo: modo,
+                    nuevoRol: .principal,
+                    localAsignadoId: nil,
+                    nombreLocalInicial: nil,
+                    confirmarCambioRol: true
+                )
+            } else {
+                self.info = try await self.puente.cambiarRolYModo(
+                    nuevoModo: modo,
+                    nuevoRol: .principal,
+                    localAsignadoId: nil
+                )
+            }
             if iniciarPrueba, case .none = self.licencia {
                 self.licencia = try await self.puente.iniciarTrial()
             }
@@ -320,7 +392,7 @@ public final class AppEstado: ObservableObject {
                 tarjetaPagoId: nil,
                 telefonoPagoId: nil,
                 rol: .principal,
-                modoUso: .monoUsuario
+                modoUso: modo
             ))
             self.mostrarOnboarding = false
             self.rutaActual = .inicio
@@ -340,7 +412,7 @@ public final class AppEstado: ObservableObject {
             publicarToast(
                 nivel: .advertencia,
                 titulo: "Vista consolidada solo para Principal",
-                codigo: "MVX-ROL-002"
+                codigo: "MVX-ROL-001"
             )
             return
         }
@@ -830,6 +902,126 @@ public final class AppEstado: ObservableObject {
             } else {
                 publicarError(err)
             }
+        }
+    }
+
+    // MARK: - Roles, migración y empleados (ARQ-12, USR-01..07, UI-11)
+
+    public func migrarAMultiusuario() async -> Bool {
+        await ejecutarMutacion {
+            self.info = try await self.puente.migrarAMultiusuario()
+            await self.recargarDatos()
+            self.publicarToast(
+                nivel: .exito,
+                titulo: "Varios dispositivos activado",
+                detalle: "Todos tus locales, ventas, productos y clientes siguen intactos."
+            )
+        }
+    }
+
+    public func revincularDispositivo(
+        nuevoModo: ModoUsoUi,
+        nuevoRol: RolUi,
+        localAsignadoId: String?,
+        confirmarCambioRol: Bool,
+        nombreLocalInicial: String? = nil
+    ) async -> Bool {
+        await ejecutarMutacion {
+            let nueva = try await self.puente.revincularDispositivo(
+                nuevoModo: nuevoModo,
+                nuevoRol: nuevoRol,
+                localAsignadoId: localAsignadoId,
+                nombreLocalInicial: nombreLocalInicial,
+                confirmarCambioRol: confirmarCambioRol
+            )
+            self.info = nueva
+            if let locAsig = nueva.localAsignadoId {
+                self.seleccionLocal = .unico(localId: locAsig)
+            }
+            self.rutaActual = .inicio
+            await self.recargarDatos()
+            self.publicarToast(
+                nivel: .exito,
+                titulo: "Dispositivo re-vinculado",
+                detalle: "\(nueva.modoUso.etiqueta) · \(nueva.rol.etiqueta)"
+            )
+        }
+    }
+
+    public func vincularSecundaria(
+        nombreEmpleado: String,
+        localId: String,
+        dispositivoId: String,
+        clavePublicaHex: String? = nil
+    ) async -> Bool {
+        let nom = nombreEmpleado.trimmingCharacters(in: .whitespacesAndNewlines)
+        let disp = dispositivoId.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pk = clavePublicaHex?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !nom.isEmpty, !disp.isEmpty else {
+            publicarToast(
+                nivel: .advertencia,
+                titulo: "Faltan datos obligatorios",
+                detalle: "Ingresa el nombre del empleado y el ID del dispositivo."
+            )
+            return false
+        }
+        return await ejecutarMutacion {
+            let creada = try await self.puente.vincularSecundaria(
+                nombreEmpleado: nom,
+                localId: localId,
+                dispositivoId: disp,
+                clavePublicaHex: (pk?.isEmpty == false) ? pk : nil
+            )
+            await self.recargarDatos()
+            self.publicarToast(
+                nivel: .exito,
+                titulo: "Dispositivo vinculado",
+                detalle: "\(creada.nombreEmpleado) → \(creada.localNombre)"
+            )
+        }
+    }
+
+    public func reasignarLocalSecundaria(dispositivoId: String, nuevoLocalId: String) async -> Bool {
+        await ejecutarMutacion {
+            let act = try await self.puente.reasignarLocalSecundaria(
+                dispositivoId: dispositivoId,
+                nuevoLocalId: nuevoLocalId
+            )
+            await self.recargarDatos()
+            self.publicarToast(
+                nivel: .exito,
+                titulo: "Local reasignado",
+                detalle: "\(act.nombreEmpleado) → \(act.localNombre)"
+            )
+        }
+    }
+
+    public func revocarSecundaria(localId: String, dispositivoId: String, nombreEmpleado: String) async -> Bool {
+        await ejecutarMutacion {
+            _ = try await self.puente.revocarSecundaria(
+                localId: localId,
+                dispositivoId: dispositivoId
+            )
+            await self.recargarDatos()
+            self.publicarToast(
+                nivel: .advertencia,
+                titulo: "Acceso revocado",
+                detalle: "\(nombreEmpleado) (\(dispositivoId))"
+            )
+        }
+    }
+
+    public func aplicarRevocacionLocal(motivo: String? = nil) async -> Bool {
+        await ejecutarMutacion {
+            self.info = try await self.puente.aplicarRevocacionLocal(motivo: motivo)
+            self.rutaActual = .inicio
+            await self.recargarDatos()
+            self.publicarToast(
+                nivel: .advertencia,
+                titulo: Textos.t("acceso_revocado_titulo"),
+                detalle: Textos.t("licencia_acceso_revocado"),
+                codigo: "MVX-ROL-003"
+            )
         }
     }
 
