@@ -44,6 +44,7 @@
     <string name="actualizacion_version_disponible">Versión disponible</string>
     <string name="app_nombre">MIPVentaX</string>
     <string name="app_subtitulo">Punto de venta e inventario sin conexión</string>
+    <string name="ayuda_ficha_tecnica">Ficha técnica y soporte</string>
     <string name="cliente_ci_ejemplo">Ej. 92051412345</string>
     <string name="cliente_ci_etiqueta">Carnet de identidad (11 dígitos)</string>
     <string name="cliente_telefono_ejemplo">Ej. +53 51234567</string>
@@ -145,6 +146,16 @@
     <string name="notificacion_cerrar">Cerrar notificación</string>
     <string name="notificacion_paginador">%1$s de %2$s</string>
     <string name="notificacion_region">Notificaciones</string>
+    <string name="notificaciones_limpiar">Limpiar todas</string>
+    <string name="notificaciones_marcar_leida">Marcar leída</string>
+    <string name="notificaciones_titulo">Centro de notificaciones</string>
+    <string name="notificaciones_vacio">Sin notificaciones recientes de turno, sincronización u operaciones.</string>
+    <string name="onboarding_btn_completar">Completar recorrido</string>
+    <string name="onboarding_btn_iniciar">Iniciar recorrido</string>
+    <string name="onboarding_btn_siguiente">Siguiente paso</string>
+    <string name="onboarding_completado">Recorrido completado</string>
+    <string name="onboarding_subtitulo">Aprende a operar MIPVentaX paso a paso sin conexión.</string>
+    <string name="onboarding_titulo">Recorrido guiado por módulos</string>
     <string name="respaldo_contrasena_etiqueta">Contraseña del respaldo</string>
     <string name="respaldo_contrasena_obligatoria">Por seguridad, el respaldo se cifra con contraseña por defecto.</string>
     <string name="respaldo_etapa">Paso %1$s de %2$s: %3$s</string>
