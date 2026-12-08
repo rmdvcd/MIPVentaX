@@ -2634,12 +2634,11 @@ impl MIPVentaXCore {
     ) -> FfiResult<InfoActualizacionDto> {
         self.con_estado(move |st| {
             if let Some(raw) = manifiesto_json.as_deref() {
-                let valor: serde_json::Value = serde_json::from_str(raw).map_err(|e| {
-                    MIPVentaXError::DatoInvalido {
+                let valor: serde_json::Value =
+                    serde_json::from_str(raw).map_err(|e| MIPVentaXError::DatoInvalido {
                         campo: "manifiesto_json".to_owned(),
                         motivo: format!("JSON inválido: {e}"),
-                    }
-                })?;
+                    })?;
                 let nueva = valor
                     .get("version")
                     .and_then(|v| v.as_str())
@@ -2687,8 +2686,7 @@ impl MIPVentaXCore {
         self.con_estado(move |st| {
             if !matches!(
                 st.actualizacion.estado,
-                EstadoActualizacionDto::Disponible
-                    | EstadoActualizacionDto::BloqueadaObligatoria
+                EstadoActualizacionDto::Disponible | EstadoActualizacionDto::BloqueadaObligatoria
             ) {
                 return Err(MIPVentaXError::DatoInvalido {
                     campo: "actualizacion".to_owned(),
