@@ -293,8 +293,7 @@ fn descubrimiento_mdns_udp_y_asistente_hotspot() -> AppResult<()> {
 
     // Descubrimiento UDP loopback.
     let srv_udp = UdpSocket::bind("127.0.0.1:0").map_err(err_tx)?;
-    let srv_addr: SocketAddr = srv_udp
-        .local_addr().map_err(err_tx)?;
+    let srv_addr: SocketAddr = srv_udp.local_addr().map_err(err_tx)?;
     let _ = srv_udp.set_read_timeout(Some(Duration::from_millis(800)));
     let anuncio_h = anuncio.clone();
     let h = thread::spawn(move || responder_si_consulta(&srv_udp, &anuncio_h));
