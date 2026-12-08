@@ -895,11 +895,11 @@ private fun uniffi.mipventax_ffi.InfoActualizacionDto.aActualizacionUi(): InfoAc
     obligatoria = obligatoria,
     notasLanzamiento = notasLanzamiento,
     estado = when (estado) {
-        uniffi.mipventax_ffi.EstadoActualizacionDto.AL_DIA -> EstadoActualizacionUi.AL_DIA
-        uniffi.mipventax_ffi.EstadoActualizacionDto.DISPONIBLE -> EstadoActualizacionUi.DISPONIBLE
-        uniffi.mipventax_ffi.EstadoActualizacionDto.BLOQUEADA_OBLIGATORIA ->
+        EstadoActualizacionDto.AL_DIA -> EstadoActualizacionUi.AL_DIA
+        EstadoActualizacionDto.DISPONIBLE -> EstadoActualizacionUi.DISPONIBLE
+        EstadoActualizacionDto.BLOQUEADA_OBLIGATORIA ->
             EstadoActualizacionUi.BLOQUEADA_OBLIGATORIA
-        uniffi.mipventax_ffi.EstadoActualizacionDto.LISTO_PARA_REINICIAR ->
+        EstadoActualizacionDto.LISTO_PARA_REINICIAR ->
             EstadoActualizacionUi.LISTO_PARA_REINICIAR
     },
     progresoPct = progresoPct.toInt(),

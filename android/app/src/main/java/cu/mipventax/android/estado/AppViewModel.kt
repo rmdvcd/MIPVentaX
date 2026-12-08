@@ -958,12 +958,10 @@ class AppViewModel(
 
     fun instalarActualizacion() = lanzar("instalarActualizacion") {
         actualizacion.value = repo.instalarActualizacion()
-        publicarAviso("Actualización instalada. Reinicia para aplicar.")
     }
 
     fun reiniciarTrasActualizar() = lanzar("reiniciarTrasActualizar") {
         actualizacion.value = repo.reiniciarTrasActualizar()
-        publicarAviso("Aplicación actualizada a v${actualizacion.value.versionActual}")
     }
 
     override fun close() {

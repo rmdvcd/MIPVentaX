@@ -10,8 +10,8 @@ use mipventax_ffi::{
     ConflictoSyncDto, ConsolidadoDto, CrearClienteEntrada, CrearInsumoEntrada,
     CrearProductoEntrada, CrearServicioEntrada, EstadoComandoSyncDto, EstadoLicenciaDto,
     EstadoSyncDto, InfoActualizacionDto, InfoNucleoDto, InsumoDto, LocalActivoDto, LocalDto,
-    ModoUsoDto, PerfilDto, PrecioHistoricoDto, ProductoDto, QrVinculacionDto, RegistrarVentaEntrada,
-    RegistroAuditoriaDto, ResolucionConflictoDto, ResultadoProductoDto, ResultadoRespaldoDto,
+    ModoUsoDto, PerfilDto, PrecioHistoricoDto, ProductoDto, QrVinculacionDto,
+    RegistrarVentaEntrada, RegistroAuditoriaDto, ResolucionConflictoDto, ResultadoProductoDto, ResultadoRespaldoDto,
     ResultadoSyncDto, ResumenLocalDto, RevincularEntrada, RolDto, ServicioDto, TarjetaCobroDto,
     TelefonoCobroDto, TurnoDto, VentaDto, VinculacionDto, VincularSecundariaEntrada,
 };
