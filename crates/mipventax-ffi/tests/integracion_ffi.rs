@@ -1299,7 +1299,7 @@ async fn fas_12_permisos_sync_reasignacion_y_persistencia_revocacion() {
 
     // USR-07 + SEC-11: Principal revoca → confirmada solo tras sync → persiste tras reinicio.
     let rev = principal
-        .revocar_secundaria(loc_sur.id.clone(), "disp-sec-fas12".to_owned())
+        .revocar_secundaria(loc_sur.id.clone(), disp_sec.clone())
         .await
         .unwrap();
     assert!(!rev.activa);
