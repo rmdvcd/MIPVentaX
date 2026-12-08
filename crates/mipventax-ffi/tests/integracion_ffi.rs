@@ -1333,8 +1333,8 @@ async fn fas_12_permisos_sync_reasignacion_y_persistencia_revocacion() {
 async fn fas_13_actualizacion_respaldo_previo_y_bloqueo_obligatorio() {
     let dir = tempfile::tempdir().unwrap();
     let ruta_bd = dir.path().join("act_principal.db");
-    let clave = mipventax_ffi::generar_clave_bd_hex();
-    let nucleo = NucleoApp::open(ConfigCoreDto {
+    let clave = mipventax_ffi::generar_clave_bd_hex().unwrap();
+    let nucleo = MIPVentaXCore::abrir(ConfigCoreDto {
         ruta_bd: Some(ruta_bd.to_string_lossy().into_owned()),
         clave_bd_hex: clave,
         rol: RolDto::Principal,

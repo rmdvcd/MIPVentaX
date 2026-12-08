@@ -1071,8 +1071,8 @@ pub async fn cmd_actualizacion_comprobar(
     estado: State<'_, EstadoApp>,
     manifiesto_json: Option<String>,
 ) -> ResultadoComando<InfoActualizacionDto> {
-    let nucleo = estado.nucleo().await?;
-    nucleo
+    estado
+        .core()
         .comprobar_actualizacion(manifiesto_json)
         .await
         .map_err(Into::into)
@@ -1083,8 +1083,11 @@ pub async fn cmd_actualizacion_comprobar(
 pub async fn cmd_actualizacion_instalar(
     estado: State<'_, EstadoApp>,
 ) -> ResultadoComando<InfoActualizacionDto> {
-    let nucleo = estado.nucleo().await?;
-    nucleo.instalar_actualizacion().await.map_err(Into::into)
+    estado
+        .core()
+        .instalar_actualizacion()
+        .await
+        .map_err(Into::into)
 }
 
 /// Completa `ReinicioTrasActualizar` aplicando la nueva versión (`MOD-19`).
@@ -1092,6 +1095,9 @@ pub async fn cmd_actualizacion_instalar(
 pub async fn cmd_actualizacion_reiniciar(
     estado: State<'_, EstadoApp>,
 ) -> ResultadoComando<InfoActualizacionDto> {
-    let nucleo = estado.nucleo().await?;
-    nucleo.reiniciar_tras_actualizar().await.map_err(Into::into)
+    estado
+        .core()
+        .reiniciar_tras_actualizar()
+        .await
+        .map_err(Into::into)
 }
