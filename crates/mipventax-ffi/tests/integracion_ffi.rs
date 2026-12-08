@@ -1158,15 +1158,18 @@ async fn fas_12_permisos_sync_reasignacion_y_persistencia_revocacion() {
         sec.crear_local("Ilegal".to_owned(), None)
             .await
             .unwrap_err()
-            .code(),
+            .code()
+            .to_owned(),
         sec.editar_local(loc_norte.id.clone(), "X".to_owned(), None)
             .await
             .unwrap_err()
-            .code(),
+            .code()
+            .to_owned(),
         sec.desactivar_local(loc_norte.id.clone())
             .await
             .unwrap_err()
-            .code(),
+            .code()
+            .to_owned(),
         sec.consolidado(0, t0, true)
             .await
             .unwrap_err()
@@ -1175,11 +1178,13 @@ async fn fas_12_permisos_sync_reasignacion_y_persistencia_revocacion() {
         sec.cambiar_precio_producto(loc_norte.id.clone(), prod_norte.id.clone(), 20_000)
             .await
             .unwrap_err()
-            .code(),
+            .code()
+            .to_owned(),
         sec.listar_vinculaciones(None, false)
             .await
             .unwrap_err()
-            .code(),
+            .code()
+            .to_owned(),
         sec.vincular_secundaria(VincularSecundariaEntrada {
             nombre_empleado: "Otro".to_owned(),
             local_id: loc_norte.id.clone(),
@@ -1188,15 +1193,18 @@ async fn fas_12_permisos_sync_reasignacion_y_persistencia_revocacion() {
         })
         .await
         .unwrap_err()
-        .code(),
+            .code()
+            .to_owned(),
         sec.reasignar_local_secundaria("disp-sec-fas12".to_owned(), loc_sur.id.clone())
             .await
             .unwrap_err()
-            .code(),
+            .code()
+            .to_owned(),
         sec.revocar_secundaria(loc_norte.id.clone(), "disp-sec-fas12".to_owned())
             .await
             .unwrap_err()
-            .code(),
+            .code()
+            .to_owned(),
         sec.guardar_tarjeta_cobro(
             loc_norte.id.clone(),
             "9205123456789012".to_owned(),
@@ -1204,16 +1212,19 @@ async fn fas_12_permisos_sync_reasignacion_y_persistencia_revocacion() {
         )
         .await
         .unwrap_err()
-        .code(),
+            .code()
+            .to_owned(),
         sec.guardar_telefono_cobro(loc_norte.id.clone(), tel_num, "No".to_owned())
             .await
             .unwrap_err()
-            .code(),
+            .code()
+            .to_owned(),
         sec.iniciar_trial().await.unwrap_err().code().to_owned(),
         sec.exportar_respaldo_bytes("x.mipventax".to_owned(), "ClaveSegura123!".to_owned())
             .await
             .unwrap_err()
-            .code(),
+            .code()
+            .to_owned(),
         sec.iniciar_servidor_sync(0, 0)
             .await
             .unwrap_err()
@@ -1227,7 +1238,8 @@ async fn fas_12_permisos_sync_reasignacion_y_persistencia_revocacion() {
         sec.generar_qr_vinculacion(loc_norte.id.clone(), 60)
             .await
             .unwrap_err()
-            .code(),
+            .code()
+            .to_owned(),
         sec.preparar_hotspot_sync(None)
             .await
             .unwrap_err()
@@ -1245,11 +1257,13 @@ async fn fas_12_permisos_sync_reasignacion_y_persistencia_revocacion() {
         )
         .await
         .unwrap_err()
-        .code(),
+            .code()
+            .to_owned(),
         sec.enviar_cierre_remoto("disp-sec-fas12".to_owned(), "no".to_owned(), true)
             .await
             .unwrap_err()
-            .code(),
+            .code()
+            .to_owned(),
         sec.confirmar_cierre_turno(loc_norte.id.clone(), "t-1".to_owned(), "Carlos".to_owned())
             .await
             .unwrap_err()
