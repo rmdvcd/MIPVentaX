@@ -53,8 +53,8 @@ use crate::dto::{
     ComandoSyncDto, ConfigCoreDto, ConfigHotspotDto, ConfigurarSyncEntrada, ConflictoSyncDto,
     ConsolidadoDto, CrearClienteEntrada, CrearInsumoEntrada, CrearProductoEntrada,
     CrearServicioEntrada, DenominacionConteoDto, DestinoRaizDto, DetalleVentaDto,
-    EstadoActualizacionDto, EstadoComandoSyncDto, EstadoLicenciaDto, EstadoSyncDto, EstadoTurnoDto,
-    InfoActualizacionDto, InfoNucleoDto,
+    EstadoActualizacionDto, EstadoComandoSyncDto, EstadoLicenciaDto, EstadoSyncDto,
+    EstadoTurnoDto, InfoActualizacionDto, InfoNucleoDto,
     InsumoDto, LocalActivoDto, LocalDto, MetodoPagoDto, ModoTransporteDto, ModoUsoDto, PerfilDto,
     PoliticaConflictoDto, PrecioHistoricoDto, ProductoDto, QrVinculacionDto, RegistrarVentaEntrada,
     RegistroAuditoriaDto, ResolucionConflictoDto, RespaldoExportadoDto, ResultadoProductoDto,
@@ -2634,17 +2634,18 @@ impl MIPVentaXCore {
     ) -> FfiResult<InfoActualizacionDto> {
         self.con_estado(move |st| {
             if let Some(raw) = manifiesto_json.as_deref() {
-                let valor: serde_json::Value =
-                    serde_json::from_str(raw).map_err(|e| MIPVentaXError::Validacion {
+                let valor: serde_json::Value = serde_json::from_str(raw).map_err(|e| {
+                    MIPVentaXError::DatoInvalido {
                         campo: "manifiesto_json".to_owned(),
                         motivo: format!("JSON inválido: {e}"),
-                    })?;
+                    }
+                })?;
                 let nueva = valor
                     .get("version")
                     .and_then(|v| v.as_str())
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
-                    .ok_or_else(|| MIPVentaXError::Validacion {
+                    .ok_or_else(|| MIPVentaXError::DatoInvalido {
                         campo: "version".to_owned(),
                         motivo: "El manifiesto debe incluir `version`".to_owned(),
                     })?;
@@ -2689,7 +2690,7 @@ impl MIPVentaXCore {
                 EstadoActualizacionDto::Disponible
                     | EstadoActualizacionDto::BloqueadaObligatoria
             ) {
-                return Err(MIPVentaXError::Validacion {
+                return Err(MIPVentaXError::DatoInvalido {
                     campo: "actualizacion".to_owned(),
                     motivo: "No hay una actualización pendiente para instalar".to_owned(),
                 });
@@ -2700,12 +2701,14 @@ impl MIPVentaXCore {
                     .unwrap_or_else(|| std::path::Path::new("."))
                     .join("respaldos_previos");
                 let previo = RespaldoPrevio::crear_antes_de_actualizar(
-                    ruta,
+                    &st.bd,
                     &dir,
                     &st.actualizacion.version_actual,
-                    st.reloj.ahora(),
+                    &st.clave_bd.hex(),
+                    st.parametros_kdf_respaldo,
+                    &st.reloj,
                 )?;
-                previo.ruta().to_string_lossy().into_owned()
+                previo.ruta_archivo.to_string_lossy().into_owned()
             } else {
                 format!(
                     "memoria://respaldo-previo-{}.db",
@@ -2725,7 +2728,7 @@ impl MIPVentaXCore {
     pub async fn reiniciar_tras_actualizar(&self) -> FfiResult<InfoActualizacionDto> {
         self.con_estado(move |st| {
             if st.actualizacion.estado != EstadoActualizacionDto::ListoParaReiniciar {
-                return Err(MIPVentaXError::Validacion {
+                return Err(MIPVentaXError::DatoInvalido {
                     campo: "actualizacion".to_owned(),
                     motivo: "La actualización aún no está lista para reiniciar".to_owned(),
                 });
