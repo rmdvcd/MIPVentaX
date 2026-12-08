@@ -967,3 +967,37 @@ pub struct ConflictoSyncDto {
     /// Resolución aplicada (`None` si sigue pendiente).
     pub resolucion: Option<ResolucionConflictoDto>,
 }
+
+/// Estado del gestor de actualizaciones (`MOD-19`, `SEC-09`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
+pub enum EstadoActualizacionDto {
+    /// La aplicación está en la última versión conocida.
+    AlDia,
+    /// Hay una actualización opcional disponible.
+    Disponible,
+    /// Hay una actualización obligatoria que bloquea el uso hasta instalarla.
+    BloqueadaObligatoria,
+    /// Actualización instalada/lista; requiere reiniciar para aplicar.
+    ListoParaReiniciar,
+}
+
+/// Información del gestor de actualizaciones (`MOD-19`, `SEC-09`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct InfoActualizacionDto {
+    /// Versión instalada actualmente.
+    pub version_actual: String,
+    /// Versión disponible detectada en el manifiesto, si existe.
+    pub version_disponible: Option<String>,
+    /// Indica si la actualización es obligatoria.
+    pub obligatoria: bool,
+    /// Notas de la versión disponible.
+    pub notas_lanzamiento: Option<String>,
+    /// Estado actual del flujo de actualización.
+    pub estado: EstadoActualizacionDto,
+    /// Porcentaje de progreso (0..=100).
+    pub progreso_pct: u8,
+    /// Ruta del respaldo previo automático (`RespaldoPrevio`, `SEC-09`).
+    pub respaldo_previo_ruta: Option<String>,
+    /// Indica si se requiere reiniciar la aplicación para completar.
+    pub requiere_reinicio: bool,
+}

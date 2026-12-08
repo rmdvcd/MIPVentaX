@@ -473,6 +473,48 @@ class AlmacenApp {
     this.periodoDias = dias;
     await this.cargarDatosLocal();
   }
+
+  actualizacion = $state<import('./tipos').InfoActualizacionDto>({
+    version_actual: '0.1.0',
+    version_disponible: null,
+    obligatoria: false,
+    notas_lanzamiento: null,
+    estado: 'AlDia',
+    progreso_pct: 0,
+    respaldo_previo_ruta: null,
+    requiere_reinicio: false,
+  });
+
+  async comprobarActualizacion(manifiestoJson?: string | null): Promise<void> {
+    try {
+      this.actualizacion = await api.comprobarActualizacion(manifiestoJson);
+      this.anunciar(
+        this.actualizacion.estado === 'AlDia'
+          ? 'Tu aplicación está al día'
+          : `Actualización ${this.actualizacion.version_disponible ?? ''} disponible`,
+      );
+    } catch (e) {
+      this.notificarError(e);
+    }
+  }
+
+  async instalarActualizacion(): Promise<void> {
+    try {
+      this.actualizacion = await api.instalarActualizacion();
+      this.anunciar('Actualización instalada. Reinicia para aplicar.');
+    } catch (e) {
+      this.notificarError(e);
+    }
+  }
+
+  async reiniciarTrasActualizar(): Promise<void> {
+    try {
+      this.actualizacion = await api.reiniciarTrasActualizar();
+      this.anunciar(`Aplicación actualizada a v${this.actualizacion.version_actual}`);
+    } catch (e) {
+      this.notificarError(e);
+    }
+  }
 }
 
 export const app = new AlmacenApp();

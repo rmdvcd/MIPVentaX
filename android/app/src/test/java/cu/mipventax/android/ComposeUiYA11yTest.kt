@@ -18,6 +18,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckPreset
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResult.AccessibilityCheckResultType
 import com.google.android.apps.common.testing.accessibility.framework.uielement.AccessibilityHierarchyAndroid
+import cu.mipventax.android.datos.EstadoActualizacionUi
 import cu.mipventax.android.datos.LicenciaUi
 import cu.mipventax.android.datos.ModoUsoUi
 import cu.mipventax.android.datos.RolUi
@@ -25,6 +26,7 @@ import cu.mipventax.android.datos.RutaApp
 import cu.mipventax.android.datos.SeleccionLocalUi
 import cu.mipventax.android.estado.AppViewModel
 import cu.mipventax.android.ui.AppMIPVentaX
+import cu.mipventax.android.ui.pantallas.BloqueoActualizacionOverlay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -358,5 +360,29 @@ class ComposeUiYA11yTest {
             }
             cola.addAll(nodo.children)
         }
+    }
+
+    @Test
+    fun fas_13_actualizacion_respaldo_previo_y_bloqueo_obligatorio() {
+        val repo = RepositorioNucleoFalso()
+        val vm = AppViewModel(repo)
+        compose.setContent {
+            BloqueoActualizacionOverlay(vm = vm)
+        }
+        vm.comprobarActualizacion("""{"version":"9.9.0","obligatoria":true}""")
+        compose.waitUntil(3_000) {
+            vm.actualizacion.value.estado == EstadoActualizacionUi.BLOQUEADA_OBLIGATORIA
+        }
+        compose.onNodeWithTag("bloqueo-actualizacion").assertIsDisplayed()
+        compose.onNodeWithTag("btn-blq-instalar-actualizacion").performClick()
+        compose.waitUntil(3_000) {
+            vm.actualizacion.value.estado == EstadoActualizacionUi.LISTO_PARA_REINICIAR
+        }
+        compose.onNodeWithTag("respaldo-previo-badge").assertIsDisplayed()
+        compose.onNodeWithTag("btn-blq-reiniciar-actualizacion").performClick()
+        compose.waitUntil(3_000) {
+            vm.actualizacion.value.estado == EstadoActualizacionUi.AL_DIA
+        }
+        assertEquals("9.9.0", vm.actualizacion.value.versionActual)
     }
 }

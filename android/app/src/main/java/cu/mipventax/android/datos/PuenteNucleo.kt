@@ -131,6 +131,12 @@ interface PuenteNucleo : Closeable {
         estadoFiltro: EstadoComandoSyncUi? = null,
     ): List<ComandoSyncUi>
     suspend fun listarConflictosSync(soloPendientes: Boolean = true): List<ConflictoSyncUi>
+
+    suspend fun comprobarActualizacion(manifiestoJson: String? = null): InfoActualizacionUi
+
+    suspend fun instalarActualizacion(): InfoActualizacionUi
+
+    suspend fun reiniciarTrasActualizar(): InfoActualizacionUi
     suspend fun resolverConflictoSync(
         conflictoId: String,
         resolucion: ResolucionConflictoUi,

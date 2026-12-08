@@ -31,7 +31,8 @@ use mipventax_multilocal::{
 };
 use mipventax_respaldo::{
     exportar_base_datos, importar_base_datos_en_memoria, importar_en_archivo_sqlcipher,
-    OpcionesExportacion, PoliticaContrasena, ResultadoRespaldo, TAMANO_CHUNK_POR_DEFECTO,
+    OpcionesExportacion, PoliticaContrasena, RespaldoPrevio, ResultadoRespaldo,
+    TAMANO_CHUNK_POR_DEFECTO,
 };
 use mipventax_sync::{
     atender_sesion_principal, conectar_tcp, conectar_via_relay, construir_estado_snapshot,
@@ -60,6 +61,7 @@ use crate::dto::{
     ServicioDto, TarjetaCobroDto, TelefonoCobroDto, TipoLicenciaDto, TurnoDto, VentaDto,
     VinculacionDto, VincularSecundariaEntrada, MAX_BYTES_RESPALDO_FFI,
 };
+use crate::dto::{EstadoActualizacionDto, InfoActualizacionDto};
 use crate::error::{ejecutar_async, ejecutar_seguro, FfiResult};
 
 const VERSION_APP: &str = env!("CARGO_PKG_VERSION");
@@ -97,6 +99,7 @@ struct EstadoInterno {
     reloj: RelojNucleo,
     licencias: LicenseManager,
     parametros_kdf_respaldo: ParametrosKdf,
+    actualizacion: InfoActualizacionDto,
 }
 
 struct EntradaAuditoria<'a> {
@@ -602,6 +605,16 @@ impl MIPVentaXCore {
                 reloj,
                 licencias,
                 parametros_kdf_respaldo: ParametrosKdf::por_defecto(),
+                actualizacion: InfoActualizacionDto {
+                    version_actual: env!("CARGO_PKG_VERSION").to_owned(),
+                    version_disponible: None,
+                    obligatoria: false,
+                    notas_lanzamiento: None,
+                    estado: EstadoActualizacionDto::AlDia,
+                    progreso_pct: 0,
+                    respaldo_previo_ruta: None,
+                    requiere_reinicio: false,
+                },
             };
             interno.restaurar_estado_dispositivo()?;
             interno.restaurar_estado_licencia()?;
@@ -2611,6 +2624,124 @@ impl MIPVentaXCore {
         })
         .await
     }
+
+    // ────────────────────────── ACTUALIZACIÓN (`MOD-19`, `SEC-09`) ──────────────────────────
+
+    /// Comprueba si existe una actualización según `manifiesto_json` (`MOD-19`).
+    pub async fn comprobar_actualizacion(
+        &self,
+        manifiesto_json: Option<String>,
+    ) -> FfiResult<InfoActualizacionDto> {
+        self.con_estado(move |st| {
+            if let Some(raw) = manifiesto_json.as_deref() {
+                let valor: serde_json::Value =
+                    serde_json::from_str(raw).map_err(|_| MIPVentaXError::Interno)?;
+                let nueva = valor
+                    .get("version")
+                    .and_then(|v| v.as_str())
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .ok_or(MIPVentaXError::Interno)?;
+                let obligatoria = valor
+                    .get("obligatoria")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
+                let notas = valor
+                    .get("notas")
+                    .and_then(|v| v.as_str())
+                    .map(str::to_owned);
+                if version_es_mayor(nueva, &st.actualizacion.version_actual) {
+                    st.actualizacion.version_disponible = Some(nueva.to_owned());
+                    st.actualizacion.obligatoria = obligatoria;
+                    st.actualizacion.notas_lanzamiento = notas;
+                    st.actualizacion.estado = if obligatoria {
+                        EstadoActualizacionDto::BloqueadaObligatoria
+                    } else {
+                        EstadoActualizacionDto::Disponible
+                    };
+                    st.actualizacion.progreso_pct = 0;
+                    st.actualizacion.requiere_reinicio = false;
+                } else {
+                    st.actualizacion.version_disponible = None;
+                    st.actualizacion.obligatoria = false;
+                    st.actualizacion.notas_lanzamiento = None;
+                    st.actualizacion.estado = EstadoActualizacionDto::AlDia;
+                    st.actualizacion.progreso_pct = 0;
+                    st.actualizacion.requiere_reinicio = false;
+                }
+            }
+            Ok(st.actualizacion.clone())
+        })
+        .await
+    }
+
+    /// Crea `RespaldoPrevio` automático (`SEC-09`) y prepara la actualización para reiniciar (`MOD-19`).
+    pub async fn instalar_actualizacion(&self) -> FfiResult<InfoActualizacionDto> {
+        self.con_estado(move |st| {
+            if !matches!(
+                st.actualizacion.estado,
+                EstadoActualizacionDto::Disponible | EstadoActualizacionDto::BloqueadaObligatoria
+            ) {
+                return Err(MIPVentaXError::Interno);
+            }
+            let ruta_previo = if let Some(ruta) = st.ruta_bd.as_deref() {
+                let dir = ruta
+                    .parent()
+                    .unwrap_or_else(|| std::path::Path::new("."))
+                    .join("respaldos_previos");
+                let previo = RespaldoPrevio::crear_antes_de_actualizar(
+                    &st.bd,
+                    &dir,
+                    &st.actualizacion.version_actual,
+                    "respaldo-previo-sec09",
+                    st.parametros_kdf_respaldo,
+                    st.reloj.como_clock(),
+                )?;
+                previo.ruta_archivo.to_string_lossy().into_owned()
+            } else {
+                format!(
+                    "memoria://respaldo-previo-{}.db",
+                    st.actualizacion.version_actual
+                )
+            };
+            st.actualizacion.respaldo_previo_ruta = Some(ruta_previo);
+            st.actualizacion.estado = EstadoActualizacionDto::ListoParaReiniciar;
+            st.actualizacion.progreso_pct = 100;
+            st.actualizacion.requiere_reinicio = true;
+            Ok(st.actualizacion.clone())
+        })
+        .await
+    }
+
+    /// Completa `ReinicioTrasActualizar` aplicando la nueva versión (`MOD-19`).
+    pub async fn reiniciar_tras_actualizar(&self) -> FfiResult<InfoActualizacionDto> {
+        self.con_estado(move |st| {
+            if st.actualizacion.estado != EstadoActualizacionDto::ListoParaReiniciar {
+                return Err(MIPVentaXError::Interno);
+            }
+            if let Some(nueva) = st.actualizacion.version_disponible.take() {
+                st.actualizacion.version_actual = nueva;
+            }
+            st.actualizacion.obligatoria = false;
+            st.actualizacion.notas_lanzamiento = None;
+            st.actualizacion.estado = EstadoActualizacionDto::AlDia;
+            st.actualizacion.progreso_pct = 0;
+            st.actualizacion.requiere_reinicio = false;
+            Ok(st.actualizacion.clone())
+        })
+        .await
+    }
+}
+
+fn version_es_mayor(nueva: &str, actual: &str) -> bool {
+    let parsear = |s: &str| -> (u64, u64, u64) {
+        let mut partes = s.trim_start_matches('v').split('.');
+        let may = partes.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+        let men = partes.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+        let par = partes.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+        (may, men, par)
+    };
+    parsear(nueva) > parsear(actual)
 }
 
 // ────────────────────────── FUNCIONES LIBRES EXPORTADAS (`FFI-01`) ──────────────────────────

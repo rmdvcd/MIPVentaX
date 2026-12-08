@@ -10,6 +10,7 @@
   import OnboardingModal from '@/componentes/OnboardingModal.svelte';
   import BloqueoLicencia from '@/componentes/BloqueoLicencia.svelte';
   import BloqueoRevocado from '@/componentes/BloqueoRevocado.svelte';
+  import BloqueoActualizacion from '@/componentes/BloqueoActualizacion.svelte';
   import EstadoBanner from '@/componentes/EstadoBanner.svelte';
 
   import VistaInicio from '@/vistas/VistaInicio.svelte';
@@ -112,6 +113,7 @@
         />
       {:else if app.accesoRevocado && app.ruta !== 'ajustes' && app.ruta !== 'ayuda'}
         <BloqueoRevocado />
+        <BloqueoActualizacion />
       {:else if app.licenciaBloqueada && !rutaPermitidaEnBloqueo}
         <BloqueoLicencia />
       {:else if app.ruta === 'inicio'}

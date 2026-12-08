@@ -260,4 +260,12 @@ export const api = {
     }),
   enviarCierreRemoto: (dispositivoId: string, motivo: string, revocarAcceso: boolean) =>
     llamar<void>('cmd_sync_cierre_remoto', { dispositivoId, motivo, revocarAcceso }),
+  comprobarActualizacion: (manifiestoJson?: string | null) =>
+    llamar<import('./tipos').InfoActualizacionDto>('cmd_actualizacion_comprobar', {
+      manifiestoJson: manifiestoJson ?? null,
+    }),
+  instalarActualizacion: () =>
+    llamar<import('./tipos').InfoActualizacionDto>('cmd_actualizacion_instalar'),
+  reiniciarTrasActualizar: () =>
+    llamar<import('./tipos').InfoActualizacionDto>('cmd_actualizacion_reiniciar'),
 };

@@ -2,6 +2,8 @@
 package cu.mipventax.android.datos
 
 import cu.mipventax.core.AbrirTurnoEntrada
+import cu.mipventax.core.EstadoActualizacionDto
+import cu.mipventax.core.InfoActualizacionDto
 import cu.mipventax.core.AnuncioPrincipalDto
 import cu.mipventax.core.AvisoSyncDto
 import cu.mipventax.core.CerrarTurnoEntrada
@@ -471,6 +473,18 @@ class RepositorioNucleoFfi(
         core.listarConflictosSync(soloPendientes).map { it.aUi() }
     }
 
+    override suspend fun comprobarActualizacion(manifiestoJson: String?): InfoActualizacionUi = ejecutar {
+        core.comprobarActualizacion(manifiestoJson).aActualizacionUi()
+    }
+
+    override suspend fun instalarActualizacion(): InfoActualizacionUi = ejecutar {
+        core.instalarActualizacion().aActualizacionUi()
+    }
+
+    override suspend fun reiniciarTrasActualizar(): InfoActualizacionUi = ejecutar {
+        core.reiniciarTrasActualizar().aActualizacionUi()
+    }
+
     override suspend fun resolverConflictoSync(
         conflictoId: String,
         resolucion: ResolucionConflictoUi,
@@ -875,4 +889,22 @@ private fun ConflictoSyncDto.aUi() = ConflictoSyncUi(
     valorSecundariaJson = valorSecundariaJson,
     detectadoEnMs = detectadoEnMs,
     resolucion = resolucion?.aUi(),
+)
+
+private fun InfoActualizacionDto.aActualizacionUi(): InfoActualizacionUi = InfoActualizacionUi(
+    versionActual = versionActual,
+    versionDisponible = versionDisponible,
+    obligatoria = obligatoria,
+    notasLanzamiento = notasLanzamiento,
+    estado = when (estado) {
+        EstadoActualizacionDto.AL_DIA -> EstadoActualizacionUi.AL_DIA
+        EstadoActualizacionDto.DISPONIBLE -> EstadoActualizacionUi.DISPONIBLE
+        EstadoActualizacionDto.BLOQUEADA_OBLIGATORIA ->
+            EstadoActualizacionUi.BLOQUEADA_OBLIGATORIA
+        EstadoActualizacionDto.LISTO_PARA_REINICIAR ->
+            EstadoActualizacionUi.LISTO_PARA_REINICIAR
+    },
+    progresoPct = progresoPct.toInt(),
+    respaldoPrevioRuta = respaldoPrevioRuta,
+    requiereReiniciar = requiereReinicio,
 )

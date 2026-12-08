@@ -787,3 +787,44 @@ public struct PantallaEmpleados: View {
         .accessibilityIdentifier("fila-emp-\(vinc.dispositivoId)")
     }
 }
+
+public struct BloqueoActualizacionView: View {
+    @ObservedObject var estado: AppEstado
+
+    public init(estado: AppEstado) {
+        self.estado = estado
+    }
+
+    public var body: some View {
+        if estado.actualizacion.obligatoria,
+           estado.actualizacion.estado == .bloqueadaObligatoria ||
+           estado.actualizacion.estado == .listoParaReiniciar {
+            VStack(spacing: 16) {
+                Text(Textos.t("actualizacion_bloqueo_titulo"))
+                    .font(.title3.bold())
+                Text(Textos.t("actualizacion_bloqueo_detalle"))
+                    .font(.body)
+                Text("v\(estado.actualizacion.versionActual) -> v\(estado.actualizacion.versionDisponible ?? "—")")
+                    .font(.caption.monospaced())
+                if let ruta = estado.actualizacion.respaldoPrevioRuta {
+                    Text("\(Textos.t("actualizacion_respaldo_previo")): \(ruta)")
+                        .font(.caption)
+                        .accessibilityIdentifier("respaldo-previo-badge")
+                }
+                if estado.actualizacion.estado == .bloqueadaObligatoria {
+                    BotonPrimario(Textos.t("actualizacion_btn_descargar")) {
+                        Task { _ = await estado.instalarActualizacion() }
+                    }
+                    .accessibilityIdentifier("btn-blq-instalar-actualizacion")
+                } else {
+                    BotonPrimario(Textos.t("actualizacion_btn_reiniciar")) {
+                        Task { _ = await estado.reiniciarTrasActualizar() }
+                    }
+                    .accessibilityIdentifier("btn-blq-reiniciar-actualizacion")
+                }
+            }
+            .padding(24)
+            .accessibilityIdentifier("bloqueo-actualizacion")
+        }
+    }
+}

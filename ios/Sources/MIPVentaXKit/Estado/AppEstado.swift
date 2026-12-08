@@ -1258,4 +1258,38 @@ public final class AppEstado: ObservableObject {
             reintentable: true
         )
     }
+
+    @Published public var actualizacion = InfoActualizacionUi()
+
+    public func comprobarActualizacion(manifiestoJson: String? = nil) async -> Bool {
+        do {
+            actualizacion = try await puente.comprobarActualizacion(manifiestoJson: manifiestoJson)
+            return true
+        } catch {
+            publicarToast(nivel: .error, titulo: error.localizedDescription)
+            return false
+        }
+    }
+
+    public func instalarActualizacion() async -> Bool {
+        do {
+            actualizacion = try await puente.instalarActualizacion()
+            publicarToast(nivel: .exito, titulo: "Actualización instalada. Reinicia para aplicar.")
+            return true
+        } catch {
+            publicarToast(nivel: .error, titulo: error.localizedDescription)
+            return false
+        }
+    }
+
+    public func reiniciarTrasActualizar() async -> Bool {
+        do {
+            actualizacion = try await puente.reiniciarTrasActualizar()
+            publicarToast(nivel: .exito, titulo: "Aplicación actualizada a v\(actualizacion.versionActual)")
+            return true
+        } catch {
+            publicarToast(nivel: .error, titulo: error.localizedDescription)
+            return false
+        }
+    }
 }

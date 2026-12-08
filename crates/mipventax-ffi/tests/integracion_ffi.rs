@@ -1328,3 +1328,59 @@ async fn fas_12_permisos_sync_reasignacion_y_persistencia_revocacion() {
     let _ = principal.detener_servidor_sync().await.unwrap();
     let _ = principal.close();
 }
+
+#[tokio::test]
+async fn fas_13_actualizacion_respaldo_previo_y_bloqueo_obligatorio() {
+    let dir = tempfile::tempdir().unwrap();
+    let ruta_bd = dir.path().join("act_principal.db");
+    let clave = mipventax_ffi::generar_clave_bd_hex().unwrap();
+    let nucleo = MIPVentaXCore::new(ConfigCoreDto {
+        ruta_bd: Some(ruta_bd.to_string_lossy().into_owned()),
+        clave_bd_hex: clave,
+        rol: RolDto::Principal,
+        modo_uso: ModoUsoDto::MonoUsuario,
+        local_asignado_id: None,
+        device_id: "disp-act-01".to_owned(),
+        directorio_trust_json: None,
+        epoch_ms_fijo: Some(1_735_000_000_000),
+    })
+    .unwrap();
+
+    // Sin manifiesto: al día.
+    let al_dia = nucleo.comprobar_actualizacion(None).await.unwrap();
+    assert_eq!(al_dia.estado, mipventax_ffi::EstadoActualizacionDto::AlDia);
+    assert!(!al_dia.obligatoria);
+
+    // Manifiesto con versión mayor obligatoria -> BloqueadaObligatoria.
+    let manifiesto = r#"{"version":"9.9.0","obligatoria":true,"notas":"Parche crítico"}"#;
+    let blq = nucleo
+        .comprobar_actualizacion(Some(manifiesto.to_owned()))
+        .await
+        .unwrap();
+    assert_eq!(
+        blq.estado,
+        mipventax_ffi::EstadoActualizacionDto::BloqueadaObligatoria
+    );
+    assert!(blq.obligatoria);
+    assert_eq!(blq.version_disponible.as_deref(), Some("9.9.0"));
+
+    // Instalar -> crea RespaldoPrevio en disco (SEC-09) y pasa a ListoParaReiniciar.
+    let inst = nucleo.instalar_actualizacion().await.unwrap();
+    assert_eq!(
+        inst.estado,
+        mipventax_ffi::EstadoActualizacionDto::ListoParaReiniciar
+    );
+    assert!(inst.requiere_reinicio);
+    assert_eq!(inst.progreso_pct, 100);
+    let ruta_prev = inst.respaldo_previo_ruta.as_deref().unwrap();
+    assert!(std::path::Path::new(ruta_prev).exists());
+
+    // ReinicioTrasActualizar -> versión aplicada y estado AlDia.
+    let rein = nucleo.reiniciar_tras_actualizar().await.unwrap();
+    assert_eq!(rein.estado, mipventax_ffi::EstadoActualizacionDto::AlDia);
+    assert_eq!(rein.version_actual, "9.9.0");
+    assert!(!rein.obligatoria);
+    assert!(!rein.requiere_reinicio);
+
+    let _ = nucleo.close();
+}

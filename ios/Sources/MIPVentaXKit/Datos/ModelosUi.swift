@@ -1199,3 +1199,41 @@ public struct ConflictoSyncUi: Sendable, Hashable, Identifiable {
         self.resolucion = resolucion
     }
 }
+
+public enum EstadoActualizacionUi: String, Sendable, Equatable {
+    case alDia
+    case disponible
+    case bloqueadaObligatoria
+    case listoParaReiniciar
+}
+
+public struct InfoActualizacionUi: Sendable, Equatable {
+    public var versionActual: String
+    public var versionDisponible: String?
+    public var obligatoria: Bool
+    public var notasLanzamiento: String?
+    public var estado: EstadoActualizacionUi
+    public var progresoPct: Int
+    public var respaldoPrevioRuta: String?
+    public var requiereReiniciar: Bool
+
+    public init(
+        versionActual: String = "0.1.0",
+        versionDisponible: String? = nil,
+        obligatoria: Bool = false,
+        notasLanzamiento: String? = nil,
+        estado: EstadoActualizacionUi = .alDia,
+        progresoPct: Int = 0,
+        respaldoPrevioRuta: String? = nil,
+        requiereReiniciar: Bool = false
+    ) {
+        self.versionActual = versionActual
+        self.versionDisponible = versionDisponible
+        self.obligatoria = obligatoria
+        self.notasLanzamiento = notasLanzamiento
+        self.estado = estado
+        self.progresoPct = progresoPct
+        self.respaldoPrevioRuta = respaldoPrevioRuta
+        self.requiereReiniciar = requiereReiniciar
+    }
+}

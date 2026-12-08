@@ -1916,3 +1916,79 @@ function construirEstadoSyncSim(): EstadoSyncDto {
     emparejado: st.syncEmparejado,
   };
 }
+
+let actualizacionSim: import('./tipos').InfoActualizacionDto = {
+  version_actual: '0.1.0',
+  version_disponible: null,
+  obligatoria: false,
+  notas_lanzamiento: null,
+  estado: 'AlDia',
+  progreso_pct: 0,
+  respaldo_previo_ruta: null,
+  requiere_reinicio: false,
+};
+
+export async function comprobarActualizacion(
+  manifiestoJson?: string | null,
+): Promise<import('./tipos').InfoActualizacionDto> {
+  if (manifiestoJson) {
+    const parsed = JSON.parse(manifiestoJson) as {
+      version?: string;
+      obligatoria?: boolean;
+      notas?: string;
+    };
+    const nueva = (parsed.version ?? '').trim();
+    if (nueva && nueva !== actualizacionSim.version_actual) {
+      const obligatoria = Boolean(parsed.obligatoria);
+      actualizacionSim = {
+        ...actualizacionSim,
+        version_disponible: nueva,
+        obligatoria,
+        notas_lanzamiento: parsed.notas ?? null,
+        estado: obligatoria ? 'BloqueadaObligatoria' : 'Disponible',
+        progreso_pct: 0,
+        requiere_reinicio: false,
+      };
+    }
+  }
+  return { ...actualizacionSim };
+}
+
+export async function instalarActualizacion(): Promise<
+  import('./tipos').InfoActualizacionDto
+> {
+  if (
+    actualizacionSim.estado !== 'Disponible' &&
+    actualizacionSim.estado !== 'BloqueadaObligatoria'
+  ) {
+    throw new Error('No hay actualización pendiente para instalar');
+  }
+  actualizacionSim = {
+    ...actualizacionSim,
+    estado: 'ListoParaReiniciar',
+    progreso_pct: 100,
+    respaldo_previo_ruta: `respaldos_previos/pre-${actualizacionSim.version_actual}.db`,
+    requiere_reinicio: true,
+  };
+  return { ...actualizacionSim };
+}
+
+export async function reiniciarTrasActualizar(): Promise<
+  import('./tipos').InfoActualizacionDto
+> {
+  if (actualizacionSim.estado !== 'ListoParaReiniciar') {
+    throw new Error('La actualización aún no está lista para reiniciar');
+  }
+  actualizacionSim = {
+    version_actual:
+      actualizacionSim.version_disponible ?? actualizacionSim.version_actual,
+    version_disponible: null,
+    obligatoria: false,
+    notas_lanzamiento: null,
+    estado: 'AlDia',
+    progreso_pct: 0,
+    respaldo_previo_ruta: actualizacionSim.respaldo_previo_ruta,
+    requiere_reinicio: false,
+  };
+  return { ...actualizacionSim };
+}

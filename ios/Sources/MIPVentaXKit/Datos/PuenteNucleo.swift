@@ -128,6 +128,9 @@ public protocol PuenteNucleo: Sendable {
     func prepararHotspotSync(ssidOpcional: String?) async throws -> ConfigHotspotUi
     func listarBandejaSync(localId: String?, estadoFiltro: EstadoComandoSyncUi?) async throws -> [ComandoSyncUi]
     func listarConflictosSync(soloPendientes: Bool) async throws -> [ConflictoSyncUi]
+    func comprobarActualizacion(manifiestoJson: String?) async throws -> InfoActualizacionUi
+    func instalarActualizacion() async throws -> InfoActualizacionUi
+    func reiniciarTrasActualizar() async throws -> InfoActualizacionUi
     func resolverConflictoSync(
         conflictoId: String,
         resolucion: ResolucionConflictoUi,

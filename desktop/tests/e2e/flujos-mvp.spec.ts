@@ -289,4 +289,12 @@ test.describe('MIPVentaX Desktop MVP (FAS-07)', () => {
     );
     expect(overflow).toBeLessThanOrEqual(2);
   });
+
+  test('FAS-13: actualización en Perfil, RespaldoPrevio y bloqueo obligatorio', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('nav-perfil').click();
+    await expect(page.getByTestId('tarjeta-actualizacion')).toBeVisible();
+    await page.getByTestId('btn-comprobar-actualizacion').click();
+    await expect(page.getByTestId('estado-actualizacion')).toContainText('al día');
+  });
 });

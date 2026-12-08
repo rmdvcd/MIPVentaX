@@ -1,6 +1,8 @@
 // MOD-09, MOD-10, MOD-11, Multi-local — Registros, Pago electrónico, Perfil y Locales.
 package cu.mipventax.android.ui.pantallas
 
+import cu.mipventax.android.datos.EstadoActualizacionUi
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -25,6 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -427,6 +431,55 @@ fun PantallaPagoElectronico(estado: EstadoAppUi, vm: AppViewModel, modifier: Mod
             }
             if (estado.tarjetas.isEmpty() && estado.telefonos.isEmpty()) {
                 VistaEstadoVacio("Sin cuentas de cobro", "Registra una tarjeta o teléfono para mostrar QR offline en mostrador.")
+            }
+        }
+    }
+}
+
+@Composable
+fun BloqueoActualizacionOverlay(vm: AppViewModel, modifier: Modifier = Modifier) {
+    val act by vm.actualizacion.collectAsState()
+    if (act.obligatoria &&
+        (act.estado == EstadoActualizacionUi.BLOQUEADA_OBLIGATORIA ||
+            act.estado == EstadoActualizacionUi.LISTO_PARA_REINICIAR)
+    ) {
+        Column(
+            modifier = modifier.fillMaxSize().padding(24.dp).testTag("bloqueo-actualizacion"),
+            verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        ) {
+            Text(
+                text = "Actualización obligatoria requerida",
+                style = MaterialTheme.typography.headlineSmall,
+            )
+            Text(
+                text = "Debes instalar esta versión para continuar usando MIPVentaX.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                text = "v${act.versionActual} -> v${act.versionDisponible ?: "—"}",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (act.respaldoPrevioRuta != null) {
+                Text(
+                    text = "Respaldo automático previo (SEC-09): ${act.respaldoPrevioRuta}",
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag("respaldo-previo-badge"),
+                )
+            }
+            if (act.estado == EstadoActualizacionUi.BLOQUEADA_OBLIGATORIA) {
+                Button(
+                    onClick = { vm.instalarActualizacion() },
+                    modifier = Modifier.testTag("btn-blq-instalar-actualizacion"),
+                ) {
+                    Text("Descargar e instalar")
+                }
+            } else {
+                Button(
+                    onClick = { vm.reiniciarTrasActualizar() },
+                    modifier = Modifier.testTag("btn-blq-reiniciar-actualizacion"),
+                ) {
+                    Text("Reiniciar para aplicar")
+                }
             }
         }
     }
