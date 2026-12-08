@@ -542,6 +542,7 @@ private fun VinculacionDto.aUi() = VinculacionUi(
     clavePublicaHex = clavePublicaHex,
     creadoEnMs = creadoEnMs,
     revocadaEnMs = revocadaEnMs,
+    revocacionConfirmadaEnMs = revocacionConfirmadaEnMs,
     activa = activa,
 )
 

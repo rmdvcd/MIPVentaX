@@ -136,6 +136,21 @@
       cerrando = false;
     }
   }
+
+  async function confirmarCierreTurno(turnoId: string): Promise<void> {
+    if (!app.localOperativo) return;
+    try {
+      await api.confirmarCierreTurno(
+        app.localOperativo.id,
+        turnoId,
+        app.perfil?.nombre || 'Principal',
+      );
+      await app.cargarTodo();
+      app.notificar('exito', t('turno_cerrado'), 'Cierre de caja secundaria confirmado.');
+    } catch (e) {
+      app.notificarError(e);
+    }
+  }
 </script>
 
 <section class="mvx-stack" data-testid="vista-turno">
@@ -401,7 +416,19 @@
                     {#if tr.estado === 'Abierto'}
                       <span class="mvx-pill mvx-pill-exito">Abierto</span>
                     {:else if tr.estado === 'PendienteConfirmacionCierre'}
-                      <span class="mvx-pill mvx-pill-advertencia">Pendiente</span>
+                      <div class="mvx-row">
+                        <span class="mvx-pill mvx-pill-advertencia">Pendiente</span>
+                        {#if app.esPrincipal}
+                          <button
+                            type="button"
+                            class="mvx-btn"
+                            data-testid={`btn-confirmar-cierre-turno-${tr.id}`}
+                            onclick={() => confirmarCierreTurno(tr.id)}
+                          >
+                            {t('sync_accion_confirmar_cierre')}
+                          </button>
+                        {/if}
+                      </div>
                     {:else}
                       <span class="mvx-pill mvx-pill-neutro">Cerrado</span>
                     {/if}

@@ -609,6 +609,7 @@ private extension VinculacionDto {
             clavePublicaHex: clavePublicaHex,
             creadoEnMs: creadoEnMs,
             revocadaEnMs: revocadaEnMs,
+            revocacionConfirmadaEnMs: revocacionConfirmadaEnMs,
             activa: activa
         )
     }

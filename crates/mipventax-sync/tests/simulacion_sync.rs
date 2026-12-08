@@ -17,8 +17,9 @@ use mipventax_domain::model::{
 };
 use mipventax_sync::{
     atender_sesion_principal, conectar_tcp, conectar_via_relay, construir_estado_snapshot,
-    descubrir_principales_en, ejecutar_sesion_secundaria, gracia_licencia_vigente,
-    guardar_config_sync, guardar_emparejamiento_desde_qr, hash_entidad_mutable, listar_conflictos,
+    descubrir_principales_en, ejecutar_sesion_secundaria, emitir_lista_revocados,
+    gracia_licencia_vigente, guardar_config_sync, guardar_emparejamiento_desde_qr,
+    hash_entidad_mutable, leer_revocaciones_entregadas, listar_conflictos,
     obtener_o_crear_identidad, obtener_o_crear_sala_relay, preparar_config_hotspot_para_os,
     programar_cierre_remoto, registrar_edicion_local_mutable, registrar_token_qr_activo,
     resolver_conflicto, responder_si_consulta, AnuncioPrincipal, AvisoSync, BandejaComandos,
@@ -1016,3 +1017,125 @@ fn copia_base_sync_detecta_corrupcion_y_local_ajeno() -> AppResult<()> {
     }
     Ok(())
 }
+
+/// `test:USR-06` + `test:SEC-11` — Reasignar local envía `CopiaBaseSync` y revocación se confirma.
+#[test]
+#[allow(clippy::too_many_lines)]
+fn reasignacion_envia_copia_nuevo_local_y_confirma_revocacion() -> AppResult<()> {
+    let dir = TempDir::new().map_err(|_| MIPVentaXError::AlmacenIo)?;
+    let t0 = Instante::desde_epoch_ms(T0_MS)?;
+    let t1 = Instante::desde_epoch_ms(T0_MS + 1_000)?;
+    let t2 = Instante::desde_epoch_ms(T0_MS + 2_000)?;
+    let t3 = Instante::desde_epoch_ms(T0_MS + 3_000)?;
+    let loc_uno = LocalId::parsear("loc-1")?;
+    let loc_dos = LocalId::parsear("loc-2")?;
+    let prod_uno = EntidadId::parsear("prod-1")?;
+    let prod_dos = EntidadId::parsear("prod-2")?;
+
+    let (ruta_prin, bd_prin) = abrir_bd_temp(&dir, "prin_fas12.db", 11)?;
+    let _ = sembrar_local_y_producto(
+        &bd_prin,
+        &loc_uno,
+        "Sucursal Norte",
+        &prod_uno,
+        "Agua",
+        1_000,
+        5_000,
+        t0,
+    )?;
+    let _ = sembrar_local_y_producto(
+        &bd_prin,
+        &loc_dos,
+        "Sucursal Sur",
+        &prod_dos,
+        "Pan",
+        2_000,
+        8_000,
+        t0,
+    )?;
+    drop(bd_prin);
+
+    let (_, bd_sec) = abrir_bd_temp(&dir, "sec_fas12.db", 12)?;
+    emparejar_par_tcp(&ruta_prin, 11, &bd_sec, &loc_uno, "prin-1", "sec-mov", t0)?;
+    assert_eq!(bd_sec.productos().listar(&loc_uno, true)?.len(), 1);
+
+    // Principal reasigna `sec-mov` a `loc-2` (`USR-06`).
+    let disp_mov = DispositivoId::parsear("sec-mov")?;
+    let bd_re = BaseDatos::abrir_archivo_con_reloj(
+        &ruta_prin,
+        &ClaveBaseDatos::desde_bytes([11; 32]),
+        &FixedClock::desde_epoch_ms(T0_MS + 1_000)?,
+    )?;
+    let sync_re = bd_re.sync();
+    let _ = sync_re.reasignar_local_vinculacion(&disp_mov, &loc_dos)?;
+    drop(bd_re);
+
+    // Siguiente sync con `forzar_copia_base = false` envía `CopiaBaseSync` de `loc-2`.
+    let l1 = TcpListener::bind("127.0.0.1:0").map_err(err_tx)?;
+    let a1 = l1.local_addr().map_err(err_tx)?;
+    let rp1 = ruta_prin.clone();
+    let h1 = thread::spawn(move || -> AppResult<_> {
+        let (sock, _) = l1.accept().map_err(err_tx)?;
+        let bd_h = BaseDatos::abrir_archivo_con_reloj(
+            &rp1,
+            &ClaveBaseDatos::desde_bytes([11; 32]),
+            &FixedClock::desde_epoch_ms(T0_MS + 1_000)?,
+        )?;
+        atender_sesion_principal(&bd_h, sock, "prin-1", "activa", t1)
+    });
+    let cli1 = conectar_tcp(&a1.to_string(), 3_000)?;
+    let r_mov = ejecutar_sesion_secundaria(&bd_sec, cli1, "sec-mov", false, t1)?;
+    let r_srv_mov = h1.join().map_err(|_| MIPVentaXError::Interno)??;
+    assert!(r_mov.copia_base_aplicada);
+    assert!(r_srv_mov.copia_base_aplicada);
+    assert_eq!(r_mov.local_id, "loc-2");
+    assert_eq!(bd_sec.productos().listar(&loc_dos, true)?.len(), 1);
+
+    // Principal revoca `sec-mov` y verifica lista firmada (`SEC-11`) antes del sync.
+    let bd_rev = BaseDatos::abrir_archivo_con_reloj(
+        &ruta_prin,
+        &ClaveBaseDatos::desde_bytes([11; 32]),
+        &FixedClock::desde_epoch_ms(T0_MS + 2_000)?,
+    )?;
+    bd_rev.sync().revocar_vinculacion(&loc_dos, &disp_mov, t2)?;
+    programar_cierre_remoto(&bd_rev, "sec-mov", "Fin de contrato", true)?;
+    assert_eq!(leer_revocaciones_entregadas(&bd_rev)?.get("sec-mov"), None);
+    let id_p = obtener_o_crear_identidad(&bd_rev)?;
+    let lista = emitir_lista_revocados(&bd_rev, &id_p, t2)?;
+    lista.verificar(&id_p.clave_publica_hex())?;
+    assert!(lista.contiene("sec-mov"));
+    let mut alterada = lista.clone();
+    alterada.version = alterada.version.saturating_add(99);
+    assert!(alterada.verificar(&id_p.clave_publica_hex()).is_err());
+    drop(bd_rev);
+
+    // Siguiente sync entrega `CierreRemoto` firmado y registra confirmación en el Principal.
+    let l2 = TcpListener::bind("127.0.0.1:0").map_err(err_tx)?;
+    let a2 = l2.local_addr().map_err(err_tx)?;
+    let rp2 = ruta_prin.clone();
+    let h2 = thread::spawn(move || -> AppResult<_> {
+        let (sock, _) = l2.accept().map_err(err_tx)?;
+        let bd_h = BaseDatos::abrir_archivo_con_reloj(
+            &rp2,
+            &ClaveBaseDatos::desde_bytes([11; 32]),
+            &FixedClock::desde_epoch_ms(T0_MS + 3_000)?,
+        )?;
+        atender_sesion_principal(&bd_h, sock, "prin-1", "activa", t3)
+    });
+    let cli2 = conectar_tcp(&a2.to_string(), 3_000)?;
+    let r_rev = ejecutar_sesion_secundaria(&bd_sec, cli2, "sec-mov", false, t3)?;
+    let _ = h2.join().map_err(|_| MIPVentaXError::Interno)??;
+    assert!(r_rev.cierre_remoto_aplicado);
+
+    let bd_chk = BaseDatos::abrir_archivo_con_reloj(
+        &ruta_prin,
+        &ClaveBaseDatos::desde_bytes([11; 32]),
+        &FixedClock::desde_epoch_ms(T0_MS + 3_000)?,
+    )?;
+    let entregas = leer_revocaciones_entregadas(&bd_chk)?;
+    assert_eq!(entregas.get("sec-mov").copied(), Some(t3.epoch_ms()));
+    let snap = construir_estado_snapshot(&bd_sec, Some(&loc_dos), false, None, None)?;
+    assert_eq!(snap.aviso, AvisoSync::Revocado);
+    Ok(())
+}
+

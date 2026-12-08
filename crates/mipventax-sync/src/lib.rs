@@ -50,8 +50,8 @@ pub use sesion::{
     atender_sesion_principal, construir_estado_snapshot, ejecutar_sesion_secundaria,
     emitir_lista_revocados, gracia_licencia_vigente, guardar_config_sync,
     guardar_emparejamiento_desde_qr, guardar_secreto_vinculacion, leer_politica_conflicto,
-    leer_transporte_preferido, obtener_emparejamiento, obtener_o_crear_identidad,
-    obtener_o_crear_sala_relay, programar_cierre_remoto, registrar_error_sync,
-    registrar_token_qr_activo, EmparejamientoSecundaria, ResultadoCicloSync,
+    leer_revocaciones_entregadas, leer_transporte_preferido, obtener_emparejamiento,
+    obtener_o_crear_identidad, obtener_o_crear_sala_relay, programar_cierre_remoto,
+    registrar_error_sync, registrar_token_qr_activo, EmparejamientoSecundaria, ResultadoCicloSync,
     CLAVE_IDENTIDAD_SEMILLA_HEX, GRACIA_OFFLINE_SECUNDARIA_MS,
 };

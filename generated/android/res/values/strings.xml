@@ -36,8 +36,14 @@
     <string name="cliente_telefono_ejemplo">Ej. +53 51234567</string>
     <string name="empleados_estado_activo">Activo</string>
     <string name="empleados_estado_revocado">Revocado</string>
+    <string name="empleados_invitar_qr_descripcion">Elige el local y muestra o copia este código QR efímero (15 min) para vincular la caja secundaria sin cables.</string>
+    <string name="empleados_invitar_qr_titulo">Invitar empleado por código QR</string>
+    <string name="empleados_reenviar_cierre">Reenviar cierre remoto</string>
+    <string name="empleados_registro_manual_titulo">Registro manual de dispositivo</string>
     <string name="empleados_requiere_multi_descripcion">Ahora operas en un solo dispositivo. Puedes migrar a varios dispositivos sin perder ningún dato.</string>
     <string name="empleados_requiere_multi_titulo">Activa el modo varios dispositivos</string>
+    <string name="empleados_revocacion_confirmada">Bloqueo confirmado en sync</string>
+    <string name="empleados_revocacion_pendiente">Pendiente del próximo sync</string>
     <string name="empleados_subtitulo">Vincula dispositivos secundarios, asigna su local y revoca el acceso cuando sea necesario.</string>
     <string name="empleados_vacio_descripcion">Vincula el teléfono o equipo de un empleado y asígnale su local para comenzar.</string>
     <string name="empleados_vacio_titulo">Sin dispositivos secundarios vinculados</string>
@@ -134,6 +140,7 @@
     <string name="revincular_advertencia">Cambiar el rol de este dispositivo requiere una re-vinculación explícita (no necesita reinstalar la app).</string>
     <string name="rol_principal">Principal (dueño)</string>
     <string name="rol_secundaria">Secundaria (empleado)</string>
+    <string name="solo_lectura_secundaria">Solo lectura en dispositivo secundario. Únicamente el dispositivo principal puede modificar estos datos.</string>
     <string name="sync_accion_confirmar_cierre">Confirmar cierre</string>
     <string name="sync_accion_descubrir">Buscar principal en red</string>
     <string name="sync_accion_detener_servidor">Detener receptor</string>

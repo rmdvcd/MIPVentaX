@@ -36,8 +36,8 @@ use mipventax_respaldo::{
 use mipventax_sync::{
     atender_sesion_principal, conectar_tcp, conectar_via_relay, construir_estado_snapshot,
     descubrir_principales_lan, detectar_ip_local_probable, ejecutar_sesion_secundaria,
-    guardar_config_sync, guardar_emparejamiento_desde_qr, leer_transporte_preferido,
-    listar_conflictos, obtener_emparejamiento, obtener_o_crear_identidad,
+    guardar_config_sync, guardar_emparejamiento_desde_qr, leer_revocaciones_entregadas,
+    leer_transporte_preferido, listar_conflictos, obtener_emparejamiento, obtener_o_crear_identidad,
     obtener_o_crear_sala_relay, preparar_config_hotspot, programar_cierre_remoto,
     registrar_edicion_local_mutable, registrar_error_sync, registrar_token_qr_activo,
     resolver_conflicto, responder_si_consulta, AnuncioPrincipal, AvisoSync, BandejaComandos,
@@ -880,7 +880,8 @@ impl MIPVentaXCore {
             })?;
             let nombres = st.cargar_nombres_vinculacion()?;
             let locales = st.mapa_nombres_locales()?;
-            Ok(vinculacion_a_dto(&vinc, &nombres, &locales))
+            let conf = leer_revocaciones_entregadas(&st.bd)?;
+            Ok(vinculacion_a_dto(&vinc, &nombres, &locales, &conf))
         })
         .await
     }
@@ -904,9 +905,10 @@ impl MIPVentaXCore {
             };
             let nombres = st.cargar_nombres_vinculacion()?;
             let locales = st.mapa_nombres_locales()?;
+            let conf = leer_revocaciones_entregadas(&st.bd)?;
             Ok(lista
                 .iter()
-                .map(|v| vinculacion_a_dto(v, &nombres, &locales))
+                .map(|v| vinculacion_a_dto(v, &nombres, &locales, &conf))
                 .collect())
         })
         .await
@@ -950,7 +952,8 @@ impl MIPVentaXCore {
             })?;
             let nombres = st.cargar_nombres_vinculacion()?;
             let locales = st.mapa_nombres_locales()?;
-            Ok(vinculacion_a_dto(&actualizada, &nombres, &locales))
+            let conf = leer_revocaciones_entregadas(&st.bd)?;
+            Ok(vinculacion_a_dto(&actualizada, &nombres, &locales, &conf))
         })
         .await
     }
@@ -967,12 +970,12 @@ impl MIPVentaXCore {
             let disp_id = DispositivoId::parsear(dispositivo_id)?;
             let ahora = st.reloj.como_clock().ahora();
             st.bd.sync().revocar_vinculacion(&loc_id, &disp_id, ahora)?;
-            let _ = programar_cierre_remoto(
+            programar_cierre_remoto(
                 &st.bd,
                 disp_id.as_str(),
                 "Acceso revocado por el dispositivo principal.",
                 true,
-            );
+            )?;
             let revocada = st
                 .bd
                 .sync()
@@ -996,7 +999,8 @@ impl MIPVentaXCore {
             })?;
             let nombres = st.cargar_nombres_vinculacion()?;
             let locales = st.mapa_nombres_locales()?;
-            Ok(vinculacion_a_dto(&revocada, &nombres, &locales))
+            let conf = leer_revocaciones_entregadas(&st.bd)?;
+            Ok(vinculacion_a_dto(&revocada, &nombres, &locales, &conf))
         })
         .await
     }
@@ -2436,10 +2440,38 @@ impl MIPVentaXCore {
                 Ok(res) => {
                     if res.cierre_remoto_aplicado {
                         st.acceso_revocado_en = Some(ahora);
+                        st.rol_persistido = true;
+                        st.persistir_estado_dispositivo()?;
+                        let ent_id = EntidadId::nuevo();
+                        let _ = st.registrar_auditoria_si_hay_local(
+                            "dispositivo",
+                            &ent_id,
+                            AccionAuditoria::Revocar,
+                            Some("{\"acceso_revocado\":false}"),
+                            Some("{\"acceso_revocado\":true,\"origen\":\"sync_cierre_remoto\"}"),
+                            None,
+                        );
                     } else if let Ok(loc_act) = LocalId::parsear(res.local_id.clone()) {
+                        let previo = st.local_asignado_id().cloned();
                         st.contexto = ContextoDispositivo::Secundaria {
-                            local_asignado: loc_act,
+                            local_asignado: loc_act.clone(),
                         };
+                        if previo.as_ref() != Some(&loc_act) {
+                            st.rol_persistido = true;
+                            st.persistir_estado_dispositivo()?;
+                            let ent_id = EntidadId::nuevo();
+                            let prev_id = previo.map(|p| p.as_str().to_owned());
+                            let antes = prev_id.map(|s| format!("{{\"local_id\":\"{s}\"}}"));
+                            let despues = format!("{{\"local_id\":\"{}\"}}", loc_act.as_str());
+                            let _ = st.registrar_auditoria_si_hay_local(
+                                "dispositivo",
+                                &ent_id,
+                                AccionAuditoria::Actualizar,
+                                antes.as_deref(),
+                                Some(&despues),
+                                None,
+                            );
+                        }
                     }
                     Ok(resultado_sync_a_dto(&res))
                 }
@@ -2530,12 +2562,13 @@ impl MIPVentaXCore {
         .await
     }
 
-    /// Lista conflictos de entidades mutables (`SYN-13`, `MOD-14`).
+    /// Lista conflictos de entidades mutables (**solo `Principal`**, `SYN-13`, `MOD-14`, `USR-04`).
     pub async fn listar_conflictos_sync(
         &self,
         solo_pendientes: bool,
     ) -> FfiResult<Vec<ConflictoSyncDto>> {
         self.con_estado(move |st| {
+            st.contexto.exigir_principal()?;
             let lista = listar_conflictos(&st.bd, solo_pendientes)?;
             Ok(lista.iter().map(conflicto_a_dto).collect())
         })
@@ -2659,6 +2692,7 @@ fn vinculacion_a_dto(
     v: &Vinculacion,
     nombres: &BTreeMap<String, String>,
     locales: &BTreeMap<String, String>,
+    confirmadas: &BTreeMap<String, i64>,
 ) -> VinculacionDto {
     let disp = v.dispositivo_id().as_str().to_owned();
     let loc_id = v.local_id().as_str().to_owned();
@@ -2666,6 +2700,8 @@ fn vinculacion_a_dto(
     let nombre_empleado = nom_ref.unwrap_or_else(|| disp.clone());
     let loc_ref = locales.get(&loc_id).cloned();
     let local_nombre = loc_ref.unwrap_or_else(|| loc_id.clone());
+    let revocada_en_ms = v.revocada_en().map(Instante::epoch_ms);
+    let revocacion_confirmada_en_ms = revocada_en_ms.and_then(|_| confirmadas.get(&disp).copied());
     VinculacionDto {
         id: v.id().as_str().to_owned(),
         rol: convertir_rol_a_dto(v.rol()),
@@ -2675,7 +2711,8 @@ fn vinculacion_a_dto(
         dispositivo_id: disp,
         clave_publica_hex: v.clave_publica_hex().to_owned(),
         creado_en_ms: v.creado_en().epoch_ms(),
-        revocada_en_ms: v.revocada_en().map(Instante::epoch_ms),
+        revocada_en_ms,
+        revocacion_confirmada_en_ms,
         activa: v.esta_activa(),
     }
 }

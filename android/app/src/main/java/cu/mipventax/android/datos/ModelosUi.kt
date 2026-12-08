@@ -71,6 +71,7 @@ data class VinculacionUi(
     val clavePublicaHex: String,
     val creadoEnMs: Long,
     val revocadaEnMs: Long?,
+    val revocacionConfirmadaEnMs: Long? = null,
     val activa: Boolean,
 )
 

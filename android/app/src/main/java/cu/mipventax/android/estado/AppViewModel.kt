@@ -211,7 +211,11 @@ class AppViewModel(
         }
         val estadoSync = runCatching { puente.estadoSync() }.getOrDefault(EstadoSyncUi())
         val bandejaSync = runCatching { puente.listarBandejaSync(null, null) }.getOrDefault(emptyList())
-        val conflictosSync = runCatching { puente.listarConflictosSync(true) }.getOrDefault(emptyList())
+        val conflictosSync = if (st.info?.rol == RolUi.PRINCIPAL) {
+            runCatching { puente.listarConflictosSync(true) }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
         val locId = st.localOperativoId
         if (locId == null || st.accesoRevocado) {
             _estado.update {
@@ -914,6 +918,20 @@ class AppViewModel(
             puente.confirmarCierreTurno(localId, turnoId, autor)
             cargarTodoSuspend()
             notificar(NivelToast.EXITO, "Turno cerrado", "Confirmación encolada para la secundaria.")
+        }
+
+    fun reenviarCierreRemoto(dispositivoId: String, nombreEmpleado: String) =
+        lanzarConError("Error al reenviar cierre") {
+            puente.enviarCierreRemoto(
+                dispositivoId,
+                "Acceso revocado por el dispositivo principal.",
+                true,
+            )
+            notificar(
+                NivelToast.INFO,
+                "Cierre remoto reprogramado",
+                "Se entregará a $nombreEmpleado en su próxima conexión.",
+            )
         }
 
     private fun lanzarConError(contexto: String? = null, bloque: suspend () -> Unit) {

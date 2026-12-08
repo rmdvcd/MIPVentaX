@@ -392,7 +392,7 @@ public struct PantallaLocales: View {
     }
 }
 
-// MARK: - UI-11 / USR-02 / USR-05 / USR-06 / USR-07: Empleados y secundarias (solo Principal)
+// MARK: - MOD-21 / UI-11 / USR-02..07 / SEC-11: Empleados y secundarias (solo Principal)
 
 public struct PantallaEmpleados: View {
     @Environment(\.colorScheme) private var colorScheme
@@ -402,7 +402,10 @@ public struct PantallaEmpleados: View {
     @State private var dispositivoId = ""
     @State private var clavePublicaHex = ""
     @State private var localSeleccionadoId = ""
-    @State private var mostrarRevocadas = true
+    @State private var localQrId = ""
+    @State private var filtroLocalId = ""
+    @State private var busqueda = ""
+    @State private var filtroEstado = "todas"
     @State private var reasignandoId: String?
     @State private var confirmRevocarId: String?
 
@@ -414,8 +417,34 @@ public struct PantallaEmpleados: View {
         estado.locales.filter(\.activo)
     }
 
+    private var totalActivas: Int {
+        estado.vinculaciones.filter(\.activa).count
+    }
+
+    private var totalRevocadas: Int {
+        estado.vinculaciones.filter { !$0.activa }.count
+    }
+
+    private var totalRevPendientes: Int {
+        estado.vinculaciones.filter { !$0.activa && $0.revocacionConfirmadaEnMs == nil }.count
+    }
+
     private var listaFiltrada: [VinculacionUi] {
-        mostrarRevocadas ? estado.vinculaciones : estado.vinculaciones.filter(\.activa)
+        let q = busqueda.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return estado.vinculaciones.filter { vinc in
+            let okEstado: Bool
+            switch filtroEstado {
+            case "activas": okEstado = vinc.activa
+            case "revocadas": okEstado = !vinc.activa
+            default: okEstado = true
+            }
+            let okLocal = filtroLocalId.isEmpty || vinc.localId == filtroLocalId
+            let okTexto = q.isEmpty
+                || vinc.nombreEmpleado.lowercased().contains(q)
+                || vinc.dispositivoId.lowercased().contains(q)
+                || vinc.localNombre.lowercased().contains(q)
+            return okEstado && okLocal && okTexto
+        }
     }
 
     public var body: some View {
@@ -447,79 +476,10 @@ public struct PantallaEmpleados: View {
                         .accessibilityIdentifier("btn-migrar-multi")
                     }
                 } else {
-                    TarjetaSeccion(
-                        titulo: Textos.t("accion_vincular_dispositivo"),
-                        subtitulo: "Restringe la caja secundaria a un local activo."
-                    ) {
-                        CampoTextoEstilizado(
-                            "Nombre del empleado",
-                            placeholder: "Ej. Ana López (Caja 1)",
-                            texto: $nombreEmpleado,
-                            identificador: "emp-nombre"
-                        )
-                        CampoTextoEstilizado(
-                            "ID del dispositivo",
-                            placeholder: "Ej. ios-ana-01",
-                            texto: $dispositivoId,
-                            identificador: "emp-disp"
-                        )
-                        CampoTextoEstilizado(
-                            "Clave pública (64 hex, opcional)",
-                            placeholder: "Vacío = generar huella provisional",
-                            texto: $clavePublicaHex
-                        )
-                        if !localesActivos.isEmpty {
-                            Text("Local asignado")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(paleta.textoSecundario)
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: MIPVentaXEspaciado.xs) {
-                                    ForEach(localesActivos) { loc in
-                                        let activoId = localSeleccionadoId.isEmpty
-                                            ? (localesActivos.first?.id ?? "")
-                                            : localSeleccionadoId
-                                        ChipFiltro(loc.nombre, seleccionado: activoId == loc.id) {
-                                            localSeleccionadoId = loc.id
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        BotonPrimario(
-                            Textos.t("accion_vincular_dispositivo"),
-                            icono: "plus.circle.fill",
-                            cargando: estado.mutando,
-                            deshabilitado: localesActivos.isEmpty
-                        ) {
-                            let destino = localSeleccionadoId.isEmpty
-                                ? (localesActivos.first?.id ?? "")
-                                : localSeleccionadoId
-                            Task {
-                                let ok = await estado.vincularSecundaria(
-                                    nombreEmpleado: nombreEmpleado,
-                                    localId: destino,
-                                    dispositivoId: dispositivoId,
-                                    clavePublicaHex: clavePublicaHex.isEmpty ? nil : clavePublicaHex
-                                )
-                                if ok {
-                                    nombreEmpleado = ""
-                                    dispositivoId = ""
-                                    clavePublicaHex = ""
-                                }
-                            }
-                        }
-                        .accessibilityIdentifier("btn-vincular-empleado")
-                    }
-
-                    HStack(spacing: MIPVentaXEspaciado.xs) {
-                        ChipFiltro("Todas (\(estado.vinculaciones.count))", seleccionado: mostrarRevocadas) {
-                            mostrarRevocadas = true
-                        }
-                        let activasCount = estado.vinculaciones.filter(\.activa).count
-                        ChipFiltro("Activas (\(activasCount))", seleccionado: !mostrarRevocadas) {
-                            mostrarRevocadas = false
-                        }
-                    }
+                    resumenEstados
+                    tarjetaInvitarQr(paleta: paleta)
+                    tarjetaRegistroManual(paleta: paleta)
+                    controlesFiltro
 
                     if listaFiltrada.isEmpty {
                         VistaEstadoVacio(
@@ -542,8 +502,190 @@ public struct PantallaEmpleados: View {
         .background(paleta.fondo)
         .navigationTitle(Textos.t("nav_empleados"))
         .onAppear {
-            if localSeleccionadoId.isEmpty, let primero = localesActivos.first {
-                localSeleccionadoId = primero.id
+            if let primero = localesActivos.first {
+                if localSeleccionadoId.isEmpty { localSeleccionadoId = primero.id }
+                if localQrId.isEmpty { localQrId = primero.id }
+            }
+        }
+    }
+
+    private var resumenEstados: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: MIPVentaXEspaciado.xs) {
+                InsigniaEstado("\(totalActivas) activa(s)", tono: .exito)
+                if totalRevocadas > 0 {
+                    InsigniaEstado("\(totalRevocadas) revocada(s)", tono: .error)
+                }
+                if totalRevPendientes > 0 {
+                    InsigniaEstado("\(totalRevPendientes) pendiente(s) de sync", tono: .advertencia)
+                        .accessibilityIdentifier("badge-rev-pendientes")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func tarjetaInvitarQr(paleta: MIPVentaXPaleta) -> some View {
+        TarjetaSeccion(
+            titulo: Textos.t("empleados_invitar_qr_titulo"),
+            subtitulo: Textos.t("empleados_invitar_qr_descripcion")
+        ) {
+            if !localesActivos.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: MIPVentaXEspaciado.xs) {
+                        ForEach(localesActivos) { loc in
+                            let activoId = localQrId.isEmpty ? (localesActivos.first?.id ?? "") : localQrId
+                            ChipFiltro(loc.nombre, seleccionado: activoId == loc.id) {
+                                localQrId = loc.id
+                            }
+                        }
+                    }
+                }
+            }
+            HStack(spacing: MIPVentaXEspaciado.xs) {
+                BotonPrimario(
+                    Textos.t("sync_accion_generar_qr"),
+                    icono: "qrcode",
+                    cargando: estado.mutando,
+                    deshabilitado: localesActivos.isEmpty
+                ) {
+                    let destino = localQrId.isEmpty ? (localesActivos.first?.id ?? "") : localQrId
+                    guard !destino.isEmpty else { return }
+                    Task { _ = await estado.generarQrVinculacion(localId: destino) }
+                }
+                .accessibilityIdentifier("btn-generar-qr-empleado")
+
+                BotonSecundario(Textos.t("nav_sincronizacion"), icono: "arrow.triangle.2.circlepath") {
+                    estado.navegar(a: .sincronizacion)
+                }
+                .accessibilityIdentifier("btn-emp-ir-sync")
+            }
+
+            if let qr = estado.qrSync {
+                HStack {
+                    Spacer()
+                    MatrizQrView(contenido: qr.qrTexto, lado: 152)
+                    Spacer()
+                }
+                Text(
+                    "\(qr.localNombre) · Token \(qr.tokenResumen) · "
+                        + "Expira: \(FormatoCup.formatearFechaHora(epochMs: qr.expiraEnMs))"
+                )
+                .font(.caption)
+                .foregroundStyle(paleta.textoSecundario)
+                .accessibilityIdentifier("txt-emp-qr-info")
+
+                Text(qr.qrTexto)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(paleta.textoSecundario)
+                    .lineLimit(2)
+                    .textSelection(.enabled)
+            }
+        }
+        .accessibilityIdentifier("card-invitar-qr-empleado")
+    }
+
+    @ViewBuilder
+    private func tarjetaRegistroManual(paleta: MIPVentaXPaleta) -> some View {
+        TarjetaSeccion(
+            titulo: Textos.t("empleados_registro_manual_titulo"),
+            subtitulo: "Restringe la caja secundaria a un local activo."
+        ) {
+            CampoTextoEstilizado(
+                "Nombre del empleado",
+                placeholder: "Ej. Ana López (Caja 1)",
+                texto: $nombreEmpleado,
+                identificador: "emp-nombre"
+            )
+            CampoTextoEstilizado(
+                "ID del dispositivo",
+                placeholder: "Ej. ios-ana-01",
+                texto: $dispositivoId,
+                identificador: "emp-disp"
+            )
+            CampoTextoEstilizado(
+                "Clave pública (64 hex, opcional)",
+                placeholder: "Vacío = generar huella provisional",
+                texto: $clavePublicaHex
+            )
+            if !localesActivos.isEmpty {
+                Text("Local asignado")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(paleta.textoSecundario)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: MIPVentaXEspaciado.xs) {
+                        ForEach(localesActivos) { loc in
+                            let activoId = localSeleccionadoId.isEmpty
+                                ? (localesActivos.first?.id ?? "")
+                                : localSeleccionadoId
+                            ChipFiltro(loc.nombre, seleccionado: activoId == loc.id) {
+                                localSeleccionadoId = loc.id
+                            }
+                        }
+                    }
+                }
+            }
+            BotonPrimario(
+                Textos.t("accion_vincular_dispositivo"),
+                icono: "plus.circle.fill",
+                cargando: estado.mutando,
+                deshabilitado: localesActivos.isEmpty
+            ) {
+                let destino = localSeleccionadoId.isEmpty
+                    ? (localesActivos.first?.id ?? "")
+                    : localSeleccionadoId
+                Task {
+                    let ok = await estado.vincularSecundaria(
+                        nombreEmpleado: nombreEmpleado,
+                        localId: destino,
+                        dispositivoId: dispositivoId,
+                        clavePublicaHex: clavePublicaHex.isEmpty ? nil : clavePublicaHex
+                    )
+                    if ok {
+                        nombreEmpleado = ""
+                        dispositivoId = ""
+                        clavePublicaHex = ""
+                    }
+                }
+            }
+            .accessibilityIdentifier("btn-vincular-empleado")
+        }
+    }
+
+    private var controlesFiltro: some View {
+        VStack(alignment: .leading, spacing: MIPVentaXEspaciado.xs) {
+            CampoTextoEstilizado(
+                "Buscar",
+                placeholder: "Empleado, dispositivo o local…",
+                texto: $busqueda,
+                identificador: "emp-buscar"
+            )
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: MIPVentaXEspaciado.xs) {
+                    ChipFiltro("Todas (\(estado.vinculaciones.count))", seleccionado: filtroEstado == "todas") {
+                        filtroEstado = "todas"
+                    }
+                    ChipFiltro("Activas (\(totalActivas))", seleccionado: filtroEstado == "activas") {
+                        filtroEstado = "activas"
+                    }
+                    ChipFiltro("Revocadas (\(totalRevocadas))", seleccionado: filtroEstado == "revocadas") {
+                        filtroEstado = "revocadas"
+                    }
+                }
+            }
+            if estado.locales.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: MIPVentaXEspaciado.xs) {
+                        ChipFiltro(Textos.t("local_todos"), seleccionado: filtroLocalId.isEmpty) {
+                            filtroLocalId = ""
+                        }
+                        ForEach(estado.locales) { loc in
+                            ChipFiltro(loc.nombre, seleccionado: filtroLocalId == loc.id) {
+                                filtroLocalId = loc.id
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -566,56 +708,78 @@ public struct PantallaEmpleados: View {
                     tono: vinc.activa ? .exito : .error
                 )
             }
-            Text("Vinculado: \(FormatoCup.formatearFecha(epochMs: vinc.creadoEnMs))")
+            let textoRevFecha = vinc.revocadaEnMs.map {
+                " · Revocado: \(FormatoCup.formatearFecha(epochMs: $0))"
+            } ?? ""
+            Text("Vinculado: \(FormatoCup.formatearFecha(epochMs: vinc.creadoEnMs))\(textoRevFecha)")
                 .font(.caption2)
                 .foregroundStyle(paleta.textoSecundario)
 
-            if vinc.activa {
-                if reasignandoId == vinc.dispositivoId {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: MIPVentaXEspaciado.xs) {
-                            ForEach(localesActivos) { loc in
-                                BotonSecundario(loc.nombre) {
-                                    Task {
-                                        _ = await estado.reasignarLocalSecundaria(
-                                            dispositivoId: vinc.dispositivoId,
-                                            nuevoLocalId: loc.id
-                                        )
-                                        reasignandoId = nil
-                                    }
-                                }
-                            }
-                            BotonSecundario(Textos.t("accion_cancelar")) {
-                                reasignandoId = nil
-                            }
+            if !vinc.activa {
+                if let confMs = vinc.revocacionConfirmadaEnMs {
+                    Text("\(Textos.t("empleados_revocacion_confirmada")) (\(FormatoCup.formatearFecha(epochMs: confMs)))")
+                        .font(.caption2)
+                        .foregroundStyle(paleta.textoSecundario)
+                        .accessibilityIdentifier("estado-rev-\(vinc.dispositivoId)")
+                } else {
+                    Text(Textos.t("empleados_revocacion_pendiente"))
+                        .font(.caption2)
+                        .foregroundStyle(paleta.error)
+                        .accessibilityIdentifier("estado-rev-\(vinc.dispositivoId)")
+                    BotonSecundario(Textos.t("empleados_reenviar_cierre"), icono: "lock.rotation") {
+                        Task {
+                            _ = await estado.reenviarCierreRemoto(
+                                dispositivoId: vinc.dispositivoId,
+                                nombreEmpleado: vinc.nombreEmpleado
+                            )
                         }
                     }
-                } else if confirmRevocarId == vinc.dispositivoId {
+                    .accessibilityIdentifier("btn-reenviar-cierre-\(vinc.dispositivoId)")
+                }
+            } else if reasignandoId == vinc.dispositivoId {
+                ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: MIPVentaXEspaciado.xs) {
-                        BotonSecundario(Textos.t("accion_revocar_acceso"), tono: .error) {
-                            Task {
-                                _ = await estado.revocarSecundaria(
-                                    localId: vinc.localId,
-                                    dispositivoId: vinc.dispositivoId,
-                                    nombreEmpleado: vinc.nombreEmpleado
-                                )
-                                confirmRevocarId = nil
+                        ForEach(localesActivos) { loc in
+                            BotonSecundario(loc.nombre) {
+                                Task {
+                                    _ = await estado.reasignarLocalSecundaria(
+                                        dispositivoId: vinc.dispositivoId,
+                                        nuevoLocalId: loc.id
+                                    )
+                                    reasignandoId = nil
+                                }
                             }
                         }
                         BotonSecundario(Textos.t("accion_cancelar")) {
+                            reasignandoId = nil
+                        }
+                    }
+                }
+            } else if confirmRevocarId == vinc.dispositivoId {
+                HStack(spacing: MIPVentaXEspaciado.xs) {
+                    BotonSecundario(Textos.t("accion_revocar_acceso"), tono: .error) {
+                        Task {
+                            _ = await estado.revocarSecundaria(
+                                localId: vinc.localId,
+                                dispositivoId: vinc.dispositivoId,
+                                nombreEmpleado: vinc.nombreEmpleado
+                            )
                             confirmRevocarId = nil
                         }
                     }
-                } else {
-                    HStack(spacing: MIPVentaXEspaciado.xs) {
-                        if localesActivos.count > 1 {
-                            BotonSecundario(Textos.t("accion_reasignar_local")) {
-                                reasignandoId = vinc.dispositivoId
-                            }
+                    BotonSecundario(Textos.t("accion_cancelar")) {
+                        confirmRevocarId = nil
+                    }
+                }
+            } else {
+                HStack(spacing: MIPVentaXEspaciado.xs) {
+                    if localesActivos.count > 1 {
+                        BotonSecundario(Textos.t("accion_reasignar_local")) {
+                            reasignandoId = vinc.dispositivoId
                         }
-                        BotonSecundario(Textos.t("accion_revocar_acceso"), tono: .error) {
-                            confirmRevocarId = vinc.dispositivoId
-                        }
+                    }
+                    BotonSecundario(Textos.t("accion_revocar_acceso"), tono: .error) {
+                        confirmRevocarId = vinc.dispositivoId
                     }
                 }
             }

@@ -7,8 +7,8 @@ use mipventax_ffi::{
     AbrirTurnoEntrada, CerrarTurnoEntrada, ConfigCoreDto, CrearClienteEntrada, CrearInsumoEntrada,
     CrearProductoEntrada, CrearServicioEntrada, DenominacionConteoDto, DestinoRaizDto,
     EstadoLicenciaDto, EstadoTurnoDto, LineaVentaEntrada, LocalActivoDto, MIPVentaXCore,
-    MetodoPagoDto, ModoUsoDto, PerfilDto, RegistrarVentaEntrada, RevincularEntrada, RolDto,
-    VincularSecundariaEntrada,
+    MetodoPagoDto, ModoUsoDto, PerfilDto, RegistrarVentaEntrada, ResolucionConflictoDto,
+    RevincularEntrada, RolDto, VincularSecundariaEntrada,
 };
 
 fn config_memoria(clave_hex: String, epoch_ms: i64) -> ConfigCoreDto {
@@ -1050,12 +1050,15 @@ async fn sincronizacion_tcp_e2e_qr_copia_venta_turno_y_cierre_remoto() {
     // Principal revoca secundaria → próxima sync entrega `CierreRemoto` y bloquea (`SYN-11`).
     let vincs = principal.listar_vinculaciones(None, true).await.unwrap();
     assert_eq!(vincs.len(), 1);
-    let _ = principal
+    let rev_dto = principal
         .revocar_secundaria(loc_a.id.clone(), vincs[0].dispositivo_id.clone())
         .await
         .unwrap();
+    assert!(rev_dto.revocacion_confirmada_en_ms.is_none());
     let r4 = secundaria.sincronizar_ahora(None, false).await.unwrap();
     assert!(r4.cierre_remoto_aplicado);
+    let todas_v = principal.listar_vinculaciones(None, false).await.unwrap();
+    assert!(todas_v[0].revocacion_confirmada_en_ms.is_some());
     let err = secundaria
         .listar_productos(loc_a.id, true)
         .await
@@ -1065,4 +1068,226 @@ async fn sincronizacion_tcp_e2e_qr_copia_venta_turno_y_cierre_remoto() {
     let _ = principal.detener_servidor_sync().await.unwrap();
     let _ = principal.close();
     let _ = secundaria.close();
+}
+
+/// `test:USR-03`, `test:USR-04`, `test:USR-06`, `test:USR-07`, `test:SEC-11` (`FAS-12`).
+///
+/// Verifica la matriz completa de permisos FFI (`Principal` vs `Secundaria`), la reasignación
+/// de local con `CopiaBaseSync` automática y la persistencia en `SQLCipher` tras reinicio.
+#[tokio::test]
+async fn fas_12_permisos_sync_reasignacion_y_persistencia_revocacion() {
+    let dir = tempfile::tempdir().unwrap();
+    let ruta_sec = dir.path().join("secundaria_fas12.db");
+    let ruta_sec_s = ruta_sec.to_string_lossy().to_string();
+    let t0 = 1_796_601_600_000_i64;
+    let clave_p = generar_clave_bd_hex().unwrap();
+    let clave_s = generar_clave_bd_hex().unwrap();
+
+    let mut cfg_p = config_memoria(clave_p, t0);
+    cfg_p.device_id = "disp-prin-fas12".to_owned();
+    let principal = MIPVentaXCore::new(cfg_p).unwrap();
+    let _ = principal.iniciar_trial().await.unwrap();
+    let _ = principal.migrar_a_multiusuario().await.unwrap();
+    let loc_norte = principal
+        .crear_local("Norte".to_owned(), None)
+        .await
+        .unwrap();
+    let loc_sur = principal.crear_local("Sur".to_owned(), None).await.unwrap();
+    let prod_norte = principal
+        .crear_producto(CrearProductoEntrada {
+            local_id: loc_norte.id.clone(),
+            categoria: "Bebidas".to_owned(),
+            nombre: "Malta".to_owned(),
+            codigo_barras: None,
+            precio_costo_centavos: 10_000,
+            precio_venta_centavos: 18_000,
+            cantidad_milesimas: 10_000,
+        })
+        .await
+        .unwrap()
+        .producto;
+    let _ = principal
+        .crear_producto(CrearProductoEntrada {
+            local_id: loc_sur.id.clone(),
+            categoria: "Bebidas".to_owned(),
+            nombre: "Jugo".to_owned(),
+            codigo_barras: None,
+            precio_costo_centavos: 8_000,
+            precio_venta_centavos: 15_000,
+            cantidad_milesimas: 6_000,
+        })
+        .await
+        .unwrap();
+
+    let _ = principal.iniciar_servidor_sync(0, 0).await.unwrap();
+    let qr = principal
+        .generar_qr_vinculacion(loc_norte.id.clone(), 900)
+        .await
+        .unwrap();
+
+    let abrir_sec = || {
+        MIPVentaXCore::new(ConfigCoreDto {
+            ruta_bd: Some(ruta_sec_s.clone()),
+            clave_bd_hex: clave_s.clone(),
+            rol: RolDto::Principal,
+            modo_uso: ModoUsoDto::MonoUsuario,
+            local_asignado_id: None,
+            device_id: "disp-sec-fas12".to_owned(),
+            directorio_trust_json: None,
+            epoch_ms_fijo: Some(t0),
+        })
+        .unwrap()
+    };
+
+    let sec = abrir_sec();
+    let _ = sec
+        .vincular_con_qr(qr.qr_texto, Some("Carlos".to_owned()))
+        .await
+        .unwrap();
+    let r_init = sec.sincronizar_ahora(None, true).await.unwrap();
+    assert!(r_init.copia_base_aplicada);
+
+    // USR-04: todas las operaciones exclusivas de Principal fallan con `MVX-ROL-001`.
+    let denegados = [
+        sec.migrar_a_multiusuario().await.unwrap_err().code(),
+        sec.crear_local("Ilegal".to_owned(), None)
+            .await
+            .unwrap_err()
+            .code(),
+        sec.editar_local(loc_norte.id.clone(), "X".to_owned(), None)
+            .await
+            .unwrap_err()
+            .code(),
+        sec.desactivar_local(loc_norte.id.clone())
+            .await
+            .unwrap_err()
+            .code(),
+        sec.consolidado(0, t0).await.unwrap_err().code(),
+        sec.cambiar_precio_producto(loc_norte.id.clone(), prod_norte.id.clone(), 20_000)
+            .await
+            .unwrap_err()
+            .code(),
+        sec.listar_vinculaciones(None, false)
+            .await
+            .unwrap_err()
+            .code(),
+        sec.vincular_secundaria(VincularSecundariaEntrada {
+            nombre_empleado: "Otro".to_owned(),
+            local_id: loc_norte.id.clone(),
+            dispositivo_id: "otro-01".to_owned(),
+            clave_publica_hex: None,
+        })
+        .await
+        .unwrap_err()
+        .code(),
+        sec.reasignar_local_secundaria("disp-sec-fas12".to_owned(), loc_sur.id.clone())
+            .await
+            .unwrap_err()
+            .code(),
+        sec.revocar_secundaria(loc_norte.id.clone(), "disp-sec-fas12".to_owned())
+            .await
+            .unwrap_err()
+            .code(),
+        sec.guardar_tarjeta_cobro(
+            loc_norte.id.clone(),
+            "9205123456789012".to_owned(),
+            "No".to_owned(),
+        )
+        .await
+        .unwrap_err()
+        .code(),
+        sec.guardar_telefono_cobro(loc_norte.id.clone(), "+5351234567".to_owned(), "No".to_owned())
+            .await
+            .unwrap_err()
+            .code(),
+        sec.iniciar_trial().await.unwrap_err().code(),
+        sec.exportar_respaldo_bytes("x.mipventax".to_owned(), "ClaveSegura123!".to_owned())
+            .await
+            .unwrap_err()
+            .code(),
+        sec.iniciar_servidor_sync(0, 0).await.unwrap_err().code(),
+        sec.detener_servidor_sync().await.unwrap_err().code(),
+        sec.generar_qr_vinculacion(loc_norte.id.clone(), 60)
+            .await
+            .unwrap_err()
+            .code(),
+        sec.preparar_hotspot_sync(None).await.unwrap_err().code(),
+        sec.listar_conflictos_sync(true).await.unwrap_err().code(),
+        sec.resolver_conflicto_sync(
+            "conf-1".to_owned(),
+            ResolucionConflictoDto::ConservarPrincipal,
+            "Carlos".to_owned(),
+        )
+        .await
+        .unwrap_err()
+        .code(),
+        sec.enviar_cierre_remoto("disp-sec-fas12".to_owned(), "no".to_owned(), true)
+            .await
+            .unwrap_err()
+            .code(),
+        sec.confirmar_cierre_turno(loc_norte.id.clone(), "t-1".to_owned(), "Carlos".to_owned())
+            .await
+            .unwrap_err()
+            .code(),
+    ];
+    for cod in denegados {
+        assert_eq!(cod, "MVX-ROL-001");
+    }
+
+    // USR-06: Principal reasigna a `loc_sur` y próxima sync descarga copia sin forzarla.
+    let reasig = principal
+        .reasignar_local_secundaria("disp-sec-fas12".to_owned(), loc_sur.id.clone())
+        .await
+        .unwrap();
+    assert_eq!(reasig.local_id, loc_sur.id);
+    let r_mov = sec.sincronizar_ahora(None, false).await.unwrap();
+    assert!(r_mov.copia_base_aplicada);
+    assert_eq!(r_mov.local_id, loc_sur.id);
+    let _ = sec.close();
+
+    // Reabrir SQLCipher: el nuevo local `loc_sur` quedó persistido.
+    let sec2 = abrir_sec();
+    let locs2 = sec2.listar_locales(true).await.unwrap();
+    assert_eq!(locs2.len(), 1);
+    assert_eq!(locs2[0].id, loc_sur.id);
+    let prods_sur = sec2
+        .listar_productos(loc_sur.id.clone(), true)
+        .await
+        .unwrap();
+    assert_eq!(prods_sur.len(), 1);
+    assert_eq!(prods_sur[0].nombre, "Jugo");
+    let err_ajeno = sec2
+        .listar_productos(loc_norte.id.clone(), true)
+        .await
+        .unwrap_err();
+    assert_eq!(err_ajeno.code(), "MVX-LOC-004");
+
+    // USR-07 + SEC-11: Principal revoca → confirmada solo tras sync → persiste tras reinicio.
+    let rev = principal
+        .revocar_secundaria(loc_sur.id.clone(), "disp-sec-fas12".to_owned())
+        .await
+        .unwrap();
+    assert!(!rev.activa);
+    assert!(rev.revocacion_confirmada_en_ms.is_none());
+    let err_reasig = principal
+        .reasignar_local_secundaria("disp-sec-fas12".to_owned(), loc_norte.id.clone())
+        .await
+        .unwrap_err();
+    assert_eq!(err_reasig.code(), "MVX-ROL-003");
+
+    let r_rev = sec2.sincronizar_ahora(None, false).await.unwrap();
+    assert!(r_rev.cierre_remoto_aplicado);
+    let _ = sec2.close();
+
+    let lista_p = principal.listar_vinculaciones(None, false).await.unwrap();
+    assert!(lista_p[0].revocacion_confirmada_en_ms.is_some());
+
+    let sec3 = abrir_sec();
+    let info3 = sec3.info_nucleo().await.unwrap();
+    assert!(info3.acceso_revocado);
+    let err_bloq = sec3.listar_productos(loc_sur.id, true).await.unwrap_err();
+    assert_eq!(err_bloq.code(), "MVX-ROL-003");
+    let _ = sec3.close();
+    let _ = principal.detener_servidor_sync().await.unwrap();
+    let _ = principal.close();
 }

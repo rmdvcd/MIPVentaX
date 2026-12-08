@@ -249,6 +249,7 @@ public struct VinculacionUi: Sendable, Hashable, Identifiable {
     public let clavePublicaHex: String
     public let creadoEnMs: Int64
     public let revocadaEnMs: Int64?
+    public let revocacionConfirmadaEnMs: Int64?
     public let activa: Bool
 
     public init(
@@ -261,6 +262,7 @@ public struct VinculacionUi: Sendable, Hashable, Identifiable {
         clavePublicaHex: String,
         creadoEnMs: Int64,
         revocadaEnMs: Int64?,
+        revocacionConfirmadaEnMs: Int64? = nil,
         activa: Bool
     ) {
         self.id = id
@@ -272,6 +274,7 @@ public struct VinculacionUi: Sendable, Hashable, Identifiable {
         self.clavePublicaHex = clavePublicaHex
         self.creadoEnMs = creadoEnMs
         self.revocadaEnMs = revocadaEnMs
+        self.revocacionConfirmadaEnMs = revocacionConfirmadaEnMs
         self.activa = activa
     }
 }

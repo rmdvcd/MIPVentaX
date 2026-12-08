@@ -233,6 +233,49 @@ test.describe('MIPVentaX Desktop MVP (FAS-07)', () => {
     await expect(page.getByTestId('box-sync-hotspot')).toContainText('MIPVentaX-Cafeteria');
   });
 
+  test('FAS-12: MOD-21 invitar por QR, búsqueda, estado SEC-11 y solo lectura en Secundaria (USR-04)', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('nav-empleados').click();
+    await page.getByTestId('btn-migrar-multi').click();
+
+    // Invitar por código QR efímero directamente desde MOD-21
+    await expect(page.getByTestId('card-invitar-qr-empleado')).toBeVisible();
+    await page.getByTestId('btn-generar-qr-empleado').click();
+    await expect(page.getByTestId('box-emp-qr')).toBeVisible();
+
+    // Vincular, buscar y revocar verificando estado pendiente de sync (SEC-11)
+    await page.fill('#emp-nombre', 'Luis Pérez');
+    await page.fill('#emp-disp', 'ios-luis-02');
+    await page.getByTestId('btn-vincular-empleado').click();
+    await expect(page.getByTestId('fila-emp-ios-luis-02')).toBeVisible();
+
+    await page.getByTestId('input-buscar-empleado').fill('Luis');
+    await expect(page.getByTestId('fila-emp-ios-luis-02')).toBeVisible();
+    await page.getByTestId('input-buscar-empleado').fill('inexistente');
+    await expect(page.getByTestId('fila-emp-ios-luis-02')).toBeHidden();
+    await page.getByTestId('input-buscar-empleado').fill('');
+
+    await page.getByTestId('btn-revocar-ios-luis-02').click();
+    await page.getByTestId('btn-confirmar-revocar').click();
+    await expect(page.getByTestId('estado-rev-ios-luis-02')).toContainText('Pendiente del próximo sync');
+    await expect(page.getByTestId('badge-rev-pendientes')).toContainText('1 pendiente(s) de sync');
+    await page.getByTestId('btn-reenviar-cierre-ios-luis-02').click();
+
+    // USR-04: Secundaria en modo solo lectura en Perfil y Pago electrónico
+    await page.getByTestId('nav-ajustes').click();
+    await page.getByTestId('select-rol').selectOption('Secundaria');
+    await page.getByTestId('chk-confirmar-revincular').check();
+    await page.getByTestId('btn-aplicar-rol').click();
+
+    await page.getByTestId('nav-perfil').click();
+    await expect(page.locator('#pf-neg')).toBeDisabled();
+    await expect(page.getByTestId('btn-guardar-perfil')).toBeHidden();
+
+    await page.getByTestId('nav-pago-electronico').click();
+    await expect(page.getByTestId('form-guardar-tarjeta')).toBeHidden();
+    await expect(page.getByTestId('form-guardar-telefono')).toBeHidden();
+  });
+
   test('accesibilidad básica: objetivos táctiles >= 44px y sin overflow horizontal en 640px (zoom 200%)', async ({ page }) => {
     await page.goto('/');
 

@@ -1,22 +1,28 @@
 <script lang="ts">
-  // UI-11 / USR-02 / USR-05 / USR-06 / USR-07 — Gestión de empleados y dispositivos secundarios (solo Principal).
+  // MOD-21 / UI-11 / USR-02..07 / SEC-11 — Gestión de empleados y dispositivos secundarios (solo Principal).
   import { app } from '@/lib/estado.svelte';
   import { api } from '@/lib/ipc';
   import { t } from '@/lib/i18n';
-  import { formatearFecha } from '@/lib/formato';
-  import type { VinculacionDto } from '@/lib/tipos';
+  import { formatearFecha, formatearFechaHora } from '@/lib/formato';
+  import type { QrVinculacionDto, VinculacionDto } from '@/lib/tipos';
   import EstadoBanner from '@/componentes/EstadoBanner.svelte';
   import EstadoVacio from '@/componentes/EstadoVacio.svelte';
   import Icono from '@/componentes/Icono.svelte';
+  import QrLocal from '@/componentes/QrLocal.svelte';
 
   let nombreEmpleado = $state('');
   let dispositivoId = $state('');
   let localId = $state('');
   let clavePublicaHex = $state('');
+  let localQrId = $state('');
+  let qrInvitacion = $state<QrVinculacionDto | null>(null);
+  let generandoQr = $state(false);
+  let busqueda = $state('');
   let mostrarRevocadas = $state(true);
   let filtroLocalId = $state('');
   let guardando = $state(false);
   let migrando = $state(false);
+  let reenviandoId = $state<string | null>(null);
 
   let reasignando = $state<VinculacionDto | null>(null);
   let nuevoLocalId = $state('');
@@ -28,18 +34,33 @@
     if (!localId && localesActivos.length > 0) {
       localId = localesActivos[0].id;
     }
+    if (!localQrId && localesActivos.length > 0) {
+      localQrId = localesActivos[0].id;
+    }
   });
 
-  const listaFiltrada = $derived.by(() =>
-    app.vinculaciones.filter((v) => {
+  const listaFiltrada = $derived.by(() => {
+    const q = busqueda.trim().toLowerCase();
+    return app.vinculaciones.filter((v) => {
       if (!mostrarRevocadas && !v.activa) return false;
       if (filtroLocalId && v.local_id !== filtroLocalId) return false;
+      if (
+        q &&
+        !v.nombre_empleado.toLowerCase().includes(q) &&
+        !v.dispositivo_id.toLowerCase().includes(q) &&
+        !v.local_nombre.toLowerCase().includes(q)
+      ) {
+        return false;
+      }
       return true;
-    }),
-  );
+    });
+  });
 
   const totalActivas = $derived(app.vinculaciones.filter((v) => v.activa).length);
   const totalRevocadas = $derived(app.vinculaciones.filter((v) => !v.activa).length);
+  const totalRevPendientes = $derived(
+    app.vinculaciones.filter((v) => !v.activa && v.revocacion_confirmada_en_ms === null).length,
+  );
 
   async function migrarAMulti(): Promise<void> {
     migrando = true;
@@ -55,6 +76,33 @@
       app.notificarError(e);
     } finally {
       migrando = false;
+    }
+  }
+
+  async function generarQrInvitacion(): Promise<void> {
+    if (!localQrId) return;
+    generandoQr = true;
+    try {
+      qrInvitacion = await api.generarQrVinculacion(localQrId, 900);
+      app.notificar(
+        'exito',
+        'QR de invitación listo',
+        `Válido 15 min para ${qrInvitacion.local_nombre}.`,
+      );
+    } catch (err) {
+      app.notificarError(err);
+    } finally {
+      generandoQr = false;
+    }
+  }
+
+  async function copiarQrInvitacion(): Promise<void> {
+    if (!qrInvitacion) return;
+    try {
+      await navigator.clipboard.writeText(qrInvitacion.qr_texto);
+      app.notificar('exito', 'Código QR copiado', 'Pégalo en Sincronización del equipo secundario.');
+    } catch {
+      app.notificar('info', 'Copia manual', 'Selecciona y copia el texto MVXSYNC1 del recuadro.');
     }
   }
 
@@ -100,7 +148,7 @@
       app.notificar(
         'exito',
         'Local reasignado',
-        `${act.nombre_empleado} ahora opera en ${act.local_nombre}.`,
+        `${act.nombre_empleado} ahora opera en ${act.local_nombre}. Recibirá la copia cifrada del nuevo local al sincronizar.`,
       );
     } catch (err) {
       app.notificarError(err);
@@ -115,10 +163,30 @@
       app.notificar(
         'advertencia',
         'Acceso revocado',
-        `${v.nombre_empleado} (${v.dispositivo_id}) ya no podrá operar al sincronizar.`,
+        `${v.nombre_empleado} (${v.dispositivo_id}) recibió orden firmada de cierre remoto para el próximo sync.`,
       );
     } catch (err) {
       app.notificarError(err);
+    }
+  }
+
+  async function reenviarCierre(v: VinculacionDto): Promise<void> {
+    reenviandoId = v.dispositivo_id;
+    try {
+      await api.enviarCierreRemoto(
+        v.dispositivo_id,
+        'Acceso revocado por el dispositivo principal.',
+        true,
+      );
+      app.notificar(
+        'info',
+        'Cierre remoto reprogramado',
+        `Se entregará a ${v.nombre_empleado} en su próxima conexión.`,
+      );
+    } catch (err) {
+      app.notificarError(err);
+    } finally {
+      reenviandoId = null;
     }
   }
 </script>
@@ -130,10 +198,15 @@
       <p class="mvx-sub">{t('empleados_subtitulo')}</p>
     </div>
     {#if app.esPrincipal && app.esMultiusuario}
-      <div class="mvx-row">
+      <div class="mvx-row emp-badges">
         <span class="mvx-pill mvx-pill-exito">{totalActivas} activa(s)</span>
         {#if totalRevocadas > 0}
           <span class="mvx-pill mvx-pill-neutro">{totalRevocadas} revocada(s)</span>
+        {/if}
+        {#if totalRevPendientes > 0}
+          <span class="mvx-pill mvx-pill-advertencia" data-testid="badge-rev-pendientes">
+            {totalRevPendientes} pendiente(s) de sync
+          </span>
         {/if}
       </div>
     {/if}
@@ -170,8 +243,88 @@
       </div>
     </section>
   {:else}
+    <!-- Invitación rápida por código QR efímero firmado (SYN-05 / MOD-21) -->
+    <section class="mvx-card mvx-stack" data-testid="card-invitar-qr-empleado">
+      <div class="mvx-between emp-wrap">
+        <div class="mvx-stack-sm">
+          <h2 class="mvx-h3">{t('empleados_invitar_qr_titulo')}</h2>
+          <p class="mvx-pie">{t('empleados_invitar_qr_descripcion')}</p>
+        </div>
+        <button
+          type="button"
+          class="mvx-btn"
+          data-testid="btn-emp-ir-sync"
+          onclick={() => app.navegar('sincronizacion')}
+        >
+          <Icono nombre="sync" tamano={16} />
+          {t('nav_sincronizacion')}
+        </button>
+      </div>
+
+      <div class="mvx-form-grid">
+        <div class="mvx-field">
+          <label for="emp-qr-local">Local para la invitación *</label>
+          <select id="emp-qr-local" class="mvx-select" bind:value={localQrId}>
+            {#each localesActivos as loc (loc.id)}
+              <option value={loc.id}>{loc.nombre}</option>
+            {/each}
+          </select>
+        </div>
+        <div class="mvx-field emp-align-end">
+          <button
+            type="button"
+            class="mvx-btn mvx-btn-primario"
+            disabled={generandoQr || !localQrId}
+            data-testid="btn-generar-qr-empleado"
+            onclick={generarQrInvitacion}
+          >
+            <Icono nombre="qr" tamano={16} />
+            {generandoQr ? 'Generando…' : t('sync_accion_generar_qr')}
+          </button>
+        </div>
+      </div>
+
+      {#if qrInvitacion}
+        <div class="emp-qr-box" data-testid="box-emp-qr">
+          <QrLocal
+            contenido={qrInvitacion.qr_texto}
+            etiqueta={`QR de invitación para ${qrInvitacion.local_nombre}`}
+            tamano={160}
+          />
+          <div class="mvx-stack-sm emp-qr-info">
+            <strong>{qrInvitacion.local_nombre}</strong>
+            <p class="mvx-pie">
+              Token: <span class="mvx-mono">{qrInvitacion.token_resumen}</span> · Expira:
+              {formatearFechaHora(qrInvitacion.expira_en_ms)}
+            </p>
+            <textarea
+              class="mvx-textarea mvx-mono"
+              readonly
+              rows={2}
+              aria-label="Código QR de invitación para empleado"
+              value={qrInvitacion.qr_texto}
+            ></textarea>
+            <div class="mvx-row">
+              <button
+                type="button"
+                class="mvx-btn"
+                data-testid="btn-copiar-qr-empleado"
+                onclick={copiarQrInvitacion}
+              >
+                Copiar código QR
+              </button>
+              <button type="button" class="mvx-btn" onclick={() => (qrInvitacion = null)}>
+                {t('accion_cerrar')}
+              </button>
+            </div>
+          </div>
+        </div>
+      {/if}
+    </section>
+
+    <!-- Registro manual de dispositivo secundario (DB-18 / USR-06) -->
     <form class="mvx-card mvx-stack" onsubmit={vincular} data-testid="form-vincular-empleado">
-      <h2 class="mvx-h3">{t('accion_vincular_dispositivo')}</h2>
+      <h2 class="mvx-h3">{t('empleados_registro_manual_titulo')}</h2>
       <p class="mvx-pie">
         La secundaria quedará restringida al local elegido y heredará la licencia de este dispositivo principal.
       </p>
@@ -231,20 +384,34 @@
       </div>
     </form>
 
-    <div class="mvx-between">
-      <div class="mvx-row">
-        <label for="emp-filtro-local" class="sr-only">Filtrar por local</label>
-        <select id="emp-filtro-local" class="mvx-select" bind:value={filtroLocalId}>
-          <option value="">{t('local_todos')}</option>
-          {#each app.locales as loc (loc.id)}
-            <option value={loc.id}>{loc.nombre}</option>
-          {/each}
-        </select>
-        <label class="mvx-row mvx-pie">
-          <input type="checkbox" bind:checked={mostrarRevocadas} />
-          Mostrar revocadas
-        </label>
+    <div class="mvx-row emp-filtros">
+      <div class="mvx-field emp-buscar">
+        <label for="emp-buscar" class="sr-only">Buscar empleado o dispositivo</label>
+        <input
+          id="emp-buscar"
+          type="search"
+          class="mvx-input"
+          placeholder="Buscar por empleado, dispositivo o local…"
+          data-testid="input-buscar-empleado"
+          bind:value={busqueda}
+        />
       </div>
+      <label for="emp-filtro-local" class="sr-only">Filtrar por local</label>
+      <select
+        id="emp-filtro-local"
+        class="mvx-select"
+        data-testid="select-filtro-local-emp"
+        bind:value={filtroLocalId}
+      >
+        <option value="">{t('local_todos')}</option>
+        {#each app.locales as loc (loc.id)}
+          <option value={loc.id}>{loc.nombre}</option>
+        {/each}
+      </select>
+      <label class="mvx-row mvx-pie">
+        <input type="checkbox" bind:checked={mostrarRevocadas} />
+        Mostrar revocadas
+      </label>
     </div>
 
     {#if listaFiltrada.length === 0}
@@ -280,6 +447,18 @@
                   </span>
                   {#if v.revocada_en_ms}
                     <div class="mvx-pie">{formatearFecha(v.revocada_en_ms)}</div>
+                    <div
+                      class="mvx-pie"
+                      data-testid={`estado-rev-${v.dispositivo_id}`}
+                    >
+                      {#if v.revocacion_confirmada_en_ms !== null}
+                        {t('empleados_revocacion_confirmada')} ({formatearFecha(
+                          v.revocacion_confirmada_en_ms,
+                        )})
+                      {:else}
+                        {t('empleados_revocacion_pendiente')}
+                      {/if}
+                    </div>
                   {/if}
                 </td>
                 <td>{formatearFecha(v.creado_en_ms)}</td>
@@ -303,8 +482,20 @@
                         {t('accion_revocar_acceso')}
                       </button>
                     </div>
+                  {:else if v.revocacion_confirmada_en_ms === null}
+                    <button
+                      type="button"
+                      class="mvx-btn"
+                      disabled={reenviandoId === v.dispositivo_id}
+                      data-testid={`btn-reenviar-cierre-${v.dispositivo_id}`}
+                      onclick={() => reenviarCierre(v)}
+                    >
+                      {reenviandoId === v.dispositivo_id
+                        ? 'Enviando…'
+                        : t('empleados_reenviar_cierre')}
+                    </button>
                   {:else}
-                    <span class="mvx-pie">—</span>
+                    <span class="mvx-pie">Confirmado</span>
                   {/if}
                 </td>
               </tr>
@@ -318,39 +509,41 @@
 
 {#if reasignando}
   <div class="mvx-backdrop" role="presentation">
-    <form
-      class="mvx-modal mvx-stack"
+    <div
+      class="mvx-modal"
       role="dialog"
       aria-modal="true"
       aria-labelledby="reasig-titulo"
-      onsubmit={confirmarReasignacion}
     >
-      <h2 id="reasig-titulo" class="mvx-h2">{t('accion_reasignar_local')}</h2>
-      <p class="mvx-sub">
-        Elige el nuevo local para <strong>{reasignando.nombre_empleado}</strong>
-        (<span class="mvx-mono">{reasignando.dispositivo_id}</span>).
-      </p>
-      <div class="mvx-field">
-        <label for="reasig-local">Nuevo local activo</label>
-        <select id="reasig-local" class="mvx-select" bind:value={nuevoLocalId}>
-          {#each localesActivos as loc (loc.id)}
-            <option value={loc.id}>{loc.nombre}</option>
-          {/each}
-        </select>
-      </div>
-      <div class="mvx-row">
-        <button type="button" class="mvx-btn" onclick={() => (reasignando = null)}>
-          {t('accion_cancelar')}
-        </button>
-        <button
-          type="submit"
-          class="mvx-btn mvx-btn-primario"
-          data-testid="btn-confirmar-reasignar"
-        >
-          {t('accion_guardar')}
-        </button>
-      </div>
-    </form>
+      <form class="mvx-stack" onsubmit={confirmarReasignacion}>
+        <h2 id="reasig-titulo" class="mvx-h2">{t('accion_reasignar_local')}</h2>
+        <p class="mvx-sub">
+          Elige el nuevo local para <strong>{reasignando.nombre_empleado}</strong>
+          (<span class="mvx-mono">{reasignando.dispositivo_id}</span>). Al sincronizar recibirá
+          automáticamente la copia cifrada del nuevo local.
+        </p>
+        <div class="mvx-field">
+          <label for="reasig-local">Nuevo local activo</label>
+          <select id="reasig-local" class="mvx-select" bind:value={nuevoLocalId}>
+            {#each localesActivos as loc (loc.id)}
+              <option value={loc.id}>{loc.nombre}</option>
+            {/each}
+          </select>
+        </div>
+        <div class="mvx-row">
+          <button type="button" class="mvx-btn" onclick={() => (reasignando = null)}>
+            {t('accion_cancelar')}
+          </button>
+          <button
+            type="submit"
+            class="mvx-btn mvx-btn-primario"
+            data-testid="btn-confirmar-reasignar"
+          >
+            {t('accion_guardar')}
+          </button>
+        </div>
+      </form>
+    </div>
   </div>
 {/if}
 
@@ -366,7 +559,8 @@
       <p class="mvx-sub">
         <strong>{confirmRevocar.nombre_empleado}</strong>
         (<span class="mvx-mono">{confirmRevocar.dispositivo_id}</span>) perderá acceso a
-        <strong>{confirmRevocar.local_nombre}</strong> y verá el aviso «Acceso revocado».
+        <strong>{confirmRevocar.local_nombre}</strong> en el próximo sync, se añadirá a la lista
+        firmada de revocados y verá el aviso «Acceso revocado».
       </p>
       <div class="mvx-row">
         <button type="button" class="mvx-btn" onclick={() => (confirmRevocar = null)}>
@@ -384,3 +578,31 @@
     </div>
   </div>
 {/if}
+
+<style>
+  .emp-badges,
+  .emp-wrap,
+  .emp-filtros {
+    flex-wrap: wrap;
+  }
+  .emp-align-end {
+    justify-content: flex-end;
+  }
+  .emp-buscar {
+    flex: 1 1 220px;
+    min-width: 180px;
+  }
+  .emp-qr-box {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--mvx-espacio-md);
+    align-items: flex-start;
+    padding: var(--mvx-espacio-sm);
+    border: 1px solid var(--mvx-color-borde);
+    border-radius: var(--mvx-radio-md);
+  }
+  .emp-qr-info {
+    flex: 1 1 240px;
+    min-width: 0;
+  }
+</style>

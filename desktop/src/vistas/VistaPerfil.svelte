@@ -1,8 +1,9 @@
 <script lang="ts">
-  // MOD-12 — Perfil del negocio y del titular (encabezado de recibos y cuentas predeterminadas).
+  // MOD-12 / USR-04 — Perfil del negocio y del titular (solo editable por Principal).
   import { app } from '@/lib/estado.svelte';
   import { api } from '@/lib/ipc';
   import { t } from '@/lib/i18n';
+  import EstadoBanner from '@/componentes/EstadoBanner.svelte';
 
   let nombre = $state(app.perfil?.nombre ?? '');
   let apellidos = $state(app.perfil?.apellidos ?? '');
@@ -62,31 +63,68 @@
     </div>
   </div>
 
+  {#if !app.esPrincipal}
+    <EstadoBanner
+      tipo="info"
+      titulo="Solo lectura"
+      mensaje={t('solo_lectura_secundaria')}
+    />
+  {/if}
+
   <form class="mvx-card mvx-stack" style="max-width: 760px;" onsubmit={guardar}>
     <div class="mvx-form-grid">
       <div class="mvx-field">
         <label for="pf-neg">Nombre del negocio *</label>
-        <input id="pf-neg" class="mvx-input" required bind:value={nombreNegocio} />
+        <input
+          id="pf-neg"
+          class="mvx-input"
+          required
+          disabled={!app.esPrincipal}
+          bind:value={nombreNegocio}
+        />
       </div>
       <div class="mvx-field">
         <label for="pf-nom">Nombre del titular *</label>
-        <input id="pf-nom" class="mvx-input" required bind:value={nombre} />
+        <input
+          id="pf-nom"
+          class="mvx-input"
+          required
+          disabled={!app.esPrincipal}
+          bind:value={nombre}
+        />
       </div>
       <div class="mvx-field">
         <label for="pf-ape">Apellidos *</label>
-        <input id="pf-ape" class="mvx-input" required bind:value={apellidos} />
+        <input
+          id="pf-ape"
+          class="mvx-input"
+          required
+          disabled={!app.esPrincipal}
+          bind:value={apellidos}
+        />
       </div>
       <div class="mvx-field">
         <label for="pf-ci">{t('cliente_ci_etiqueta')}</label>
-        <input id="pf-ci" class="mvx-input mvx-mono" maxlength="11" bind:value={ci} />
+        <input
+          id="pf-ci"
+          class="mvx-input mvx-mono"
+          maxlength="11"
+          disabled={!app.esPrincipal}
+          bind:value={ci}
+        />
       </div>
       <div class="mvx-field">
         <label for="pf-tel">Teléfono de contacto</label>
-        <input id="pf-tel" class="mvx-input mvx-mono" bind:value={telefono} />
+        <input
+          id="pf-tel"
+          class="mvx-input mvx-mono"
+          disabled={!app.esPrincipal}
+          bind:value={telefono}
+        />
       </div>
       <div class="mvx-field">
         <label for="pf-tarjeta">Tarjeta predeterminada</label>
-        <select id="pf-tarjeta" class="mvx-select" bind:value={tarjetaId}>
+        <select id="pf-tarjeta" class="mvx-select" disabled={!app.esPrincipal} bind:value={tarjetaId}>
           <option value="">Ninguna</option>
           {#each app.tarjetas as card (card.id)}
             <option value={card.id}>{card.etiqueta} ({card.numero_enmascarado})</option>
@@ -95,7 +133,12 @@
       </div>
       <div class="mvx-field">
         <label for="pf-tel-pago">Teléfono de cobro predeterminado</label>
-        <select id="pf-tel-pago" class="mvx-select" bind:value={telefonoId}>
+        <select
+          id="pf-tel-pago"
+          class="mvx-select"
+          disabled={!app.esPrincipal}
+          bind:value={telefonoId}
+        >
           <option value="">Ninguno</option>
           {#each app.telefonos as tel (tel.id)}
             <option value={tel.id}>{tel.etiqueta} ({tel.numero})</option>
@@ -108,9 +151,16 @@
       <span class="mvx-pie">
         Rol actual: <strong>{app.esPrincipal ? t('rol_principal') : t('rol_secundaria')}</strong>
       </span>
-      <button type="submit" class="mvx-btn mvx-btn-primario" disabled={guardando}>
-        {guardando ? 'Guardando…' : t('accion_guardar')}
-      </button>
+      {#if app.esPrincipal}
+        <button
+          type="submit"
+          class="mvx-btn mvx-btn-primario"
+          disabled={guardando}
+          data-testid="btn-guardar-perfil"
+        >
+          {guardando ? 'Guardando…' : t('accion_guardar')}
+        </button>
+      {/if}
     </div>
   </form>
 </section>
