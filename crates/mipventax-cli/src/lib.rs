@@ -423,7 +423,7 @@ pub fn ejecutar_vectors(dir_golden: &Path) -> Result<ResumenVectores, String> {
 }
 
 /// Simula sincronización multi-local (hotspot/`Wi-Fi`, reconexión con duplicados y ataque cruzado, `RUST-11`).
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines, clippy::similar_names)]
 pub fn ejecutar_sync_sim(escenario: &str) -> AppResult<ResumenSyncSim> {
     let reloj = FixedClock::desde_epoch_ms(EPOCH_SEED_MS)?;
     let t0 = reloj.ahora();

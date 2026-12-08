@@ -958,7 +958,7 @@ async fn sincronizacion_tcp_e2e_qr_copia_venta_turno_y_cierre_remoto() {
         .await
         .unwrap();
     assert!(qr.qr_texto.starts_with("MVXSYNC1:"));
-    assert!(qr.endpoints.first().is_some());
+    assert!(qr.endpoints[0].contains(':'));
 
     // Secundaria se vincula escaneando el QR y descarga copia inicial aislada (`SYN-10`, `SYN-14`).
     let mut cfg_s = config_memoria(clave_s, t0);
