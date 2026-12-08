@@ -1150,7 +1150,7 @@ async fn fas_12_permisos_sync_reasignacion_y_persistencia_revocacion() {
     // USR-04: todas las operaciones exclusivas de Principal fallan con `MVX-ROL-001`.
     let tel_num = "+5351234567".to_owned();
     let denegados = [
-        sec.migrar_a_multiusuario().await.unwrap_err().code(),
+        sec.migrar_a_multiusuario().await.unwrap_err().code().to_owned(),
         sec.crear_local("Ilegal".to_owned(), None)
             .await
             .unwrap_err()
@@ -1163,7 +1163,7 @@ async fn fas_12_permisos_sync_reasignacion_y_persistencia_revocacion() {
             .await
             .unwrap_err()
             .code(),
-        sec.consolidado(0, t0, true).await.unwrap_err().code(),
+        sec.consolidado(0, t0, true).await.unwrap_err().code().to_owned(),
         sec.cambiar_precio_producto(loc_norte.id.clone(), prod_norte.id.clone(), 20_000)
             .await
             .unwrap_err()
@@ -1201,19 +1201,19 @@ async fn fas_12_permisos_sync_reasignacion_y_persistencia_revocacion() {
             .await
             .unwrap_err()
             .code(),
-        sec.iniciar_trial().await.unwrap_err().code(),
+        sec.iniciar_trial().await.unwrap_err().code().to_owned(),
         sec.exportar_respaldo_bytes("x.mipventax".to_owned(), "ClaveSegura123!".to_owned())
             .await
             .unwrap_err()
             .code(),
-        sec.iniciar_servidor_sync(0, 0).await.unwrap_err().code(),
-        sec.detener_servidor_sync().await.unwrap_err().code(),
+        sec.iniciar_servidor_sync(0, 0).await.unwrap_err().code().to_owned(),
+        sec.detener_servidor_sync().await.unwrap_err().code().to_owned(),
         sec.generar_qr_vinculacion(loc_norte.id.clone(), 60)
             .await
             .unwrap_err()
             .code(),
-        sec.preparar_hotspot_sync(None).await.unwrap_err().code(),
-        sec.listar_conflictos_sync(true).await.unwrap_err().code(),
+        sec.preparar_hotspot_sync(None).await.unwrap_err().code().to_owned(),
+        sec.listar_conflictos_sync(true).await.unwrap_err().code().to_owned(),
         sec.resolver_conflicto_sync(
             "conf-1".to_owned(),
             ResolucionConflictoDto::ConservarPrincipal,
