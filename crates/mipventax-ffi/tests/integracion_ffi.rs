@@ -1,6 +1,6 @@
 //! Pruebas de integración de la fachada única `MIPVentaXCore` (`FAS-06`).
 // test:RUST-09, test:ARQ-02, test:ARQ-11, test:FFI-01..10, test:SEC-10, test:TST-05
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::too_many_lines, clippy::similar_names)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::too_many_lines)]
 
 use mipventax_ffi::{
     formatear_cup, generar_clave_bd_hex, parsear_cup, verificar_panic_safety, version_nucleo,
@@ -346,6 +346,7 @@ async fn flujo_completo_pos_licencia_respaldo_y_simetria_de_rol() {
 /// 5. Matriz de permisos `Principal` vs `Secundaria` (`USR-03`, `USR-04`, `BKP-11`, `LOC-04`, `LOC-05`).
 /// 6. Bloqueo efectivo `"acceso revocado"` (`MVX-ROL-003`) persistido tras reinicio y recuperación
 ///    mediante `revincular_dispositivo` (`USR-07`, `ARQ-12`).
+#[allow(clippy::similar_names)]
 #[tokio::test]
 async fn tst_15_roles_persistencia_migracion_y_revocacion() {
     let dir = tempfile::tempdir().unwrap();
