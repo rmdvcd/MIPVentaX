@@ -364,15 +364,14 @@ class ComposeUiYA11yTest {
     fun fas_13_actualizacion_respaldo_previo_y_bloqueo_obligatorio() {
         val repo = RepositorioNucleoFalso()
         val vm = AppViewModel(repo)
-        vm.comprobarActualizacion("""{"version":"9.9.0","obligatoria":true}""")
-        compose.waitUntil(3_000) {
-            vm.actualizacion.value.estado == EstadoActualizacionUi.BLOQUEADA_OBLIGATORIA
-        }
-
         compose.setContent {
             MIPVentaXTheme {
                 BloqueoActualizacionOverlay(vm = vm)
             }
+        }
+        vm.comprobarActualizacion("""{"version":"9.9.0","obligatoria":true}""")
+        compose.waitUntil(3_000) {
+            vm.actualizacion.value.estado == EstadoActualizacionUi.BLOQUEADA_OBLIGATORIA
         }
         compose.onNodeWithTag("bloqueo-actualizacion").assertIsDisplayed()
         compose.onNodeWithTag("btn-blq-instalar-actualizacion").performClick()
