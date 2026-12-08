@@ -27,6 +27,8 @@ import cu.mipventax.android.datos.PerfilUi
 import cu.mipventax.android.datos.PoliticaConflictoUi
 import cu.mipventax.android.datos.PrecioHistoricoUi
 import cu.mipventax.android.datos.ProductoUi
+import cu.mipventax.android.datos.EstadoActualizacionUi
+import cu.mipventax.android.datos.InfoActualizacionUi
 import cu.mipventax.android.datos.PuenteNucleo
 import cu.mipventax.android.datos.QrVinculacionUi
 import cu.mipventax.android.datos.ResolucionConflictoUi

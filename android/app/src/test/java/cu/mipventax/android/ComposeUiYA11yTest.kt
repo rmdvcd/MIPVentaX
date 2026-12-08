@@ -18,6 +18,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckPreset
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResult.AccessibilityCheckResultType
 import com.google.android.apps.common.testing.accessibility.framework.uielement.AccessibilityHierarchyAndroid
+import cu.mipventax.android.datos.EstadoActualizacionUi
 import cu.mipventax.android.datos.LicenciaUi
 import cu.mipventax.android.datos.ModoUsoUi
 import cu.mipventax.android.datos.RolUi
@@ -25,6 +26,8 @@ import cu.mipventax.android.datos.RutaApp
 import cu.mipventax.android.datos.SeleccionLocalUi
 import cu.mipventax.android.estado.AppViewModel
 import cu.mipventax.android.ui.AppMIPVentaX
+import cu.mipventax.android.ui.pantallas.BloqueoActualizacionOverlay
+import cu.mipventax.android.ui.tema.TemaMIPVentaX
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -365,7 +368,7 @@ class ComposeUiYA11yTest {
         val repo = RepositorioNucleoFalso()
         val vm = AppViewModel(repo)
         compose.setContent {
-            MIPVentaXTheme {
+            TemaMIPVentaX {
                 BloqueoActualizacionOverlay(vm = vm)
             }
         }
