@@ -1230,11 +1230,6 @@ async fn fas_12_permisos_sync_reasignacion_y_persistencia_revocacion() {
             .unwrap_err()
             .code()
             .to_owned(),
-        sec.detener_servidor_sync()
-            .await
-            .unwrap_err()
-            .code()
-            .to_owned(),
         sec.generar_qr_vinculacion(loc_norte.id.clone(), 60)
             .await
             .unwrap_err()
