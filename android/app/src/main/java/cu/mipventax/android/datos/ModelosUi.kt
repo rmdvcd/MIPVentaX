@@ -496,3 +496,21 @@ data class ConflictoSyncUi(
     val detectadoEnMs: Long,
     val resolucion: ResolucionConflictoUi?,
 )
+
+enum class EstadoActualizacionUi {
+    AL_DIA,
+    DISPONIBLE,
+    BLOQUEADA_OBLIGATORIA,
+    LISTO_PARA_REINICIAR,
+}
+
+data class InfoActualizacionUi(
+    val versionActual: String = "0.1.0",
+    val versionDisponible: String? = null,
+    val obligatoria: Boolean = false,
+    val notasLanzamiento: String? = null,
+    val estado: EstadoActualizacionUi = EstadoActualizacionUi.AL_DIA,
+    val progresoPct: Int = 0,
+    val respaldoPrevioRuta: String? = null,
+    val requiereReiniciar: Boolean = false,
+)

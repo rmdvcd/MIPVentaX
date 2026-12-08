@@ -9,7 +9,8 @@ use mipventax_ffi::{
     CerrarTurnoEntrada, ClienteFijoDto, ComandoSyncDto, ConfigHotspotDto, ConfigurarSyncEntrada,
     ConflictoSyncDto, ConsolidadoDto, CrearClienteEntrada, CrearInsumoEntrada,
     CrearProductoEntrada, CrearServicioEntrada, EstadoComandoSyncDto, EstadoLicenciaDto,
-    EstadoSyncDto, InfoNucleoDto, InsumoDto, LocalActivoDto, LocalDto, ModoUsoDto, PerfilDto,
+    EstadoSyncDto, InfoActualizacionDto, InfoNucleoDto, InsumoDto, LocalActivoDto, LocalDto,
+    ModoUsoDto, PerfilDto,
     PrecioHistoricoDto, ProductoDto, QrVinculacionDto, RegistrarVentaEntrada, RegistroAuditoriaDto,
     ResolucionConflictoDto, ResultadoProductoDto, ResultadoRespaldoDto, ResultadoSyncDto,
     ResumenLocalDto, RevincularEntrada, RolDto, ServicioDto, TarjetaCobroDto, TelefonoCobroDto,
@@ -1058,5 +1059,39 @@ pub fn configurar_builder<R: Runtime>(
             cmd_sync_conflictos,
             cmd_sync_resolver_conflicto,
             cmd_sync_cierre_remoto,
+            cmd_actualizacion_comprobar,
+            cmd_actualizacion_instalar,
+            cmd_actualizacion_reiniciar,
         ])
+}
+
+/// Comprueba actualizaciones disponibles según manifiesto local (`MOD-19`).
+#[tauri::command]
+pub async fn cmd_actualizacion_comprobar(
+    estado: State<'_, EstadoApp>,
+    manifiesto_json: Option<String>,
+) -> ResultadoComando<InfoActualizacionDto> {
+    let nucleo = estado.nucleo().await?;
+    nucleo
+        .comprobar_actualizacion(manifiesto_json)
+        .await
+        .map_err(Into::into)
+}
+
+/// Crea `RespaldoPrevio` (`SEC-09`) y prepara la actualización para reiniciar (`MOD-19`).
+#[tauri::command]
+pub async fn cmd_actualizacion_instalar(
+    estado: State<'_, EstadoApp>,
+) -> ResultadoComando<InfoActualizacionDto> {
+    let nucleo = estado.nucleo().await?;
+    nucleo.instalar_actualizacion().await.map_err(Into::into)
+}
+
+/// Completa `ReinicioTrasActualizar` aplicando la nueva versión (`MOD-19`).
+#[tauri::command]
+pub async fn cmd_actualizacion_reiniciar(
+    estado: State<'_, EstadoApp>,
+) -> ResultadoComando<InfoActualizacionDto> {
+    let nucleo = estado.nucleo().await?;
+    nucleo.reiniciar_tras_actualizar().await.map_err(Into::into)
 }

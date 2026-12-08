@@ -514,3 +514,20 @@ export interface ConflictoSyncDto {
   detectado_en_ms: number;
   resolucion: ResolucionConflictoDto | null;
 }
+
+export type EstadoActualizacionDto =
+  | 'AlDia'
+  | 'Disponible'
+  | 'BloqueadaObligatoria'
+  | 'ListoParaReiniciar';
+
+export interface InfoActualizacionDto {
+  version_actual: string;
+  version_disponible: string | null;
+  obligatoria: boolean;
+  notas_lanzamiento: string | null;
+  estado: EstadoActualizacionDto;
+  progreso_pct: number;
+  respaldo_previo_ruta: string | null;
+  requiere_reinicio: boolean;
+}

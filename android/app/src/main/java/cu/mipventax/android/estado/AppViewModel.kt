@@ -950,6 +950,22 @@ class AppViewModel(
         else -> ErrorUi("MVX-INF-999", "infraestructura", t.message ?: "Error inesperado.", false)
     }
 
+    val actualizacion = MutableStateFlow(InfoActualizacionUi())
+
+    fun comprobarActualizacion(manifiestoJson: String? = null) = lanzar("comprobarActualizacion") {
+        actualizacion.value = repo.comprobarActualizacion(manifiestoJson)
+    }
+
+    fun instalarActualizacion() = lanzar("instalarActualizacion") {
+        actualizacion.value = repo.instalarActualizacion()
+        publicarAviso("Actualización instalada. Reinicia para aplicar.")
+    }
+
+    fun reiniciarTrasActualizar() = lanzar("reiniciarTrasActualizar") {
+        actualizacion.value = repo.reiniciarTrasActualizar()
+        publicarAviso("Aplicación actualizada a v${actualizacion.value.versionActual}")
+    }
+
     override fun close() {
         scope.cancel()
     }

@@ -1008,5 +1008,42 @@ public actor RepositorioNucleoFalso: PuenteNucleo {
         _ = (dispositivoId, motivo, revocarAcceso)
     }
 
+    private var infoActualizacion = InfoActualizacionUi()
+
+    public func comprobarActualizacion(manifiestoJson: String?) async throws -> InfoActualizacionUi {
+        if let raw = manifiestoJson, let data = raw.data(using: .utf8),
+           let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let version = obj["version"] as? String, !version.isEmpty,
+           version != infoActualizacion.versionActual {
+            let obligatoria = (obj["obligatoria"] as? Bool) ?? false
+            infoActualizacion.versionDisponible = version
+            infoActualizacion.obligatoria = obligatoria
+            infoActualizacion.estado = obligatoria ? .bloqueadaObligatoria : .disponible
+            infoActualizacion.progresoPct = 0
+            infoActualizacion.requiereReiniciar = false
+        }
+        return infoActualizacion
+    }
+
+    public func instalarActualizacion() async throws -> InfoActualizacionUi {
+        infoActualizacion.estado = .listoParaReiniciar
+        infoActualizacion.progresoPct = 100
+        infoActualizacion.respaldoPrevioRuta = "respaldos_previos/pre-\(infoActualizacion.versionActual).db"
+        infoActualizacion.requiereReiniciar = true
+        return infoActualizacion
+    }
+
+    public func reiniciarTrasActualizar() async throws -> InfoActualizacionUi {
+        if let nueva = infoActualizacion.versionDisponible {
+            infoActualizacion.versionActual = nueva
+        }
+        infoActualizacion.versionDisponible = nil
+        infoActualizacion.obligatoria = false
+        infoActualizacion.estado = .alDia
+        infoActualizacion.progresoPct = 0
+        infoActualizacion.requiereReiniciar = false
+        return infoActualizacion
+    }
+
     nonisolated public func cerrar() {}
 }

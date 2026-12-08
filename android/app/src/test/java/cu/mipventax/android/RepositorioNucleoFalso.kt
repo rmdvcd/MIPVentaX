@@ -674,5 +674,53 @@ class RepositorioNucleoFalso(
 
     override suspend fun enviarCierreRemoto(dispositivoId: String, motivo: String, revocarAcceso: Boolean) = Unit
 
+    private var infoActualizacion = InfoActualizacionUi()
+
+    override suspend fun comprobarActualizacion(manifiestoJson: String?): InfoActualizacionUi {
+        if (!manifiestoJson.isNullOrBlank()) {
+            val obligatoria = manifiestoJson.contains("\"obligatoria\":true")
+            val version = Regex("\"version\"\\s*:\\s*\"([^\"]+)\"")
+                .find(manifiestoJson)
+                ?.groupValues
+                ?.getOrNull(1)
+            if (!version.isNullOrBlank() && version != infoActualizacion.versionActual) {
+                infoActualizacion = infoActualizacion.copy(
+                    versionDisponible = version,
+                    obligatoria = obligatoria,
+                    estado = if (obligatoria) {
+                        EstadoActualizacionUi.BLOQUEADA_OBLIGATORIA
+                    } else {
+                        EstadoActualizacionUi.DISPONIBLE
+                    },
+                    progresoPct = 0,
+                    requiereReiniciar = false,
+                )
+            }
+        }
+        return infoActualizacion
+    }
+
+    override suspend fun instalarActualizacion(): InfoActualizacionUi {
+        infoActualizacion = infoActualizacion.copy(
+            estado = EstadoActualizacionUi.LISTO_PARA_REINICIAR,
+            progresoPct = 100,
+            respaldoPrevioRuta = "respaldos_previos/pre-${infoActualizacion.versionActual}.db",
+            requiereReiniciar = true,
+        )
+        return infoActualizacion
+    }
+
+    override suspend fun reiniciarTrasActualizar(): InfoActualizacionUi {
+        infoActualizacion = infoActualizacion.copy(
+            versionActual = infoActualizacion.versionDisponible ?: infoActualizacion.versionActual,
+            versionDisponible = null,
+            obligatoria = false,
+            estado = EstadoActualizacionUi.AL_DIA,
+            progresoPct = 0,
+            requiereReiniciar = false,
+        )
+        return infoActualizacion
+    }
+
     override fun close() = Unit
 }

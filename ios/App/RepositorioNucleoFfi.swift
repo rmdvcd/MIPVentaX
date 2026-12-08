@@ -502,6 +502,24 @@ final class RepositorioNucleoFfi: PuenteNucleo, @unchecked Sendable {
         }
     }
 
+    func comprobarActualizacion(manifiestoJson: String?) async throws -> InfoActualizacionUi {
+        try await ejecutar {
+            try await self.core.comprobarActualizacion(manifiestoJson: manifiestoJson).aUi()
+        }
+    }
+
+    func instalarActualizacion() async throws -> InfoActualizacionUi {
+        try await ejecutar {
+            try await self.core.instalarActualizacion().aUi()
+        }
+    }
+
+    func reiniciarTrasActualizar() async throws -> InfoActualizacionUi {
+        try await ejecutar {
+            try await self.core.reiniciarTrasActualizar().aUi()
+        }
+    }
+
     func resolverConflictoSync(
         conflictoId: String,
         resolucion: ResolucionConflictoUi,
@@ -1136,6 +1154,28 @@ private extension ConflictoSyncDto {
             valorSecundariaJson: valorSecundariaJson,
             detectadoEnMs: detectadoEnMs,
             resolucion: resolucion?.aUi()
+        )
+    }
+}
+
+private extension InfoActualizacionDto {
+    func aUi() -> InfoActualizacionUi {
+        let estadoUi: EstadoActualizacionUi
+        switch estado {
+        case .alDia: estadoUi = .alDia
+        case .disponible: estadoUi = .disponible
+        case .bloqueadaObligatoria: estadoUi = .bloqueadaObligatoria
+        case .listoParaReiniciar: estadoUi = .listoParaReiniciar
+        }
+        return InfoActualizacionUi(
+            versionActual: versionActual,
+            versionDisponible: versionDisponible,
+            obligatoria: obligatoria,
+            notasLanzamiento: notasLanzamiento,
+            estado: estadoUi,
+            progresoPct: Int(progresoPct),
+            respaldoPrevioRuta: respaldoPrevioRuta,
+            requiereReiniciar: requiereReinicio
         )
     }
 }

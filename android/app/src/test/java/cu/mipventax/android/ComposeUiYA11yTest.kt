@@ -359,4 +359,31 @@ class ComposeUiYA11yTest {
             cola.addAll(nodo.children)
         }
     }
+
+    @Test
+    fun fas_13_actualizacion_respaldo_previo_y_bloqueo_obligatorio() {
+        val repo = RepositorioNucleoFalso()
+        val vm = AppViewModel(repo)
+        vm.comprobarActualizacion("""{"version":"9.9.0","obligatoria":true}""")
+        regla.waitUntil(3_000) {
+            vm.actualizacion.value.estado == EstadoActualizacionUi.BLOQUEADA_OBLIGATORIA
+        }
+
+        regla.setContent {
+            MIPVentaXTheme {
+                BloqueoActualizacionOverlay(vm = vm)
+            }
+        }
+        regla.onNodeWithTag("bloqueo-actualizacion").assertIsDisplayed()
+        regla.onNodeWithTag("btn-blq-instalar-actualizacion").performClick()
+        regla.waitUntil(3_000) {
+            vm.actualizacion.value.estado == EstadoActualizacionUi.LISTO_PARA_REINICIAR
+        }
+        regla.onNodeWithTag("respaldo-previo-badge").assertIsDisplayed()
+        regla.onNodeWithTag("btn-blq-reiniciar-actualizacion").performClick()
+        regla.waitUntil(3_000) {
+            vm.actualizacion.value.estado == EstadoActualizacionUi.AL_DIA
+        }
+        assertEquals("9.9.0", vm.actualizacion.value.versionActual)
+    }
 }

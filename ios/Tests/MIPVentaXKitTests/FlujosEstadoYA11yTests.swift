@@ -326,4 +326,26 @@ final class FlujosEstadoYA11yTests: XCTestCase {
             XCTFail("Error inesperado: \(error)")
         }
     }
+
+    func testFas13ActualizacionRespaldoPrevioYBloqueoObligatorio() async {
+        let repo = RepositorioNucleoFalso()
+        let estado = AppEstado(repo: repo)
+        let okComp = await estado.comprobarActualizacion(
+            manifiestoJson: "{\"version\":\"9.9.0\",\"obligatoria\":true}"
+        )
+        XCTAssertTrue(okComp)
+        XCTAssertEqual(estado.actualizacion.estado, .bloqueadaObligatoria)
+        XCTAssertTrue(estado.actualizacion.obligatoria)
+
+        let okInst = await estado.instalarActualizacion()
+        XCTAssertTrue(okInst)
+        XCTAssertEqual(estado.actualizacion.estado, .listoParaReiniciar)
+        XCTAssertNotNil(estado.actualizacion.respaldoPrevioRuta)
+
+        let okRein = await estado.reiniciarTrasActualizar()
+        XCTAssertTrue(okRein)
+        XCTAssertEqual(estado.actualizacion.estado, .alDia)
+        XCTAssertEqual(estado.actualizacion.versionActual, "9.9.0")
+        XCTAssertFalse(estado.actualizacion.obligatoria)
+    }
 }

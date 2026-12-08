@@ -1258,4 +1258,38 @@ public final class AppEstado: ObservableObject {
             reintentable: true
         )
     }
+
+    @Published public var actualizacion = InfoActualizacionUi()
+
+    public func comprobarActualizacion(manifiestoJson: String? = nil) async -> Bool {
+        do {
+            actualizacion = try await repo.comprobarActualizacion(manifiestoJson: manifiestoJson)
+            return true
+        } catch {
+            notificarError(extraerError(error))
+            return false
+        }
+    }
+
+    public func instalarActualizacion() async -> Bool {
+        do {
+            actualizacion = try await repo.instalarActualizacion()
+            publicarToast("Actualización instalada. Reinicia para aplicar.")
+            return true
+        } catch {
+            notificarError(extraerError(error))
+            return false
+        }
+    }
+
+    public func reiniciarTrasActualizar() async -> Bool {
+        do {
+            actualizacion = try await repo.reiniciarTrasActualizar()
+            publicarToast("Aplicación actualizada a v\(actualizacion.versionActual)")
+            return true
+        } catch {
+            notificarError(extraerError(error))
+            return false
+        }
+    }
 }

@@ -471,6 +471,18 @@ class RepositorioNucleoFfi(
         core.listarConflictosSync(soloPendientes).map { it.aUi() }
     }
 
+    override suspend fun comprobarActualizacion(manifiestoJson: String?): InfoActualizacionUi = ejecutar {
+        core.comprobarActualizacion(manifiestoJson).aUi()
+    }
+
+    override suspend fun instalarActualizacion(): InfoActualizacionUi = ejecutar {
+        core.instalarActualizacion().aUi()
+    }
+
+    override suspend fun reiniciarTrasActualizar(): InfoActualizacionUi = ejecutar {
+        core.reiniciarTrasActualizar().aUi()
+    }
+
     override suspend fun resolverConflictoSync(
         conflictoId: String,
         resolucion: ResolucionConflictoUi,
@@ -875,4 +887,22 @@ private fun ConflictoSyncDto.aUi() = ConflictoSyncUi(
     valorSecundariaJson = valorSecundariaJson,
     detectadoEnMs = detectadoEnMs,
     resolucion = resolucion?.aUi(),
+)
+
+private fun uniffi.mipventax_ffi.InfoActualizacionDto.aUi(): InfoActualizacionUi = InfoActualizacionUi(
+    versionActual = versionActual,
+    versionDisponible = versionDisponible,
+    obligatoria = obligatoria,
+    notasLanzamiento = notasLanzamiento,
+    estado = when (estado) {
+        uniffi.mipventax_ffi.EstadoActualizacionDto.AL_DIA -> EstadoActualizacionUi.AL_DIA
+        uniffi.mipventax_ffi.EstadoActualizacionDto.DISPONIBLE -> EstadoActualizacionUi.DISPONIBLE
+        uniffi.mipventax_ffi.EstadoActualizacionDto.BLOQUEADA_OBLIGATORIA ->
+            EstadoActualizacionUi.BLOQUEADA_OBLIGATORIA
+        uniffi.mipventax_ffi.EstadoActualizacionDto.LISTO_PARA_REINICIAR ->
+            EstadoActualizacionUi.LISTO_PARA_REINICIAR
+    },
+    progresoPct = progresoPct.toInt(),
+    respaldoPrevioRuta = respaldoPrevioRuta,
+    requiereReiniciar = requiereReinicio,
 )

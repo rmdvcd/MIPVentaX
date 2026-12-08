@@ -8,7 +8,6 @@
   "cadenas": {
     "app_nombre": "MIPVentaX",
     "app_subtitulo": "Punto de venta e inventario sin conexión",
-
     "nav_inicio": "Inicio",
     "nav_venta": "Venta",
     "nav_turno": "Turno y caja",
@@ -27,7 +26,6 @@
     "nav_empleados": "Empleados",
     "nav_ajustes": "Ajustes",
     "nav_ayuda": "Ayuda y soporte",
-
     "accion_guardar": "Guardar cambios",
     "accion_cancelar": "Cancelar",
     "accion_volver": "Volver",
@@ -54,7 +52,6 @@
     "accion_migrar_multiusuario": "Activar varios dispositivos",
     "accion_revincular": "Re-vincular dispositivo",
     "accion_vender_igualmente": "Vender igualmente",
-
     "estado_cargando": "Cargando…",
     "estado_vacio_titulo": "Todavía no hay datos aquí",
     "estado_vacio_descripcion": "Agrega el primer registro para comenzar a operar en este local.",
@@ -64,7 +61,6 @@
     "estado_sincronizando": "Sincronizando…",
     "estado_al_dia": "Al día",
     "estado_exito_parcial": "Algunos datos no se pudieron actualizar. Mostrando la última copia local.",
-
     "rol_principal": "Principal (dueño)",
     "rol_secundaria": "Secundaria (empleado)",
     "modo_monousuario": "Un solo dispositivo",
@@ -72,7 +68,6 @@
     "local_todos": "Todos los locales",
     "local_selector_etiqueta": "Local activo",
     "local_activo_anuncio": "Local activo cambiado a {nombre}",
-
     "empleados_subtitulo": "Vincula dispositivos secundarios, asigna su local y revoca el acceso cuando sea necesario.",
     "empleados_vacio_titulo": "Sin dispositivos secundarios vinculados",
     "empleados_vacio_descripcion": "Vincula el teléfono o equipo de un empleado y asígnale su local para comenzar.",
@@ -90,7 +85,6 @@
     "acceso_revocado_titulo": "Acceso revocado",
     "acceso_revocado_detalle": "El dispositivo principal revocó el acceso de este equipo. Pide al dueño una nueva vinculación para continuar.",
     "revincular_advertencia": "Cambiar el rol de este dispositivo requiere una re-vinculación explícita (no necesita reinstalar la app).",
-
     "venta_carrito_vacio": "El carrito está vacío",
     "venta_carrito_ayuda": "Selecciona un producto o escanea un código para iniciar la venta.",
     "venta_subtotal": "Subtotal",
@@ -102,7 +96,6 @@
     "venta_cambio": "Vuelto",
     "venta_registrada": "Venta registrada por {total}",
     "venta_aviso_precio_menor_costo": "El precio de venta es menor que el costo ({costo}). Revisa antes de guardar.",
-
     "turno_abierto": "Turno abierto",
     "turno_cerrado": "Turno cerrado",
     "turno_fondo_inicial": "Fondo inicial de caja (CUP)",
@@ -112,23 +105,19 @@
     "turno_diferencia_faltante": "Faltante de {importe}",
     "turno_cuadrado": "Caja cuadrada",
     "turno_requerido": "Abre un turno antes de registrar ventas en este local.",
-
     "inventario_stock_actual": "Existencia actual",
     "inventario_ajuste_motivo": "Motivo del ajuste",
     "inventario_ajuste_motivo_ejemplo": "Ej. Merma, rotura o conteo físico",
     "inventario_stock_bajo": "Poca existencia",
     "inventario_sin_stock": "Agotado",
-
     "cliente_ci_etiqueta": "Carnet de identidad (11 dígitos)",
     "cliente_ci_ejemplo": "Ej. 92051412345",
     "cliente_telefono_ejemplo": "Ej. +53 51234567",
-
     "respaldo_contrasena_etiqueta": "Contraseña del respaldo",
     "respaldo_contrasena_obligatoria": "Por seguridad, el respaldo se cifra con contraseña por defecto.",
     "respaldo_etapa": "Paso {actual} de {total}: {detalle}",
     "respaldo_guardado": "Respaldo guardado: {archivo}",
     "respaldo_importado": "Respaldo importado: {archivo}",
-
     "licencia_trial_dias": "Período de prueba: quedan {dias} días",
     "licencia_trial_vencida": "El período de prueba terminó. Activa una licencia para continuar.",
     "licencia_activa": "Licencia activa hasta {fecha}",
@@ -136,11 +125,9 @@
     "licencia_vencida": "Tu licencia venció. Renuévala para seguir operando.",
     "licencia_rechazada": "La licencia no es válida para este dispositivo.",
     "licencia_acceso_revocado": "Acceso revocado por el dispositivo principal.",
-
     "notificacion_cerrar": "Cerrar notificación",
     "notificacion_region": "Notificaciones",
     "notificacion_paginador": "{actual} de {total}",
-
     "error_desbordamiento_monetario": "El importe supera el límite permitido. Revisa las cantidades ingresadas.",
     "error_importe_negativo": "El importe no puede ser negativo. Ingresa un valor mayor o igual a cero.",
     "error_importe_invalido": "El importe no tiene un formato válido. Usa dígitos y punto o coma decimal.",
@@ -208,6 +195,19 @@
     "error_sync_frame_invalido": "Se detectó una trama corrupta o alterada; la sesión fue cerrada por seguridad.",
     "error_sync_transporte": "No se pudo conectar para sincronizar. Tus operaciones siguen guardadas en la bandeja.",
     "error_sync_cierre_remoto": "El dispositivo principal ordenó cerrar y bloquear esta sesión.",
-    "error_interno": "Ocurrió un fallo inesperado. Tus datos locales están protegidos; inténtalo nuevamente."
+    "error_interno": "Ocurrió un fallo inesperado. Tus datos locales están protegidos; inténtalo nuevamente.",
+    "actualizacion_titulo": "Actualización de la aplicación",
+    "actualizacion_version_actual": "Versión actual",
+    "actualizacion_version_disponible": "Versión disponible",
+    "actualizacion_estado_al_dia": "Tu aplicación está al día",
+    "actualizacion_estado_disponible": "Nueva actualización disponible",
+    "actualizacion_estado_obligatoria": "Actualización obligatoria",
+    "actualizacion_bloqueo_titulo": "Actualización obligatoria requerida",
+    "actualizacion_bloqueo_detalle": "Debes instalar esta versión para continuar usando MIPVentaX.",
+    "actualizacion_respaldo_previo": "Respaldo automático previo (SEC-09)",
+    "actualizacion_btn_comprobar": "Comprobar actualizaciones",
+    "actualizacion_btn_descargar": "Descargar e instalar",
+    "actualizacion_btn_reiniciar": "Reiniciar para aplicar",
+    "actualizacion_listo_reiniciar": "Actualización lista. Reinicia para completar."
   }
 }

@@ -163,4 +163,59 @@
       {/if}
     </div>
   </form>
+
+  <div class="mvx-tarjeta mvx-pila-sm" data-testid="tarjeta-actualizacion">
+    <h2 class="mvx-h2">{t('actualizacion_titulo')}</h2>
+    <p class="mvx-sub">
+      {t('actualizacion_version_actual')}: <strong class="mvx-mono">v{app.actualizacion.version_actual}</strong>
+      {#if app.actualizacion.version_disponible}
+        · {t('actualizacion_version_disponible')}: <strong class="mvx-mono">v{app.actualizacion.version_disponible}</strong>
+      {/if}
+    </p>
+    <p class="mvx-sub" data-testid="estado-actualizacion">
+      {#if app.actualizacion.estado === 'AlDia'}
+        {t('actualizacion_estado_al_dia')}
+      {:else if app.actualizacion.estado === 'Disponible'}
+        {t('actualizacion_estado_disponible')}
+      {:else if app.actualizacion.estado === 'BloqueadaObligatoria'}
+        {t('actualizacion_estado_obligatoria')}
+      {:else}
+        {t('actualizacion_listo_reiniciar')}
+      {/if}
+    </p>
+    {#if app.actualizacion.respaldo_previo_ruta}
+      <p class="mvx-insignia mvx-insignia-exito">
+        {t('actualizacion_respaldo_previo')}: {app.actualizacion.respaldo_previo_ruta}
+      </p>
+    {/if}
+    <div class="mvx-acciones-fila">
+      <button
+        type="button"
+        class="mvx-btn mvx-btn-secundario"
+        data-testid="btn-comprobar-actualizacion"
+        onclick={() => void app.comprobarActualizacion()}
+      >
+        {t('actualizacion_btn_comprobar')}
+      </button>
+      {#if app.actualizacion.estado === 'Disponible' || app.actualizacion.estado === 'BloqueadaObligatoria'}
+        <button
+          type="button"
+          class="mvx-btn mvx-btn-primario"
+          data-testid="btn-instalar-actualizacion"
+          onclick={() => void app.instalarActualizacion()}
+        >
+          {t('actualizacion_btn_descargar')}
+        </button>
+      {:else if app.actualizacion.estado === 'ListoParaReiniciar'}
+        <button
+          type="button"
+          class="mvx-btn mvx-btn-primario"
+          data-testid="btn-reiniciar-actualizacion"
+          onclick={() => void app.reiniciarTrasActualizar()}
+        >
+          {t('actualizacion_btn_reiniciar')}
+        </button>
+      {/if}
+    </div>
+  </div>
 </section>
