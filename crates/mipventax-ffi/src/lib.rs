@@ -17,8 +17,9 @@ pub use dto::{
     InfoNucleoDto, InsumoDto, LineaVentaEntrada, LocalActivoDto, LocalDto, MetodoPagoDto,
     ModoUsoDto, PerfilDto, PrecioHistoricoDto, ProductoDto, RegistrarVentaEntrada,
     RegistroAuditoriaDto, RespaldoExportadoDto, ResultadoProductoDto, ResultadoRespaldoDto,
-    ResumenLocalDto, RolDto, ServicioDto, TarjetaCobroDto, TelefonoCobroDto, TipoLicenciaDto,
-    TurnoDto, VentaDto, MAX_BYTES_RESPALDO_FFI,
+    ResumenLocalDto, RevincularEntrada, RolDto, ServicioDto, TarjetaCobroDto, TelefonoCobroDto,
+    TipoLicenciaDto, TurnoDto, VentaDto, VinculacionDto, VincularSecundariaEntrada,
+    MAX_BYTES_RESPALDO_FFI,
 };
 pub use error::{FfiResult, MipVentaXError};
 pub use nucleo::{

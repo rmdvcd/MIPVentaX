@@ -289,7 +289,15 @@ fun PantallaAjustes(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = 
     val localesActivos = remember(estado.locales) { estado.locales.filter { it.activo } }
     var modoSel by rememberSaveable(estado.info?.modoUso) { mutableStateOf(estado.info?.modoUso ?: ModoUsoUi.MONO_USUARIO) }
     var rolSel by rememberSaveable(estado.info?.rol) { mutableStateOf(estado.info?.rol ?: RolUi.PRINCIPAL) }
-    var localAsig by rememberSaveable(localesActivos.size) { mutableStateOf(localesActivos.firstOrNull()?.id ?: "") }
+    var localAsig by rememberSaveable(localesActivos.size, estado.info?.localAsignadoId) {
+        mutableStateOf(estado.info?.localAsignadoId ?: localesActivos.firstOrNull()?.id ?: "")
+    }
+    var confirmarRevincular by rememberSaveable { mutableStateOf(false) }
+    val requiereRevincular = estado.info?.rolPersistido == true && (
+        estado.info.rol != rolSel ||
+            (estado.info.rol == RolUi.SECUNDARIA && ((estado.info.localAsignadoId ?: "") != localAsig || modoSel != ModoUsoUi.MULTIUSUARIO)) ||
+            estado.accesoRevocado
+        )
 
     Column(
         modifier = modifier
@@ -365,7 +373,20 @@ fun PantallaAjustes(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = 
                 modifier = Modifier.padding(MIPVentaXEspaciado.md),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Modo de uso y rol (USR-01..03)", style = MaterialTheme.typography.titleMedium)
+                Text("Modo de uso y rol (ARQ-12, USR-01..07)", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Cambiar el rol persistido requiere una re-vinculación explícita (no necesita reinstalar la app).",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (estado.esPrincipal && !estado.esMultiusuario) {
+                    Button(
+                        onClick = { vm.migrarAMultiusuario() },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
+                            .testTag("btn-migrar-multi-ajustes"),
+                    ) { Text("Activar varios dispositivos (sin perder datos)") }
+                }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = modoSel == ModoUsoUi.MONO_USUARIO,
@@ -373,13 +394,13 @@ fun PantallaAjustes(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = 
                             modoSel = ModoUsoUi.MONO_USUARIO
                             rolSel = RolUi.PRINCIPAL
                         },
-                        label = { Text("Mono-usuario") },
+                        label = { Text("Un solo dispositivo") },
                         modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                     )
                     FilterChip(
                         selected = modoSel == ModoUsoUi.MULTIUSUARIO,
                         onClick = { modoSel = ModoUsoUi.MULTIUSUARIO },
-                        label = { Text("Multiusuario") },
+                        label = { Text("Varios dispositivos") },
                         modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                     )
                 }
@@ -412,17 +433,51 @@ fun PantallaAjustes(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = 
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (requiereRevincular) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Confirmo la re-vinculación explícita y cambio de rol",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(
+                            checked = confirmarRevincular,
+                            onCheckedChange = { confirmarRevincular = it },
+                            modifier = Modifier.testTag("switch-confirmar-revincular"),
+                        )
+                    }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        onClick = { vm.cambiarRolYModo(modoSel, rolSel, localAsig.ifEmpty { null }) },
+                        onClick = {
+                            if (requiereRevincular) {
+                                vm.revincularDispositivo(modoSel, rolSel, localAsig.ifEmpty { null }, confirmarRevincular)
+                            } else {
+                                vm.cambiarRolYModo(modoSel, rolSel, localAsig.ifEmpty { null })
+                            }
+                            confirmarRevincular = false
+                        },
+                        enabled = !requiereRevincular || confirmarRevincular,
                         modifier = Modifier
                             .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
                             .testTag("btn-aplicar-rol"),
-                    ) { Text("Aplicar cambio") }
+                    ) { Text(if (requiereRevincular) "Re-vincular dispositivo" else "Aplicar cambio") }
                     OutlinedButton(
                         onClick = { vm.abrirOnboarding(true) },
                         modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
                     ) { Text("Asistente inicial") }
+                    if (!estado.esPrincipal && !estado.accesoRevocado) {
+                        OutlinedButton(
+                            onClick = { vm.aplicarRevocacionLocal("Diagnóstico local") },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
+                                .testTag("btn-simular-revocacion"),
+                        ) { Text("Simular acceso revocado") }
+                    }
                 }
             }
         }

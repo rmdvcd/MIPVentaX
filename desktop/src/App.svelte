@@ -9,6 +9,7 @@
   import VeloPrivacidad from '@/componentes/VeloPrivacidad.svelte';
   import OnboardingModal from '@/componentes/OnboardingModal.svelte';
   import BloqueoLicencia from '@/componentes/BloqueoLicencia.svelte';
+  import BloqueoRevocado from '@/componentes/BloqueoRevocado.svelte';
   import EstadoBanner from '@/componentes/EstadoBanner.svelte';
 
   import VistaInicio from '@/vistas/VistaInicio.svelte';
@@ -22,6 +23,7 @@
   import VistaRegistros from '@/vistas/VistaRegistros.svelte';
   import VistaPagoElectronico from '@/vistas/VistaPagoElectronico.svelte';
   import VistaLocales from '@/vistas/VistaLocales.svelte';
+  import VistaEmpleados from '@/vistas/VistaEmpleados.svelte';
   import VistaPerfil from '@/vistas/VistaPerfil.svelte';
   import VistaLicencia from '@/vistas/VistaLicencia.svelte';
   import VistaRespaldo from '@/vistas/VistaRespaldo.svelte';
@@ -107,6 +109,8 @@
           accionTexto={t('accion_reintentar')}
           alAccionar={() => void app.inicializar()}
         />
+      {:else if app.accesoRevocado && app.ruta !== 'ajustes' && app.ruta !== 'ayuda'}
+        <BloqueoRevocado />
       {:else if app.licenciaBloqueada && !rutaPermitidaEnBloqueo}
         <BloqueoLicencia />
       {:else if app.ruta === 'inicio'}
@@ -131,6 +135,8 @@
         <VistaPagoElectronico />
       {:else if app.ruta === 'locales'}
         <VistaLocales />
+      {:else if app.ruta === 'empleados'}
+        <VistaEmpleados />
       {:else if app.ruta === 'perfil'}
         <VistaPerfil />
       {:else if app.ruta === 'licencia'}

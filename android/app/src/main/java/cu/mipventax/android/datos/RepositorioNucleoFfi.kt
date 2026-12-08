@@ -32,6 +32,7 @@ import cu.mipventax.core.RegistroAuditoriaDto
 import cu.mipventax.core.ResultadoProductoDto
 import cu.mipventax.core.ResultadoRespaldoDto
 import cu.mipventax.core.ResumenLocalDto
+import cu.mipventax.core.RevincularEntrada
 import cu.mipventax.core.RolDto
 import cu.mipventax.core.ServicioDto
 import cu.mipventax.core.TarjetaCobroDto
@@ -39,6 +40,8 @@ import cu.mipventax.core.TelefonoCobroDto
 import cu.mipventax.core.TipoLicenciaDto
 import cu.mipventax.core.TurnoDto
 import cu.mipventax.core.VentaDto
+import cu.mipventax.core.VinculacionDto
+import cu.mipventax.core.VincularSecundariaEntrada
 import cu.mipventax.core.generarClaveBdHex
 import cu.mipventax.core.verificarPanicSafety as ffiVerificarPanicSafety
 
@@ -80,6 +83,69 @@ class RepositorioNucleoFfi(
         localAsignadoId: String?,
     ): InfoUi = ejecutar {
         core.cambiarRolYModo(nuevoModo.aDto(), nuevoRol.aDto(), localAsignadoId).aUi()
+    }
+
+    override suspend fun migrarAMultiusuario(): InfoUi = ejecutar {
+        core.migrarAMultiusuario().aUi()
+    }
+
+    override suspend fun revincularDispositivo(
+        nuevoModo: ModoUsoUi,
+        nuevoRol: RolUi,
+        localAsignadoId: String?,
+        nombreLocalInicial: String?,
+        confirmarCambioRol: Boolean,
+    ): InfoUi = ejecutar {
+        core.revincularDispositivo(
+            RevincularEntrada(
+                nuevoModo = nuevoModo.aDto(),
+                nuevoRol = nuevoRol.aDto(),
+                localAsignadoId = localAsignadoId,
+                nombreLocalInicial = nombreLocalInicial,
+                confirmarCambioRol = confirmarCambioRol,
+            ),
+        ).aUi()
+    }
+
+    override suspend fun vincularSecundaria(
+        nombreEmpleado: String,
+        localId: String,
+        dispositivoId: String,
+        clavePublicaHex: String?,
+    ): VinculacionUi = ejecutar {
+        core.vincularSecundaria(
+            VincularSecundariaEntrada(
+                nombreEmpleado = nombreEmpleado,
+                localId = localId,
+                dispositivoId = dispositivoId,
+                clavePublicaHex = clavePublicaHex,
+            ),
+        ).aUi()
+    }
+
+    override suspend fun listarVinculaciones(
+        localId: String?,
+        soloActivas: Boolean,
+    ): List<VinculacionUi> = ejecutar {
+        core.listarVinculaciones(localId, soloActivas).map { it.aUi() }
+    }
+
+    override suspend fun reasignarLocalSecundaria(
+        dispositivoId: String,
+        nuevoLocalId: String,
+    ): VinculacionUi = ejecutar {
+        core.reasignarLocalSecundaria(dispositivoId, nuevoLocalId).aUi()
+    }
+
+    override suspend fun revocarSecundaria(
+        localId: String,
+        dispositivoId: String,
+    ): VinculacionUi = ejecutar {
+        core.revocarSecundaria(localId, dispositivoId).aUi()
+    }
+
+    override suspend fun aplicarRevocacionLocal(motivo: String?): InfoUi = ejecutar {
+        core.aplicarRevocacionLocal(motivo).aUi()
     }
 
     override suspend fun verificarPanicSafety(detonar: Boolean): String = ejecutar {
@@ -358,6 +424,23 @@ private fun InfoNucleoDto.aUi() = InfoUi(
     zonaHoraria = zonaHoraria,
     modoDesarrolloDisponible = modoDesarrolloDisponible,
     resumenDispositivo = resumenDispositivo,
+    localAsignadoId = localAsignadoId,
+    rolPersistido = rolPersistido,
+    accesoRevocado = accesoRevocado,
+    accesoRevocadoEnMs = accesoRevocadoEnMs,
+)
+
+private fun VinculacionDto.aUi() = VinculacionUi(
+    id = id,
+    rol = rol.aUi(),
+    nombreEmpleado = nombreEmpleado,
+    localId = localId,
+    localNombre = localNombre,
+    dispositivoId = dispositivoId,
+    clavePublicaHex = clavePublicaHex,
+    creadoEnMs = creadoEnMs,
+    revocadaEnMs = revocadaEnMs,
+    activa = activa,
 )
 
 private fun LocalDto.aUi() = LocalUi(id, nombre, direccion, activo, creadoEnMs)

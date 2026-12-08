@@ -50,6 +50,79 @@ final class RepositorioNucleoFfi: PuenteNucleo, @unchecked Sendable {
         }
     }
 
+    func migrarAMultiusuario() async throws -> InfoUi {
+        try await ejecutar {
+            try await self.core.migrarAMultiusuario().aUi()
+        }
+    }
+
+    func revincularDispositivo(
+        nuevoModo: ModoUsoUi,
+        nuevoRol: RolUi,
+        localAsignadoId: String?,
+        nombreLocalInicial: String?,
+        confirmarCambioRol: Bool
+    ) async throws -> InfoUi {
+        try await ejecutar {
+            try await self.core.revincularDispositivo(entrada: RevincularEntrada(
+                nuevoModo: nuevoModo.aDto(),
+                nuevoRol: nuevoRol.aDto(),
+                localAsignadoId: localAsignadoId,
+                nombreLocalInicial: nombreLocalInicial,
+                confirmarCambioRol: confirmarCambioRol
+            )).aUi()
+        }
+    }
+
+    func vincularSecundaria(
+        nombreEmpleado: String,
+        localId: String,
+        dispositivoId: String,
+        clavePublicaHex: String?
+    ) async throws -> VinculacionUi {
+        try await ejecutar {
+            try await self.core.vincularSecundaria(entrada: VincularSecundariaEntrada(
+                nombreEmpleado: nombreEmpleado,
+                localId: localId,
+                dispositivoId: dispositivoId,
+                clavePublicaHex: clavePublicaHex
+            )).aUi()
+        }
+    }
+
+    func listarVinculaciones(localId: String?, soloActivas: Bool) async throws -> [VinculacionUi] {
+        try await ejecutar {
+            try await self.core.listarVinculaciones(
+                localId: localId,
+                soloActivas: soloActivas
+            ).map { $0.aUi() }
+        }
+    }
+
+    func reasignarLocalSecundaria(dispositivoId: String, nuevoLocalId: String) async throws -> VinculacionUi {
+        try await ejecutar {
+            try await self.core.reasignarLocalSecundaria(
+                dispositivoId: dispositivoId,
+                nuevoLocalId: nuevoLocalId
+            ).aUi()
+        }
+    }
+
+    func revocarSecundaria(localId: String, dispositivoId: String) async throws -> VinculacionUi {
+        try await ejecutar {
+            try await self.core.revocarSecundaria(
+                localId: localId,
+                dispositivoId: dispositivoId
+            ).aUi()
+        }
+    }
+
+    func aplicarRevocacionLocal(motivo: String?) async throws -> InfoUi {
+        try await ejecutar {
+            try await self.core.aplicarRevocacionLocal(motivo: motivo).aUi()
+        }
+    }
+
     func verificarPanicSafety(detonar: Bool) async throws -> String {
         try ejecutarSync { try MIPVentaX.verificarPanicSafety(detonar: detonar) }
     }
@@ -401,7 +474,28 @@ private extension InfoNucleoDto {
             cerrado: cerrado,
             zonaHoraria: zonaHoraria,
             modoDesarrolloDisponible: modoDesarrolloDisponible,
-            resumenDispositivo: resumenDispositivo
+            resumenDispositivo: resumenDispositivo,
+            localAsignadoId: localAsignadoId,
+            rolPersistido: rolPersistido,
+            accesoRevocado: accesoRevocado,
+            accesoRevocadoEnMs: accesoRevocadoEnMs
+        )
+    }
+}
+
+private extension VinculacionDto {
+    func aUi() -> VinculacionUi {
+        VinculacionUi(
+            id: id,
+            rol: rol.aUi(),
+            nombreEmpleado: nombreEmpleado,
+            localId: localId,
+            localNombre: localNombre,
+            dispositivoId: dispositivoId,
+            clavePublicaHex: clavePublicaHex,
+            creadoEnMs: creadoEnMs,
+            revocadaEnMs: revocadaEnMs,
+            activa: activa
         )
     }
 }

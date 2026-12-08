@@ -56,6 +56,16 @@
         { ruta: 'registros', etiqueta: t('nav_registros'), icono: 'registros' },
         { ruta: 'pago-electronico', etiqueta: t('nav_pago_electronico'), icono: 'pago' },
         { ruta: 'locales', etiqueta: t('nav_locales'), icono: 'locales', soloPrincipal: true },
+        {
+          ruta: 'empleados',
+          etiqueta: t('nav_empleados'),
+          icono: 'empleados',
+          soloPrincipal: true,
+          badge: () => {
+            const activas = app.vinculaciones.filter((v) => v.activa).length;
+            return activas > 0 ? String(activas) : null;
+          },
+        },
         { ruta: 'perfil', etiqueta: t('nav_perfil'), icono: 'perfil' },
       ],
     },

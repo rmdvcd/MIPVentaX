@@ -1,9 +1,10 @@
 //! Prueba E2E de despacho IPC real de comandos `#[tauri::command]` (`RUST-10`, `FFI-08`).
 // test:RUST-10, test:ARQ-02, test:ARQ-11, test:FFI-08, test:SEC-10
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::too_many_lines)]
 
 use mipventax_ffi::{
-    generar_clave_bd_hex, ConfigCoreDto, InfoNucleoDto, LocalDto, MIPVentaXCore, ModoUsoDto, RolDto,
+    generar_clave_bd_hex, ConfigCoreDto, InfoNucleoDto, LocalDto, MIPVentaXCore, ModoUsoDto,
+    RolDto, VinculacionDto,
 };
 use mipventax_tauri::{configurar_builder, ErrorComando, EstadoApp};
 use serde_json::json;
@@ -88,6 +89,71 @@ fn ipc_tauri_comandos_e2e() {
     .unwrap()
     .deserialize()
     .unwrap();
+
+    // 4b. FAS-10: migrar a multiusuario, vincular, reasignar y revocar secundaria vía IPC.
+    let local2: LocalDto = get_ipc_response(
+        &webview,
+        invocar_req(
+            "cmd_local_crear",
+            json!({ "nombre": "Vedado", "direccion": null }),
+        ),
+    )
+    .unwrap()
+    .deserialize()
+    .unwrap();
+    let info_multi: InfoNucleoDto = get_ipc_response(
+        &webview,
+        invocar_req("cmd_migrar_a_multiusuario", json!({})),
+    )
+    .unwrap()
+    .deserialize()
+    .unwrap();
+    assert_eq!(info_multi.modo_uso, ModoUsoDto::Multiusuario);
+    assert!(info_multi.rol_persistido);
+
+    let vinc: VinculacionDto = get_ipc_response(
+        &webview,
+        invocar_req(
+            "cmd_vinculacion_crear",
+            json!({
+                "entrada": {
+                    "nombre_empleado": "Luis",
+                    "local_id": local.id,
+                    "dispositivo_id": "android-luis-01",
+                    "clave_publica_hex": null
+                }
+            }),
+        ),
+    )
+    .unwrap()
+    .deserialize()
+    .unwrap();
+    assert!(vinc.activa);
+    assert_eq!(vinc.nombre_empleado, "Luis");
+
+    let vinc_mov: VinculacionDto = get_ipc_response(
+        &webview,
+        invocar_req(
+            "cmd_vinculacion_reasignar_local",
+            json!({ "dispositivoId": "android-luis-01", "nuevoLocalId": local2.id }),
+        ),
+    )
+    .unwrap()
+    .deserialize()
+    .unwrap();
+    assert_eq!(vinc_mov.local_id, local2.id);
+
+    let vinc_rev: VinculacionDto = get_ipc_response(
+        &webview,
+        invocar_req(
+            "cmd_vinculacion_revocar",
+            json!({ "localId": local2.id, "dispositivoId": "android-luis-01" }),
+        ),
+    )
+    .unwrap()
+    .deserialize()
+    .unwrap();
+    assert!(!vinc_rev.activa);
 
     // 5. Panic safety serializado como `ErrorComando { code: "MVX-FFI-002" }` sin tumbar Tauri.
     let err_val = get_ipc_response(

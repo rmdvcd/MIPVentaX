@@ -9,8 +9,9 @@ use mipventax_ffi::{
     ClienteFijoDto, ConsolidadoDto, CrearClienteEntrada, CrearInsumoEntrada, CrearProductoEntrada,
     CrearServicioEntrada, EstadoLicenciaDto, InfoNucleoDto, InsumoDto, LocalActivoDto, LocalDto,
     ModoUsoDto, PerfilDto, PrecioHistoricoDto, ProductoDto, RegistrarVentaEntrada,
-    RegistroAuditoriaDto, ResultadoProductoDto, ResultadoRespaldoDto, ResumenLocalDto, RolDto,
-    ServicioDto, TarjetaCobroDto, TelefonoCobroDto, TurnoDto, VentaDto,
+    RegistroAuditoriaDto, ResultadoProductoDto, ResultadoRespaldoDto, ResumenLocalDto,
+    RevincularEntrada, RolDto, ServicioDto, TarjetaCobroDto, TelefonoCobroDto, TurnoDto, VentaDto,
+    VinculacionDto, VincularSecundariaEntrada,
 };
 use tauri::{AppHandle, Runtime, State};
 
@@ -49,6 +50,99 @@ pub async fn cmd_cambiar_rol_y_modo(
     estado
         .core()
         .cambiar_rol_y_modo(nuevo_modo, nuevo_rol, local_asignado_id)
+        .await
+        .map_err(Into::into)
+}
+
+/// Migra el negocio de `MonoUsuario` a `Multiusuario` como `Principal` sin perder datos (`USR-05`).
+#[tauri::command]
+pub async fn cmd_migrar_a_multiusuario(
+    estado: State<'_, EstadoApp>,
+) -> ResultadoComando<InfoNucleoDto> {
+    estado
+        .core()
+        .migrar_a_multiusuario()
+        .await
+        .map_err(Into::into)
+}
+
+/// Re-vincula explícitamente este dispositivo para cambiar su rol persistido (`ARQ-12`).
+#[tauri::command]
+pub async fn cmd_revincular_dispositivo(
+    estado: State<'_, EstadoApp>,
+    entrada: RevincularEntrada,
+) -> ResultadoComando<InfoNucleoDto> {
+    estado
+        .core()
+        .revincular_dispositivo(entrada)
+        .await
+        .map_err(Into::into)
+}
+
+/// Vincula un dispositivo secundario a un local activo (**solo `Principal`**, `USR-06`, `UI-11`).
+#[tauri::command]
+pub async fn cmd_vinculacion_crear(
+    estado: State<'_, EstadoApp>,
+    entrada: VincularSecundariaEntrada,
+) -> ResultadoComando<VinculacionDto> {
+    estado
+        .core()
+        .vincular_secundaria(entrada)
+        .await
+        .map_err(Into::into)
+}
+
+/// Lista los dispositivos secundarios vinculados (**solo `Principal`**, `DB-18`, `UI-11`).
+#[tauri::command]
+pub async fn cmd_vinculaciones_listar(
+    estado: State<'_, EstadoApp>,
+    local_id: Option<String>,
+    solo_activas: bool,
+) -> ResultadoComando<Vec<VinculacionDto>> {
+    estado
+        .core()
+        .listar_vinculaciones(local_id, solo_activas)
+        .await
+        .map_err(Into::into)
+}
+
+/// Reasigna el local de un dispositivo secundario activo (**solo `Principal`**, `USR-06`).
+#[tauri::command]
+pub async fn cmd_vinculacion_reasignar_local(
+    estado: State<'_, EstadoApp>,
+    dispositivo_id: String,
+    nuevo_local_id: String,
+) -> ResultadoComando<VinculacionDto> {
+    estado
+        .core()
+        .reasignar_local_secundaria(dispositivo_id, nuevo_local_id)
+        .await
+        .map_err(Into::into)
+}
+
+/// Revoca el acceso de un dispositivo secundario (**solo `Principal`**, `USR-07`).
+#[tauri::command]
+pub async fn cmd_vinculacion_revocar(
+    estado: State<'_, EstadoApp>,
+    local_id: String,
+    dispositivo_id: String,
+) -> ResultadoComando<VinculacionDto> {
+    estado
+        .core()
+        .revocar_secundaria(local_id, dispositivo_id)
+        .await
+        .map_err(Into::into)
+}
+
+/// Aplica revocación local sobre una `Secundaria` bloqueando sus operaciones (`USR-07`).
+#[tauri::command]
+pub async fn cmd_aplicar_revocacion_local(
+    estado: State<'_, EstadoApp>,
+    motivo: Option<String>,
+) -> ResultadoComando<InfoNucleoDto> {
+    estado
+        .core()
+        .aplicar_revocacion_local(motivo)
         .await
         .map_err(Into::into)
 }
@@ -622,6 +716,13 @@ pub fn configurar_builder<R: Runtime>(
             cmd_rol,
             cmd_cerrar,
             cmd_cambiar_rol_y_modo,
+            cmd_migrar_a_multiusuario,
+            cmd_revincular_dispositivo,
+            cmd_vinculacion_crear,
+            cmd_vinculaciones_listar,
+            cmd_vinculacion_reasignar_local,
+            cmd_vinculacion_revocar,
+            cmd_aplicar_revocacion_local,
             cmd_formatear_cup,
             cmd_parsear_cup,
             cmd_verificar_panic_safety,

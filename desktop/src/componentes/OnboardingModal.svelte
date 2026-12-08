@@ -10,6 +10,7 @@
   let modo = $state<ModoUsoDto>(app.info?.modo_uso ?? 'MonoUsuario');
   let rol = $state<RolDto>(app.info?.rol ?? 'Principal');
   let localAsignadoId = $state<string>(app.locales[0]?.id ?? '');
+  let nombreLocalSecundaria = $state('');
   let nombreLocal = $state('');
   let dirLocal = $state('');
   let guardando = $state(false);
@@ -17,8 +18,19 @@
   async function finalizar(): Promise<void> {
     guardando = true;
     try {
+      const cambiaRolPersistido = Boolean(app.info?.rol_persistido && app.info.rol !== rol);
       if (rol === 'Principal') {
-        await api.cambiarRolYModo(modo, 'Principal', null);
+        if (cambiaRolPersistido) {
+          await api.revincularDispositivo({
+            nuevo_modo: modo,
+            nuevo_rol: 'Principal',
+            local_asignado_id: null,
+            nombre_local_inicial: null,
+            confirmar_cambio_rol: true,
+          });
+        } else {
+          await api.cambiarRolYModo(modo, 'Principal', null);
+        }
         if (nombreLocal.trim()) {
           const creado = await api.crearLocal(nombreLocal.trim(), dirLocal.trim() || null);
           await api.seleccionarLocalActivo({ Unico: { local_id: creado.id } });
@@ -27,8 +39,15 @@
           await api.iniciarTrial();
         }
       } else {
-        const destino = localAsignadoId || app.locales[0]?.id || null;
-        await api.cambiarRolYModo('Multiusuario', 'Secundaria', destino);
+        const destino = localAsignadoId || app.locales.find((l) => l.activo)?.id || null;
+        const nomProv = destino ? null : nombreLocalSecundaria.trim() || 'Local asignado';
+        await api.revincularDispositivo({
+          nuevo_modo: 'Multiusuario',
+          nuevo_rol: 'Secundaria',
+          local_asignado_id: destino,
+          nombre_local_inicial: nomProv,
+          confirmar_cambio_rol: true,
+        });
       }
       await app.cargarTodo();
       app.onboardingAbierto = false;
@@ -138,14 +157,13 @@
                 type="button"
                 class="opcion"
                 aria-pressed={rol === 'Secundaria'}
-                disabled={app.locales.length === 0}
                 onclick={() => (rol = 'Secundaria')}
               >
                 <strong>{t('rol_secundaria')}</strong>
-                <span class="mvx-pie">Limitado a su local asignado. Sin licencia ni respaldos.</span>
+                <span class="mvx-pie">Limitado a su local asignado. Cubierto por la licencia del dueño.</span>
               </button>
             </div>
-            {#if rol === 'Secundaria' && app.locales.length > 0}
+            {#if rol === 'Secundaria' && app.locales.filter((l) => l.activo).length > 0}
               <div class="mvx-field">
                 <label for="onb-local-sel">Local asignado</label>
                 <select id="onb-local-sel" class="mvx-select" bind:value={localAsignadoId}>
@@ -153,6 +171,16 @@
                     <option value={loc.id}>{loc.nombre}</option>
                   {/each}
                 </select>
+              </div>
+            {:else if rol === 'Secundaria'}
+              <div class="mvx-field">
+                <label for="onb-local-sec">Nombre del local asignado</label>
+                <input
+                  id="onb-local-sec"
+                  class="mvx-input"
+                  placeholder="Ej. Caja Vedado"
+                  bind:value={nombreLocalSecundaria}
+                />
               </div>
             {/if}
           {/if}

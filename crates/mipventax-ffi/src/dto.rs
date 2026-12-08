@@ -51,6 +51,7 @@ pub struct ConfigCoreDto {
 
 /// Diagnóstico seguro del núcleo activo (sin secretos ni claves).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct InfoNucleoDto {
     /// Versión semántica del producto (`VERSION`).
     pub version: String,
@@ -68,6 +69,68 @@ pub struct InfoNucleoDto {
     pub modo_desarrollo_disponible: bool,
     /// Resumen corto no sensible del identificador del dispositivo para soporte (`LIC-08`).
     pub resumen_dispositivo: String,
+    /// Identificador del local asignado si el rol es `Secundaria` (`USR-06`, `None` en `Principal`).
+    pub local_asignado_id: Option<String>,
+    /// `true` cuando rol y modo ya fueron persistidos explícitamente en la base cifrada (`ARQ-12`).
+    pub rol_persistido: bool,
+    /// `true` si este dispositivo `Secundaria` fue revocado por el `Principal` (`USR-07`).
+    pub acceso_revocado: bool,
+    /// Marca de tiempo UTC (ms) en que se aplicó la revocación local, si corresponde (`USR-07`).
+    pub acceso_revocado_en_ms: Option<i64>,
+}
+
+/// Entrada explícita para re-vincular el dispositivo y cambiar su rol persistido (`ARQ-12`, `USR-01..04`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct RevincularEntrada {
+    /// Nuevo modo de uso (`MonoUsuario` solo es válido con `Principal`).
+    pub nuevo_modo: ModoUsoDto,
+    /// Nuevo rol del dispositivo (`Principal` o `Secundaria`).
+    pub nuevo_rol: RolDto,
+    /// Local asignado cuando `nuevo_rol == Secundaria` (si ya existe en la BD local).
+    pub local_asignado_id: Option<String>,
+    /// Nombre del local provisional cuando una `Secundaria` realiza onboarding en BD limpia.
+    pub nombre_local_inicial: Option<String>,
+    /// Confirmación explícita requerida por `ARQ-12` para autorizar la re-vinculación.
+    pub confirmar_cambio_rol: bool,
+}
+
+/// Entrada para registrar la vinculación de un dispositivo secundario (**solo `Principal`**, `USR-06`, `UI-11`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct VincularSecundariaEntrada {
+    /// Nombre o alias legible del empleado/dispositivo (1..=80 caracteres).
+    pub nombre_empleado: String,
+    /// Identificador del local asignado (debe existir y estar activo).
+    pub local_id: String,
+    /// Identificador único del dispositivo secundario.
+    pub dispositivo_id: String,
+    /// Clave pública `Ed25519` en hexadecimal (64 chars). Si se omite, el núcleo genera una huella
+    /// provisional aleatoria de 32 bytes para emparejamiento asistido (`FAS-10`).
+    pub clave_publica_hex: Option<String>,
+}
+
+/// Vinculación de un dispositivo secundario administrada por el `Principal` (`DB-18`, `USR-06`, `USR-07`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, uniffi::Record)]
+pub struct VinculacionDto {
+    /// Identificador único de la vinculación.
+    pub id: String,
+    /// Rol del dispositivo vinculado (`Secundaria`).
+    pub rol: RolDto,
+    /// Nombre o alias legible del empleado asignado.
+    pub nombre_empleado: String,
+    /// Local actualmente asignado (`USR-06`).
+    pub local_id: String,
+    /// Nombre legible del local asignado.
+    pub local_nombre: String,
+    /// Identificador único del dispositivo secundario.
+    pub dispositivo_id: String,
+    /// Clave pública `Ed25519` en hexadecimal (64 caracteres).
+    pub clave_publica_hex: String,
+    /// Fecha UTC de emparejamiento (ms).
+    pub creado_en_ms: i64,
+    /// Fecha UTC de revocación (ms), `None` si sigue activa (`USR-07`).
+    pub revocada_en_ms: Option<i64>,
+    /// `true` mientras no haya sido revocada.
+    pub activa: bool,
 }
 
 /// Entidad `Local` (`LOC-01`).

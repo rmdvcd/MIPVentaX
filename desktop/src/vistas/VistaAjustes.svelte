@@ -9,13 +9,28 @@
   let modo = $state<ModoUsoDto>(app.info?.modo_uso ?? 'MonoUsuario');
   let rol = $state<RolDto>(app.info?.rol ?? 'Principal');
   let localAsigId = $state<string>(app.locales.find((l) => l.activo)?.id ?? '');
+  let confirmarRevincular = $state(false);
   let cambiandoRol = $state(false);
+  let migrando = $state(false);
   let diagPanic = $state('');
+
+  const requiereRevincular = $derived(
+    Boolean(
+      app.info?.rol_persistido &&
+        (app.info.rol !== rol ||
+          (app.info.rol === 'Secundaria' &&
+            ((app.info.local_asignado_id ?? '') !== localAsigId || modo !== 'Multiusuario')) ||
+          app.info.acceso_revocado),
+    ),
+  );
 
   $effect(() => {
     if (app.info) {
       modo = app.info.modo_uso;
       rol = app.info.rol;
+      if (app.info.local_asignado_id) {
+        localAsigId = app.info.local_asignado_id;
+      }
     }
     if (!localAsigId && app.locales.length > 0) {
       localAsigId = app.locales.find((l) => l.activo)?.id ?? '';
@@ -28,22 +43,66 @@
     { valor: 'sistema', etiqueta: 'Seguir sistema' },
   ];
 
+  async function migrarAMulti(): Promise<void> {
+    migrando = true;
+    try {
+      await api.migrarAMultiusuario();
+      await app.cargarTodo();
+      app.notificar(
+        'exito',
+        'Migrado a varios dispositivos',
+        'Todos tus locales, ventas, productos, turnos y clientes siguen intactos.',
+      );
+    } catch (e) {
+      app.notificarError(e);
+    } finally {
+      migrando = false;
+    }
+  }
+
   async function aplicarModoYRol(): Promise<void> {
     cambiandoRol = true;
     try {
       const destino = rol === 'Secundaria' ? localAsigId || null : null;
-      await api.cambiarRolYModo(modo, rol, destino);
+      if (requiereRevincular) {
+        await api.revincularDispositivo({
+          nuevo_modo: modo,
+          nuevo_rol: rol,
+          local_asignado_id: destino,
+          nombre_local_inicial: null,
+          confirmar_cambio_rol: confirmarRevincular,
+        });
+      } else {
+        await api.cambiarRolYModo(modo, rol, destino);
+      }
+      confirmarRevincular = false;
       await app.cargarTodo();
       app.navegar('inicio');
       app.notificar(
         'exito',
-        'Modo y rol actualizados',
+        'Modo y rol persistidos',
         `${modo === 'MonoUsuario' ? t('modo_monousuario') : t('modo_multiusuario')} · ${rol === 'Principal' ? t('rol_principal') : t('rol_secundaria')}`,
       );
     } catch (e) {
       app.notificarError(e);
     } finally {
       cambiandoRol = false;
+    }
+  }
+
+  async function simularRevocacionLocal(): Promise<void> {
+    try {
+      await api.aplicarRevocacionLocal('Revocación aplicada desde diagnóstico local');
+      await app.cargarTodo();
+      app.navegar('inicio');
+      app.notificar(
+        'advertencia',
+        t('acceso_revocado_titulo'),
+        t('licencia_acceso_revocado'),
+        'MVX-ROL-003',
+      );
+    } catch (e) {
+      app.notificarError(e);
     }
   }
 
@@ -121,12 +180,45 @@
     </section>
   </div>
 
-  <!-- Modo y Rol (UI-07) -->
-  <section class="mvx-card mvx-stack">
-    <h2 class="mvx-h3">Modo de uso y rol del dispositivo</h2>
-    <p class="mvx-sub">
-      Al cambiar a <strong>Secundaria</strong>, el núcleo Rust restringe el acceso al local asignado y oculta Locales, Licencia y Respaldo.
-    </p>
+  <!-- Modo y Rol (ARQ-12, ARQ-13, USR-01..07) -->
+  <section class="mvx-card mvx-stack" data-testid="card-modo-rol">
+    <div class="mvx-between">
+      <div class="mvx-stack-sm">
+        <h2 class="mvx-h3">Modo de uso y rol del dispositivo</h2>
+        <p class="mvx-sub">{t('revincular_advertencia')}</p>
+      </div>
+      <div class="mvx-row">
+        <span class="mvx-pill mvx-pill-info">
+          {app.esMultiusuario ? t('modo_multiusuario') : t('modo_monousuario')}
+        </span>
+        <span class={`mvx-pill ${app.accesoRevocado ? 'mvx-pill-error' : 'mvx-pill-exito'}`}>
+          {app.accesoRevocado
+            ? t('acceso_revocado_titulo')
+            : app.esPrincipal
+              ? t('rol_principal')
+              : t('rol_secundaria')}
+        </span>
+      </div>
+    </div>
+
+    {#if app.esPrincipal && !app.esMultiusuario}
+      <div class="mvx-card-compact mvx-between" data-testid="banner-migrar-ajustes">
+        <div class="mvx-stack-sm">
+          <strong>{t('empleados_requiere_multi_titulo')}</strong>
+          <span class="mvx-pie">{t('empleados_requiere_multi_descripcion')}</span>
+        </div>
+        <button
+          type="button"
+          class="mvx-btn mvx-btn-primario"
+          disabled={migrando}
+          data-testid="btn-migrar-multi-ajustes"
+          onclick={migrarAMulti}
+        >
+          {migrando ? 'Migrando…' : t('accion_migrar_multiusuario')}
+        </button>
+      </div>
+    {/if}
+
     <div class="mvx-form-grid">
       <div class="mvx-field">
         <label for="aj-modo">Modo</label>
@@ -165,15 +257,48 @@
           </select>
         </div>
       {/if}
+    </div>
+
+    {#if requiereRevincular}
+      <label class="mvx-row mvx-pie" data-testid="label-confirmar-revincular">
+        <input
+          type="checkbox"
+          bind:checked={confirmarRevincular}
+          data-testid="chk-confirmar-revincular"
+        />
+        Confirmo la re-vinculación explícita de este dispositivo y el cambio de rol persistido.
+      </label>
+    {/if}
+
+    <div class="mvx-row">
       <button
         type="button"
         class="mvx-btn mvx-btn-primario"
-        disabled={cambiandoRol}
+        disabled={cambiandoRol || (requiereRevincular && !confirmarRevincular)}
         onclick={aplicarModoYRol}
         data-testid="btn-aplicar-rol"
       >
-        {cambiandoRol ? 'Aplicando…' : 'Aplicar modo / rol'}
+        {cambiandoRol
+          ? 'Aplicando…'
+          : requiereRevincular
+            ? t('accion_revincular')
+            : 'Aplicar modo / rol'}
       </button>
+      {#if app.esPrincipal && app.esMultiusuario}
+        <button type="button" class="mvx-btn" onclick={() => app.navegar('empleados')}>
+          {t('nav_empleados')}
+        </button>
+      {/if}
+      {#if !app.esPrincipal && !app.accesoRevocado}
+        <button
+          type="button"
+          class="mvx-btn mvx-btn-peligro"
+          data-testid="btn-simular-revocacion"
+          onclick={simularRevocacionLocal}
+        >
+          Simular acceso revocado
+        </button>
+      {/if}
     </div>
   </section>
 

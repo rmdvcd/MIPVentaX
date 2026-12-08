@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Inventory2
@@ -86,10 +87,12 @@ import cu.mipventax.android.ui.componentes.BannerEstado
 import cu.mipventax.android.ui.componentes.DialogoOnboarding
 import cu.mipventax.android.ui.componentes.HostToasts
 import cu.mipventax.android.ui.componentes.PantallaBloqueoLicencia
+import cu.mipventax.android.ui.componentes.PantallaBloqueoRevocado
 import cu.mipventax.android.ui.componentes.PildoraEstado
 import cu.mipventax.android.ui.componentes.TipoBanner
 import cu.mipventax.android.ui.pantallas.PantallaAjustes
 import cu.mipventax.android.ui.pantallas.PantallaAyuda
+import cu.mipventax.android.ui.pantallas.PantallaEmpleados
 import cu.mipventax.android.ui.pantallas.PantallaInicio
 import cu.mipventax.android.ui.pantallas.PantallaInsumos
 import cu.mipventax.android.ui.pantallas.PantallaInventario
@@ -128,6 +131,7 @@ private fun iconoDeRuta(ruta: RutaApp): ImageVector = when (ruta) {
     RutaApp.REGISTROS -> Icons.Outlined.ReceiptLong
     RutaApp.PAGO_ELECTRONICO -> Icons.Outlined.CreditCard
     RutaApp.LOCALES -> Icons.Outlined.Store
+    RutaApp.EMPLEADOS -> Icons.Outlined.Group
     RutaApp.PERFIL -> Icons.Outlined.Person
     RutaApp.LICENCIA -> Icons.Outlined.Key
     RutaApp.RESPALDO -> Icons.Outlined.Backup
@@ -443,6 +447,14 @@ private fun ContenidoPrincipal(
                 )
             }
         }
+        estado.accesoRevocado && estado.ruta != RutaApp.AJUSTES && estado.ruta != RutaApp.AYUDA -> {
+            Box(modifier = modifier.fillMaxSize().padding(MIPVentaXEspaciado.md)) {
+                PantallaBloqueoRevocado(
+                    onIrAjustes = { vm.navegar(RutaApp.AJUSTES) },
+                    onIrAyuda = { vm.navegar(RutaApp.AYUDA) },
+                )
+            }
+        }
         estado.licenciaBloqueada && !estado.rutaPermitidaEnBloqueo -> {
             Box(modifier = modifier.fillMaxSize().padding(MIPVentaXEspaciado.md)) {
                 PantallaBloqueoLicencia(
@@ -466,6 +478,7 @@ private fun ContenidoPrincipal(
             RutaApp.REGISTROS -> PantallaRegistros(estado, vm, modifier)
             RutaApp.PAGO_ELECTRONICO -> PantallaPagoElectronico(estado, vm, modifier)
             RutaApp.LOCALES -> PantallaLocales(estado, vm, modifier)
+            RutaApp.EMPLEADOS -> PantallaEmpleados(estado, vm, modifier)
             RutaApp.PERFIL -> PantallaPerfil(estado, vm, modifier)
             RutaApp.LICENCIA -> PantallaLicencia(estado, vm, modifier)
             RutaApp.RESPALDO -> PantallaRespaldo(estado, vm, rutaRespaldoSugerida, modifier)

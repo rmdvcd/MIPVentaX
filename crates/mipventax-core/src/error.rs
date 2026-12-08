@@ -172,6 +172,26 @@ pub enum MIPVentaXError {
         rol: String,
     },
 
+    /// Intento de cambiar el rol persistido sin re-vinculación explícita (`ARQ-12`).
+    #[error(
+        "Para cambiar el rol persistido del dispositivo debes completar una re-vinculación explícita."
+    )]
+    RevincularRequerida,
+
+    /// Dispositivo secundario revocado por el principal (`USR-07`, `SEC-11`).
+    #[error(
+        "Acceso revocado por el dispositivo principal. Re-vincula este equipo para volver a operar."
+    )]
+    AccesoRevocado,
+
+    /// Operación multiusuario invocada mientras el negocio sigue en modo mono-usuario (`USR-01`, `USR-02`).
+    #[error("Activa el modo varios dispositivos (multiusuario) para gestionar empleados.")]
+    ModoMultiusuarioRequerido,
+
+    /// Combinación inválida `MonoUsuario` + `Secundaria` (`ARQ-13`, `USR-01`).
+    #[error("El modo de un solo dispositivo solo admite el rol Principal (dueño).")]
+    ModoMonoSoloPrincipal,
+
     /// Rango de fechas invertido (`desde > hasta`).
     #[error("La fecha inicial no puede ser posterior a la fecha final.")]
     RangoFechasInvalido,
@@ -401,6 +421,10 @@ impl MIPVentaXError {
             Self::LocalInconsistente => "MVX-LOC-002",
             Self::UltimoLocalActivo => "MVX-LOC-003",
             Self::PermisoDenegado { .. } => "MVX-ROL-001",
+            Self::RevincularRequerida => "MVX-ROL-002",
+            Self::AccesoRevocado => "MVX-ROL-003",
+            Self::ModoMultiusuarioRequerido => "MVX-ROL-004",
+            Self::ModoMonoSoloPrincipal => "MVX-ROL-005",
             Self::CriptoCifrado => "MVX-SEC-001",
             Self::CriptoDescifrado => "MVX-SEC-002",
             Self::CriptoFirmaInvalida => "MVX-SEC-003",
@@ -461,7 +485,8 @@ impl MIPVentaXError {
             | Self::LicenciaSolicitudCaducada
             | Self::RespaldoFormatoInvalido
             | Self::RespaldoVersionNoSoportada { .. }
-            | Self::RespaldoContrasenaRequerida => CategoriaError::Validacion,
+            | Self::RespaldoContrasenaRequerida
+            | Self::ModoMonoSoloPrincipal => CategoriaError::Validacion,
 
             Self::DesbordamientoMonetario
             | Self::DivisionPorCero
@@ -481,6 +506,8 @@ impl MIPVentaXError {
             | Self::RegistroDuplicado { .. }
             | Self::ReferenciaInvalida { .. }
             | Self::PermisoDenegado { .. }
+            | Self::RevincularRequerida
+            | Self::ModoMultiusuarioRequerido
             | Self::LicenciaExpirada => CategoriaError::Negocio,
 
             Self::CriptoCifrado
@@ -498,7 +525,8 @@ impl MIPVentaXError {
             | Self::SubTokenInvalido
             | Self::RespaldoContrasenaIncorrecta
             | Self::RespaldoCorrupto
-            | Self::LocalNoAsignado => CategoriaError::Seguridad,
+            | Self::LocalNoAsignado
+            | Self::AccesoRevocado => CategoriaError::Seguridad,
 
             Self::AlmacenIo
             | Self::AlmacenFormatoInvalido
@@ -600,6 +628,10 @@ mod tests {
             MIPVentaXError::PermisoDenegado {
                 rol: "Secundaria".into(),
             },
+            MIPVentaXError::RevincularRequerida,
+            MIPVentaXError::AccesoRevocado,
+            MIPVentaXError::ModoMultiusuarioRequerido,
+            MIPVentaXError::ModoMonoSoloPrincipal,
             MIPVentaXError::CriptoCifrado,
             MIPVentaXError::CriptoDescifrado,
             MIPVentaXError::CriptoFirmaInvalida,

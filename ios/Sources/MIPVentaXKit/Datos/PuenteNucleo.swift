@@ -16,6 +16,24 @@ public struct LineaVentaReq: Sendable, Hashable {
 public protocol PuenteNucleo: Sendable {
     func infoNucleo() async throws -> InfoUi
     func cambiarRolYModo(nuevoModo: ModoUsoUi, nuevoRol: RolUi, localAsignadoId: String?) async throws -> InfoUi
+    func migrarAMultiusuario() async throws -> InfoUi
+    func revincularDispositivo(
+        nuevoModo: ModoUsoUi,
+        nuevoRol: RolUi,
+        localAsignadoId: String?,
+        nombreLocalInicial: String?,
+        confirmarCambioRol: Bool
+    ) async throws -> InfoUi
+    func vincularSecundaria(
+        nombreEmpleado: String,
+        localId: String,
+        dispositivoId: String,
+        clavePublicaHex: String?
+    ) async throws -> VinculacionUi
+    func listarVinculaciones(localId: String?, soloActivas: Bool) async throws -> [VinculacionUi]
+    func reasignarLocalSecundaria(dispositivoId: String, nuevoLocalId: String) async throws -> VinculacionUi
+    func revocarSecundaria(localId: String, dispositivoId: String) async throws -> VinculacionUi
+    func aplicarRevocacionLocal(motivo: String?) async throws -> InfoUi
     func verificarPanicSafety(detonar: Bool) async throws -> String
 
     // Locales y consolidado

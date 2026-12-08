@@ -673,6 +673,65 @@ fun PantallaBloqueoLicencia(
 }
 
 /**
+ * USR-07 / ARQ-12 — Bloqueo claro cuando el dispositivo principal revocó esta Secundaria.
+ */
+@Composable
+fun PantallaBloqueoRevocado(
+    onIrAjustes: () -> Unit,
+    onIrAyuda: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Card(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("bloqueo-acceso-revocado"),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Column(
+            modifier = Modifier.padding(MIPVentaXEspaciado.lg),
+            verticalArrangement = Arrangement.spacedBy(MIPVentaXEspaciado.md),
+        ) {
+            PildoraEstado(
+                texto = "MVX-ROL-003 · Acceso revocado",
+                tipo = TipoBanner.ERROR,
+                icono = Icons.Outlined.Lock,
+            )
+            Text(text = "Acceso revocado", style = MaterialTheme.typography.headlineMedium)
+            Text(
+                text = "El dispositivo principal revocó el acceso de este equipo. Pide al dueño una nueva vinculación para continuar.",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Text(
+                text = "No necesitas reinstalar la app; realiza una re-vinculación explícita desde Ajustes.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(
+                onClick = onIrAjustes,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo)
+                    .testTag("btn-ir-revincular"),
+            ) {
+                Icon(Icons.Outlined.Shield, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("Re-vincular dispositivo")
+            }
+            TextButton(
+                onClick = onIrAyuda,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
+            ) {
+                Text("Ayuda y soporte")
+            }
+        }
+    }
+}
+
+/**
  * UI-08 — Asistente inicial de 3 pasos (bienvenida, modo/rol, primer local).
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -766,7 +825,6 @@ fun DialogoOnboarding(
                                 )
                                 FilterChip(
                                     selected = rol == RolUi.SECUNDARIA,
-                                    enabled = localesActivos.isNotEmpty(),
                                     onClick = { rol = RolUi.SECUNDARIA },
                                     label = { Text("Secundaria (empleado)") },
                                     modifier = Modifier.defaultMinSize(minWidth = MIPVentaXTactil.minimo, minHeight = MIPVentaXTactil.minimo),
@@ -784,6 +842,15 @@ fun DialogoOnboarding(
                                         )
                                     }
                                 }
+                            } else if (rol == RolUi.SECUNDARIA) {
+                                OutlinedTextField(
+                                    value = nombreLocal,
+                                    onValueChange = { nombreLocal = it },
+                                    label = { Text("Nombre del local asignado") },
+                                    placeholder = { Text("Ej. Caja Vedado") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
                             }
                         }
                     }

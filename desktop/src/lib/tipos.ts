@@ -25,6 +25,38 @@ export interface InfoNucleoDto {
   zona_horaria: string;
   modo_desarrollo_disponible: boolean;
   resumen_dispositivo: string;
+  local_asignado_id: string | null;
+  rol_persistido: boolean;
+  acceso_revocado: boolean;
+  acceso_revocado_en_ms: number | null;
+}
+
+export interface RevincularEntrada {
+  nuevo_modo: ModoUsoDto;
+  nuevo_rol: RolDto;
+  local_asignado_id: string | null;
+  nombre_local_inicial: string | null;
+  confirmar_cambio_rol: boolean;
+}
+
+export interface VincularSecundariaEntrada {
+  nombre_empleado: string;
+  local_id: string;
+  dispositivo_id: string;
+  clave_publica_hex: string | null;
+}
+
+export interface VinculacionDto {
+  id: string;
+  rol: RolDto;
+  nombre_empleado: string;
+  local_id: string;
+  local_nombre: string;
+  dispositivo_id: string;
+  clave_publica_hex: string;
+  creado_en_ms: number;
+  revocada_en_ms: number | null;
+  activa: boolean;
 }
 
 export interface LocalDto {
@@ -322,6 +354,7 @@ export type RutaApp =
   | 'pago-electronico'
   | 'perfil'
   | 'locales'
+  | 'empleados'
   | 'licencia'
   | 'respaldo'
   | 'ajustes'

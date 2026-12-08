@@ -145,16 +145,60 @@ test.describe('MIPVentaX Desktop MVP (FAS-07)', () => {
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('velo-privacidad')).toBeHidden();
 
-    // Cambio a rol Secundaria (UI-07): oculta Locales, Licencia y Respaldo
+    // Cambio a rol Secundaria (ARQ-12 / UI-07 / UI-12): exige confirmación de re-vinculación,
+    // oculta Locales, Empleados, Licencia, Respaldo y el dropdown selector de local.
     await page.getByTestId('nav-ajustes').click();
     await page.selectOption('#aj-modo', 'Multiusuario');
     await page.getByTestId('select-rol').selectOption('Secundaria');
+    await expect(page.getByTestId('btn-aplicar-rol')).toBeDisabled();
+    await page.getByTestId('chk-confirmar-revincular').check();
     await page.getByTestId('btn-aplicar-rol').click();
 
     await expect(page.getByTestId('nav-locales')).toBeHidden();
+    await expect(page.getByTestId('nav-empleados')).toBeHidden();
     await expect(page.getByTestId('nav-licencia')).toBeHidden();
     await expect(page.getByTestId('nav-respaldo')).toBeHidden();
-    await expect(page.getByTestId('selector-local')).toBeDisabled();
+    await expect(page.getByTestId('selector-local')).toBeHidden();
+    await expect(page.getByTestId('badge-local-fijo')).toBeVisible();
+
+    // USR-07: revocación local muestra pantalla "Acceso revocado" y permite re-vincular
+    await page.getByTestId('nav-ajustes').click();
+    await page.getByTestId('btn-simular-revocacion').click();
+    await expect(page.getByTestId('bloqueo-acceso-revocado')).toBeVisible();
+    await page.getByTestId('btn-ir-revincular').click();
+    await page.getByTestId('select-rol').selectOption('Principal');
+    await page.getByTestId('chk-confirmar-revincular').check();
+    await page.getByTestId('btn-aplicar-rol').click();
+    await expect(page.getByTestId('nav-empleados')).toBeVisible();
+  });
+
+  test('FAS-10: migración mono a multi (USR-05) y gestión de empleados (UI-11, USR-06, USR-07)', async ({ page }) => {
+    await page.goto('/');
+
+    // Abrir Empleados en MonoUsuario -> migrar sin perder datos
+    await page.getByTestId('nav-empleados').click();
+    await expect(page.getByTestId('card-migrar-multi')).toBeVisible();
+    await page.getByTestId('btn-migrar-multi').click();
+    await expect(page.getByTestId('form-vincular-empleado')).toBeVisible();
+
+    // Vincular dispositivo secundario (USR-06)
+    await page.fill('#emp-nombre', 'Ana López');
+    await page.fill('#emp-disp', 'android-ana-01');
+    await page.getByTestId('btn-vincular-empleado').click();
+    const fila = page.getByTestId('fila-emp-android-ana-01');
+    await expect(fila).toBeVisible();
+    await expect(fila).toContainText('Ana López');
+
+    // Reasignar local (USR-06)
+    await page.getByTestId('btn-reasignar-android-ana-01').click();
+    await page.selectOption('#reasig-local', '11111111-1111-4111-8111-111111111102');
+    await page.getByTestId('btn-confirmar-reasignar').click();
+    await expect(fila).toContainText('Mercado Playa');
+
+    // Revocar acceso (USR-07)
+    await page.getByTestId('btn-revocar-android-ana-01').click();
+    await page.getByTestId('btn-confirmar-revocar').click();
+    await expect(fila).toContainText('Revocado');
   });
 
   test('accesibilidad básica: objetivos táctiles >= 44px y sin overflow horizontal en 640px (zoom 200%)', async ({ page }) => {

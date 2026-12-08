@@ -29,6 +29,7 @@ import cu.mipventax.android.datos.TarjetaUi
 import cu.mipventax.android.datos.TelefonoUi
 import cu.mipventax.android.datos.TurnoUi
 import cu.mipventax.android.datos.VentaUi
+import cu.mipventax.android.datos.VinculacionUi
 import cu.mipventax.android.util.multiplicarCupPorMilesimas
 
 /**
@@ -44,11 +45,15 @@ class RepositorioNucleoFalso(
 
     var rol: RolUi = RolUi.PRINCIPAL
     var modoUso: ModoUsoUi = ModoUsoUi.MONO_USUARIO
+    var rolPersistido: Boolean = false
+    var localAsignadoId: String? = null
+    var accesoRevocadoEnMs: Long? = null
     var licencia: LicenciaUi = licenciaInicial
     val locales = mutableListOf(
         LocalUi("loc-1", "Cafetería Centro", "Calle 23 #412, Vedado", true, ahoraMs - 600L * 86_400_000L),
         LocalUi("loc-2", "Punto Playa", "5ta Avenida #1804", true, ahoraMs - 200L * 86_400_000L),
     )
+    val vinculaciones = mutableListOf<VinculacionUi>()
     var localActivo: SeleccionLocalUi = SeleccionLocalUi.Unico("loc-1")
     val productos = mutableListOf(
         ProductoUi("prod-1", "loc-1", "Bebidas", "Café expreso", "7501001", 4000L, 12000L, 50_000L, true, ahoraMs),
@@ -122,21 +127,154 @@ class RepositorioNucleoFalso(
 
     override suspend fun infoNucleo() = InfoUi(
         version = "0.1.0",
-        versionEsquema = 3,
+        versionEsquema = 1,
         rol = rol,
         modoUso = modoUso,
         cerrado = false,
         zonaHoraria = "America/Havana",
         modoDesarrolloDisponible = false,
         resumenDispositivo = "android-test-0001",
+        localAsignadoId = if (rol == RolUi.SECUNDARIA) localAsignadoId else null,
+        rolPersistido = rolPersistido,
+        accesoRevocado = rol == RolUi.SECUNDARIA && accesoRevocadoEnMs != null,
+        accesoRevocadoEnMs = if (rol == RolUi.SECUNDARIA) accesoRevocadoEnMs else null,
     )
 
     override suspend fun cambiarRolYModo(nuevoModo: ModoUsoUi, nuevoRol: RolUi, localAsignadoId: String?): InfoUi {
+        if (nuevoModo == ModoUsoUi.MONO_USUARIO && nuevoRol == RolUi.SECUNDARIA) {
+            throw ExcepcionNucleoUi(ErrorUi("MVX-ROL-005", "validacion", "Mono-usuario solo admite Principal"))
+        }
+        if (rolPersistido && rol != nuevoRol) {
+            throw ExcepcionNucleoUi(ErrorUi("MVX-ROL-002", "negocio", "Requiere re-vinculación explícita"))
+        }
         modoUso = nuevoModo
         rol = nuevoRol
-        if (nuevoRol == RolUi.SECUNDARIA && localAsignadoId != null) {
-            localActivo = SeleccionLocalUi.Unico(localAsignadoId)
+        rolPersistido = true
+        if (nuevoRol == RolUi.SECUNDARIA) {
+            val destino = localAsignadoId ?: throw ExcepcionNucleoUi(ErrorUi("MVX-LOC-004", "seguridad", "Sin local"))
+            this.localAsignadoId = destino
+            localActivo = SeleccionLocalUi.Unico(destino)
+        } else {
+            this.localAsignadoId = null
+            accesoRevocadoEnMs = null
         }
+        return infoNucleo()
+    }
+
+    override suspend fun migrarAMultiusuario(): InfoUi {
+        if (rol != RolUi.PRINCIPAL) {
+            throw ExcepcionNucleoUi(ErrorUi("MVX-ROL-001", "negocio", "Solo Principal"))
+        }
+        modoUso = ModoUsoUi.MULTIUSUARIO
+        rolPersistido = true
+        accesoRevocadoEnMs = null
+        return infoNucleo()
+    }
+
+    override suspend fun revincularDispositivo(
+        nuevoModo: ModoUsoUi,
+        nuevoRol: RolUi,
+        localAsignadoId: String?,
+        nombreLocalInicial: String?,
+        confirmarCambioRol: Boolean,
+    ): InfoUi {
+        if (!confirmarCambioRol) {
+            throw ExcepcionNucleoUi(ErrorUi("MVX-ROL-002", "negocio", "Requiere confirmación explícita"))
+        }
+        if (nuevoModo == ModoUsoUi.MONO_USUARIO && nuevoRol == RolUi.SECUNDARIA) {
+            throw ExcepcionNucleoUi(ErrorUi("MVX-ROL-005", "validacion", "Mono-usuario solo admite Principal"))
+        }
+        if (nuevoRol == RolUi.SECUNDARIA) {
+            val destino = localAsignadoId?.ifBlank { null } ?: run {
+                val nom = nombreLocalInicial?.trim()?.ifEmpty { null }
+                    ?: throw ExcepcionNucleoUi(ErrorUi("MVX-LOC-004", "seguridad", "Sin local"))
+                val nuevo = LocalUi(nextId("loc"), nom, null, true, ahoraMs)
+                locales.add(nuevo)
+                nuevo.id
+            }
+            this.localAsignadoId = destino
+            localActivo = SeleccionLocalUi.Unico(destino)
+        } else {
+            this.localAsignadoId = null
+        }
+        modoUso = nuevoModo
+        rol = nuevoRol
+        rolPersistido = true
+        accesoRevocadoEnMs = null
+        return infoNucleo()
+    }
+
+    override suspend fun vincularSecundaria(
+        nombreEmpleado: String,
+        localId: String,
+        dispositivoId: String,
+        clavePublicaHex: String?,
+    ): VinculacionUi {
+        if (rol != RolUi.PRINCIPAL) {
+            throw ExcepcionNucleoUi(ErrorUi("MVX-ROL-001", "negocio", "Solo Principal"))
+        }
+        if (modoUso != ModoUsoUi.MULTIUSUARIO) {
+            throw ExcepcionNucleoUi(ErrorUi("MVX-ROL-004", "negocio", "Requiere modo multiusuario"))
+        }
+        val loc = locales.firstOrNull { it.id == localId && it.activo }
+            ?: throw ExcepcionNucleoUi(ErrorUi("MVX-DB-001", "negocio", "Local no encontrado"))
+        val pk = clavePublicaHex?.trim()?.ifEmpty { null } ?: "a".repeat(64)
+        val v = VinculacionUi(
+            id = nextId("vinc"),
+            rol = RolUi.SECUNDARIA,
+            nombreEmpleado = nombreEmpleado.trim(),
+            localId = loc.id,
+            localNombre = loc.nombre,
+            dispositivoId = dispositivoId.trim(),
+            clavePublicaHex = pk,
+            creadoEnMs = ahoraMs,
+            revocadaEnMs = null,
+            activa = true,
+        )
+        vinculaciones.add(v)
+        return v
+    }
+
+    override suspend fun listarVinculaciones(localId: String?, soloActivas: Boolean): List<VinculacionUi> {
+        if (rol != RolUi.PRINCIPAL) {
+            throw ExcepcionNucleoUi(ErrorUi("MVX-ROL-001", "negocio", "Solo Principal"))
+        }
+        return vinculaciones.filter {
+            (localId == null || it.localId == localId) && (!soloActivas || it.activa)
+        }
+    }
+
+    override suspend fun reasignarLocalSecundaria(dispositivoId: String, nuevoLocalId: String): VinculacionUi {
+        if (rol != RolUi.PRINCIPAL) {
+            throw ExcepcionNucleoUi(ErrorUi("MVX-ROL-001", "negocio", "Solo Principal"))
+        }
+        val loc = locales.firstOrNull { it.id == nuevoLocalId && it.activo }
+            ?: throw ExcepcionNucleoUi(ErrorUi("MVX-DB-001", "negocio", "Local no encontrado"))
+        val idx = vinculaciones.indexOfFirst { it.dispositivoId == dispositivoId }
+        if (idx < 0) throw ExcepcionNucleoUi(ErrorUi("MVX-DB-001", "negocio", "Vinculación no encontrada"))
+        if (!vinculaciones[idx].activa) throw ExcepcionNucleoUi(ErrorUi("MVX-ROL-003", "seguridad", "Ya revocada"))
+        val act = vinculaciones[idx].copy(localId = loc.id, localNombre = loc.nombre)
+        vinculaciones[idx] = act
+        return act
+    }
+
+    override suspend fun revocarSecundaria(localId: String, dispositivoId: String): VinculacionUi {
+        if (rol != RolUi.PRINCIPAL) {
+            throw ExcepcionNucleoUi(ErrorUi("MVX-ROL-001", "negocio", "Solo Principal"))
+        }
+        val idx = vinculaciones.indexOfFirst { it.dispositivoId == dispositivoId && it.localId == localId }
+        if (idx < 0) throw ExcepcionNucleoUi(ErrorUi("MVX-DB-001", "negocio", "Vinculación no encontrada"))
+        val rev = vinculaciones[idx].copy(activa = false, revocadaEnMs = ahoraMs)
+        vinculaciones[idx] = rev
+        return rev
+    }
+
+    override suspend fun aplicarRevocacionLocal(motivo: String?): InfoUi {
+        if (rol != RolUi.SECUNDARIA) {
+            throw ExcepcionNucleoUi(ErrorUi("MVX-ROL-001", "negocio", "Solo Secundaria"))
+        }
+        accesoRevocadoEnMs = ahoraMs
+        rolPersistido = true
         return infoNucleo()
     }
 

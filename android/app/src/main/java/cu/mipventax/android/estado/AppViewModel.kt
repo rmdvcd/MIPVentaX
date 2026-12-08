@@ -35,6 +35,7 @@ import cu.mipventax.android.datos.TelefonoUi
 import cu.mipventax.android.datos.ToastUi
 import cu.mipventax.android.datos.TurnoUi
 import cu.mipventax.android.datos.VentaUi
+import cu.mipventax.android.datos.VinculacionUi
 import cu.mipventax.android.util.agregarVentasMensuales
 import cu.mipventax.android.util.formatearCup
 import cu.mipventax.android.util.multiplicarCupPorMilesimas
@@ -65,6 +66,7 @@ data class EstadoAppUi(
     val info: InfoUi? = null,
     val licencia: LicenciaUi? = null,
     val locales: List<LocalUi> = emptyList(),
+    val vinculaciones: List<VinculacionUi> = emptyList(),
     val localActivo: SeleccionLocalUi = SeleccionLocalUi.TodosLosLocales,
     val resumen: ResumenLocalUi? = null,
     val consolidado: ConsolidadoUi? = null,
@@ -91,6 +93,8 @@ data class EstadoAppUi(
     val toasts: List<ToastUi> = emptyList(),
 ) {
     val esPrincipal: Boolean get() = info?.rol == RolUi.PRINCIPAL
+    val esMultiusuario: Boolean get() = info?.modoUso == ModoUsoUi.MULTIUSUARIO
+    val accesoRevocado: Boolean get() = info?.rol == RolUi.SECUNDARIA && info.accesoRevocado
     val esVistaConsolidada: Boolean get() = localActivo is SeleccionLocalUi.TodosLosLocales && esPrincipal
     val localOperativoId: String?
         get() = when (val sel = localActivo) {
@@ -101,7 +105,9 @@ data class EstadoAppUi(
         get() = localOperativoId?.let { id -> locales.firstOrNull { it.id == id } }
     val nombreLocalCabecera: String
         get() = if (esVistaConsolidada) "Todos los locales" else (localOperativo?.nombre ?: "Sin local")
-    val licenciaBloqueada: Boolean get() = licencia?.bloquea == true
+
+    // LIC-17 / USR-09: la licencia del Principal cubre a las secundarias vinculadas.
+    val licenciaBloqueada: Boolean get() = esPrincipal && licencia?.bloquea == true
     val subtotalCarritoCentavos: Long
         get() = carrito.fold(0L) { acc, it ->
             acc + multiplicarCupPorMilesimas(it.precioUnitarioCentavos, it.cantidadMilesimas)
@@ -183,11 +189,17 @@ class AppViewModel(
         } else {
             null
         }
+        val vinculaciones = if (st.info?.rol == RolUi.PRINCIPAL) {
+            puente.listarVinculaciones(null, false)
+        } else {
+            emptyList()
+        }
         val locId = st.localOperativoId
-        if (locId == null) {
+        if (locId == null || st.accesoRevocado) {
             _estado.update {
                 it.copy(
                     consolidado = consolidado,
+                    vinculaciones = vinculaciones,
                     resumen = null,
                     turnoAbierto = null,
                     turnos = emptyList(),
@@ -220,6 +232,7 @@ class AppViewModel(
         _estado.update {
             it.copy(
                 consolidado = consolidado,
+                vinculaciones = vinculaciones,
                 resumen = resumen,
                 turnoAbierto = turnoAbierto,
                 turnos = turnos,
@@ -285,8 +298,14 @@ class AppViewModel(
         direccionLocalNuevo: String,
     ) {
         lanzarConError {
+            val infoActual = _estado.value.info
+            val cambiaRolPersistido = infoActual?.rolPersistido == true && infoActual.rol != rol
             if (rol == RolUi.PRINCIPAL) {
-                puente.cambiarRolYModo(modo, RolUi.PRINCIPAL, null)
+                if (cambiaRolPersistido) {
+                    puente.revincularDispositivo(modo, RolUi.PRINCIPAL, null, null, true)
+                } else {
+                    puente.cambiarRolYModo(modo, RolUi.PRINCIPAL, null)
+                }
                 if (nombreLocalNuevo.isNotBlank()) {
                     val creado = puente.crearLocal(nombreLocalNuevo.trim(), direccionLocalNuevo.trim().ifEmpty { null })
                     puente.seleccionarLocalActivo(SeleccionLocalUi.Unico(creado.id))
@@ -295,8 +314,10 @@ class AppViewModel(
                     puente.iniciarTrial()
                 }
             } else {
-                val destino = localAsignadoId ?: _estado.value.locales.firstOrNull { it.activo }?.id
-                puente.cambiarRolYModo(ModoUsoUi.MULTIUSUARIO, RolUi.SECUNDARIA, destino)
+                val destino = localAsignadoId?.ifBlank { null }
+                    ?: _estado.value.locales.firstOrNull { it.activo }?.id
+                val nomProv = if (destino == null) nombreLocalNuevo.trim().ifEmpty { "Local asignado" } else null
+                puente.revincularDispositivo(ModoUsoUi.MULTIUSUARIO, RolUi.SECUNDARIA, destino, nomProv, true)
             }
             cargarTodoSuspend()
             _estado.update { it.copy(onboardingAbierto = false) }
@@ -666,6 +687,91 @@ class AppViewModel(
                 NivelToast.EXITO,
                 "Modo y rol actualizados",
                 if (rol == RolUi.PRINCIPAL) "Principal (dueño)" else "Secundaria (empleado)",
+            )
+        }
+    }
+
+    fun migrarAMultiusuario() {
+        lanzarConError {
+            puente.migrarAMultiusuario()
+            cargarTodoSuspend()
+            notificar(
+                NivelToast.EXITO,
+                "Varios dispositivos activado",
+                "Todos tus locales, ventas, productos, turnos y clientes se conservaron íntegros.",
+            )
+        }
+    }
+
+    fun revincularDispositivo(
+        modo: ModoUsoUi,
+        rol: RolUi,
+        localAsignadoId: String?,
+        confirmarCambioRol: Boolean,
+        nombreLocalInicial: String? = null,
+    ) {
+        lanzarConError {
+            puente.revincularDispositivo(
+                nuevoModo = modo,
+                nuevoRol = rol,
+                localAsignadoId = localAsignadoId,
+                nombreLocalInicial = nombreLocalInicial,
+                confirmarCambioRol = confirmarCambioRol,
+            )
+            cargarTodoSuspend()
+            _estado.update { it.copy(ruta = RutaApp.INICIO) }
+            notificar(
+                NivelToast.EXITO,
+                "Dispositivo re-vinculado",
+                if (rol == RolUi.PRINCIPAL) "Principal (dueño)" else "Secundaria (empleado)",
+            )
+        }
+    }
+
+    fun vincularSecundaria(
+        nombreEmpleado: String,
+        localId: String,
+        dispositivoId: String,
+        clavePublicaHex: String?,
+    ) {
+        lanzarConError {
+            val v = puente.vincularSecundaria(
+                nombreEmpleado = nombreEmpleado.trim(),
+                localId = localId,
+                dispositivoId = dispositivoId.trim(),
+                clavePublicaHex = clavePublicaHex?.trim()?.ifEmpty { null },
+            )
+            cargarTodoSuspend()
+            notificar(NivelToast.EXITO, "Dispositivo vinculado", "${v.nombreEmpleado} → ${v.localNombre}")
+        }
+    }
+
+    fun reasignarLocalSecundaria(dispositivoId: String, nuevoLocalId: String) {
+        lanzarConError {
+            val v = puente.reasignarLocalSecundaria(dispositivoId, nuevoLocalId)
+            cargarTodoSuspend()
+            notificar(NivelToast.EXITO, "Local reasignado", "${v.nombreEmpleado} → ${v.localNombre}")
+        }
+    }
+
+    fun revocarSecundaria(localId: String, dispositivoId: String, nombreEmpleado: String) {
+        lanzarConError {
+            puente.revocarSecundaria(localId, dispositivoId)
+            cargarTodoSuspend()
+            notificar(NivelToast.ADVERTENCIA, "Acceso revocado", "$nombreEmpleado ($dispositivoId)")
+        }
+    }
+
+    fun aplicarRevocacionLocal(motivo: String? = null) {
+        lanzarConError {
+            puente.aplicarRevocacionLocal(motivo)
+            cargarTodoSuspend()
+            _estado.update { it.copy(ruta = RutaApp.INICIO) }
+            notificar(
+                NivelToast.ADVERTENCIA,
+                "Acceso revocado",
+                "Acceso revocado por el dispositivo principal.",
+                "MVX-ROL-003",
             )
         }
     }
