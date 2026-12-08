@@ -10,13 +10,14 @@ pub mod dto;
 pub mod error;
 pub mod nucleo;
 
+pub use dto::{EstadoActualizacionDto, InfoActualizacionDto};
 pub use dto::{
     AbrirTurnoEntrada, AnuncioPrincipalDto, AvisoSyncDto, CerrarTurnoEntrada, ClienteFijoDto,
     ComandoSyncDto, ConfigCoreDto, ConfigHotspotDto, ConfigurarSyncEntrada, ConflictoSyncDto,
     ConsolidadoDto, CrearClienteEntrada, CrearInsumoEntrada, CrearProductoEntrada,
     CrearServicioEntrada, DenominacionConteoDto, DestinoRaizDto, DetalleVentaDto,
-    EstadoActualizacionDto, EstadoComandoSyncDto, EstadoLicenciaDto, EstadoSyncDto,
-    EstadoTurnoDto, InfoActualizacionDto, InfoNucleoDto,
+    EstadoComandoSyncDto, EstadoLicenciaDto, EstadoSyncDto,
+    EstadoTurnoDto, InfoNucleoDto,
     InsumoDto, LineaVentaEntrada, LocalActivoDto, LocalDto, MetodoPagoDto, ModoTransporteDto,
     ModoUsoDto, PerfilDto, PoliticaConflictoDto, PrecioHistoricoDto, ProductoDto, QrVinculacionDto,
     RegistrarVentaEntrada, RegistroAuditoriaDto, ResolucionConflictoDto, RespaldoExportadoDto,

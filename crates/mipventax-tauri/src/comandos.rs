@@ -4,12 +4,13 @@
 
 #![allow(clippy::needless_pass_by_value)]
 
+use mipventax_ffi::InfoActualizacionDto;
 use mipventax_ffi::{
     formatear_cup, parsear_cup, verificar_panic_safety, AbrirTurnoEntrada, AnuncioPrincipalDto,
     CerrarTurnoEntrada, ClienteFijoDto, ComandoSyncDto, ConfigHotspotDto, ConfigurarSyncEntrada,
     ConflictoSyncDto, ConsolidadoDto, CrearClienteEntrada, CrearInsumoEntrada,
     CrearProductoEntrada, CrearServicioEntrada, EstadoComandoSyncDto, EstadoLicenciaDto,
-    EstadoSyncDto, InfoActualizacionDto, InfoNucleoDto, InsumoDto, LocalActivoDto,
+    EstadoSyncDto, InfoNucleoDto, InsumoDto, LocalActivoDto,
     LocalDto, ModoUsoDto, PerfilDto,
     PrecioHistoricoDto, ProductoDto, QrVinculacionDto, RegistrarVentaEntrada, RegistroAuditoriaDto,
     ResolucionConflictoDto, ResultadoProductoDto, ResultadoRespaldoDto, ResultadoSyncDto,

@@ -48,13 +48,13 @@ use mipventax_sync::{
     PUERTO_DESCUBRIMIENTO_UDP, VERSION_PROTOCOLO_SYNC,
 };
 
+use crate::dto::{EstadoActualizacionDto, InfoActualizacionDto};
 use crate::dto::{
     AbrirTurnoEntrada, AnuncioPrincipalDto, AvisoSyncDto, CerrarTurnoEntrada, ClienteFijoDto,
     ComandoSyncDto, ConfigCoreDto, ConfigHotspotDto, ConfigurarSyncEntrada, ConflictoSyncDto,
     ConsolidadoDto, CrearClienteEntrada, CrearInsumoEntrada, CrearProductoEntrada,
     CrearServicioEntrada, DenominacionConteoDto, DestinoRaizDto, DetalleVentaDto,
-    EstadoActualizacionDto, EstadoComandoSyncDto, EstadoLicenciaDto, EstadoSyncDto,
-    EstadoTurnoDto, InfoActualizacionDto, InfoNucleoDto,
+    EstadoComandoSyncDto, EstadoLicenciaDto, EstadoSyncDto, EstadoTurnoDto, InfoNucleoDto,
     InsumoDto, LocalActivoDto, LocalDto, MetodoPagoDto, ModoTransporteDto, ModoUsoDto, PerfilDto,
     PoliticaConflictoDto, PrecioHistoricoDto, ProductoDto, QrVinculacionDto, RegistrarVentaEntrada,
     RegistroAuditoriaDto, ResolucionConflictoDto, RespaldoExportadoDto, ResultadoProductoDto,
@@ -2635,19 +2635,13 @@ impl MIPVentaXCore {
         self.con_estado(move |st| {
             if let Some(raw) = manifiesto_json.as_deref() {
                 let valor: serde_json::Value =
-                    serde_json::from_str(raw).map_err(|e| MIPVentaXError::DatoInvalido {
-                        campo: "manifiesto_json".to_owned(),
-                        motivo: format!("JSON inválido: {e}"),
-                    })?;
+                    serde_json::from_str(raw).map_err(|_| MIPVentaXError::Interno)?;
                 let nueva = valor
                     .get("version")
                     .and_then(|v| v.as_str())
                     .map(str::trim)
                     .filter(|s| !s.is_empty())
-                    .ok_or_else(|| MIPVentaXError::DatoInvalido {
-                        campo: "version".to_owned(),
-                        motivo: "El manifiesto debe incluir `version`".to_owned(),
-                    })?;
+                    .ok_or(MIPVentaXError::Interno)?;
                 let obligatoria = valor
                     .get("obligatoria")
                     .and_then(serde_json::Value::as_bool)
@@ -2688,10 +2682,7 @@ impl MIPVentaXCore {
                 st.actualizacion.estado,
                 EstadoActualizacionDto::Disponible | EstadoActualizacionDto::BloqueadaObligatoria
             ) {
-                return Err(MIPVentaXError::DatoInvalido {
-                    campo: "actualizacion".to_owned(),
-                    motivo: "No hay una actualización pendiente para instalar".to_owned(),
-                });
+                return Err(MIPVentaXError::Interno);
             }
             let ruta_previo = if let Some(ruta) = st.ruta_bd.as_deref() {
                 let dir = ruta
@@ -2704,7 +2695,7 @@ impl MIPVentaXCore {
                     &st.actualizacion.version_actual,
                     &st.clave_bd.hex(),
                     st.parametros_kdf_respaldo,
-                    &st.reloj,
+                    st.reloj.como_clock(),
                 )?;
                 previo.ruta_archivo.to_string_lossy().into_owned()
             } else {
@@ -2726,10 +2717,7 @@ impl MIPVentaXCore {
     pub async fn reiniciar_tras_actualizar(&self) -> FfiResult<InfoActualizacionDto> {
         self.con_estado(move |st| {
             if st.actualizacion.estado != EstadoActualizacionDto::ListoParaReiniciar {
-                return Err(MIPVentaXError::DatoInvalido {
-                    campo: "actualizacion".to_owned(),
-                    motivo: "La actualización aún no está lista para reiniciar".to_owned(),
-                });
+                return Err(MIPVentaXError::Interno);
             }
             if let Some(nueva) = st.actualizacion.version_disponible.take() {
                 st.actualizacion.version_actual = nueva;
