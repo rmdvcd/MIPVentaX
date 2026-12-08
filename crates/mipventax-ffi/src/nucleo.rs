@@ -2470,7 +2470,7 @@ impl MIPVentaXCore {
         .await
     }
 
-    /// Descubre principales anunciándose en hotspot o misma `Wi-Fi` vía UDP/mDNS (`SYN-01`, `SYN-03`).
+    /// Descubre principales anunciándose en hotspot o misma `Wi-Fi` vía UDP/`mDNS` (`SYN-01`, `SYN-03`).
     pub async fn descubrir_principales_sync(
         &self,
         puerto_udp: u16,

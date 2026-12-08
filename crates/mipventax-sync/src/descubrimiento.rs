@@ -73,10 +73,7 @@ impl AnuncioPrincipal {
 
     /// Codifica un paquete de respuesta `mDNS` (RFC 6762) con registros `PTR`, `SRV`, `TXT` y `A`.
     pub fn a_paquete_mdns(&self) -> AppResult<Vec<u8>> {
-        let ipv4: Ipv4Addr = self
-            .host_ip
-            .parse()
-            .unwrap_or_else(|_| Ipv4Addr::new(127, 0, 0, 1));
+        let ipv4: Ipv4Addr = self.host_ip.parse().unwrap_or(Ipv4Addr::LOCALHOST);
         let instancia = sanitizar_etiqueta_dns(&self.principal_device_id);
         let fqdn_instancia = format!("{instancia}.{SERVICIO_MDNS}");
         let fqdn_host = format!("{instancia}.local");
@@ -132,6 +129,7 @@ impl AnuncioPrincipal {
     }
 
     /// Decodifica una respuesta `mDNS` (RFC 6762) sin compresión generada por [`Self::a_paquete_mdns`].
+    #[allow(clippy::too_many_lines)]
     pub fn desde_paquete_mdns(pkt: &[u8]) -> AppResult<Self> {
         if pkt.len() < 12 {
             return Err(MIPVentaXError::SyncFrameInvalido);
@@ -341,7 +339,7 @@ pub fn detectar_ip_local_probable() -> String {
 /// Nivel de soporte para crear hotspot desde la app según SO (`SYN-02`, `ARQ-17`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CapacidadHotspot {
-    /// El SO permite activar hotspot programáticamente (Windows WinRT, Linux `nmcli`, Android).
+    /// El SO permite activar hotspot programáticamente (Windows `WinRT`, Linux `nmcli`, Android).
     Programatico,
     /// El SO requiere activación asistida desde Ajustes del Sistema (macOS, iOS).
     GuiadoSistema,

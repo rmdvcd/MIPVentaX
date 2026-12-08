@@ -709,13 +709,13 @@ pub fn ejecutar_sesion_secundaria<S: Read + Write>(
             bd.config().establecer(CLAVE_ULTIMO_MENSAJE, &msg_cierre)?;
             secreto_actual.zeroize();
             canal.cerrar();
-            return Ok(ResultadoCicloSync {
+            Ok(ResultadoCicloSync {
                 cierre_remoto_aplicado: true,
                 peer_dispositivo_id: emp.principal_device_id.clone(),
                 local_id: emp.local_id.clone(),
                 finalizado_en_ms: ahora.epoch_ms(),
                 ..ResultadoCicloSync::default()
-            });
+            })
         }
         MensajeProtocolo::RespuestaSync {
             secreto_vinculacion_hex,

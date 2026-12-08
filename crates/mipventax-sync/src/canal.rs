@@ -573,7 +573,7 @@ impl RelayTcpServidor {
                             if par_a.write_all(b"OK").is_ok() && par_b.write_all(b"OK").is_ok() {
                                 let _ = par_a.flush();
                                 let _ = par_b.flush();
-                                puente_bidireccional(par_a, par_b, capturar_muestra, &cap_hilo);
+                                puente_bidireccional(&par_a, &par_b, capturar_muestra, &cap_hilo);
                             }
                         }
                     }
@@ -603,8 +603,7 @@ impl RelayTcpServidor {
     pub fn muestra_trafico(&self) -> Vec<u8> {
         self.bytes_reenviados
             .lock()
-            .map(|g| g.clone())
-            .unwrap_or_default()
+            .map_or_else(|_| Vec::new(), |g| g.clone())
     }
 
     /// Detiene el hilo del relay.
@@ -622,7 +621,7 @@ impl Drop for RelayTcpServidor {
 
 type MuestraRelay = Arc<Mutex<Vec<u8>>>;
 
-fn puente_bidireccional(a: TcpStream, b: TcpStream, capturar: bool, muestra: &MuestraRelay) {
+fn puente_bidireccional(a: &TcpStream, b: &TcpStream, capturar: bool, muestra: &MuestraRelay) {
     if let (Ok(mut a_r), Ok(mut b_w), Ok(mut b_r), Ok(mut a_w)) =
         (a.try_clone(), b.try_clone(), b.try_clone(), a.try_clone())
     {
