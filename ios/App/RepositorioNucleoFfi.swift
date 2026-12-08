@@ -491,7 +491,7 @@ final class RepositorioNucleoFfi: PuenteNucleo, @unchecked Sendable {
         try await ejecutar {
             try await self.core.listarBandejaSync(
                 localId: localId,
-                estadoFiltro: estadoFiltro?.aDto()
+                estado: estadoFiltro?.aDto()
             ).map { $0.aUi() }
         }
     }

@@ -287,7 +287,8 @@ pub fn obtener_o_crear_sala_relay(bd: &BaseDatos) -> AppResult<String> {
 
 /// Lee la política de conflictos configurada (`PrincipalDecide` por defecto, `SYN-13`).
 pub fn leer_politica_conflicto(bd: &BaseDatos) -> AppResult<PoliticaConflicto> {
-    Ok(match bd.config().obtener(CLAVE_POLITICA_CONFLICTO)?.as_deref() {
+    let val = bd.config().obtener(CLAVE_POLITICA_CONFLICTO)?;
+    Ok(match val.as_deref() {
         Some("lww") => PoliticaConflicto::LastWriteWins,
         _ => PoliticaConflicto::PrincipalDecide,
     })
@@ -295,7 +296,8 @@ pub fn leer_politica_conflicto(bd: &BaseDatos) -> AppResult<PoliticaConflicto> {
 
 /// Lee el transporte preferido (`WifiMdns` por defecto).
 pub fn leer_transporte_preferido(bd: &BaseDatos) -> AppResult<ModoTransporte> {
-    Ok(match bd.config().obtener(CLAVE_TRANSPORTE_PREF)?.as_deref() {
+    let val = bd.config().obtener(CLAVE_TRANSPORTE_PREF)?;
+    Ok(match val.as_deref() {
         Some("hotspot") => ModoTransporte::Hotspot,
         Some("relay_e2ee") => ModoTransporte::RelayE2ee,
         _ => ModoTransporte::WifiMdns,
@@ -703,8 +705,8 @@ pub fn ejecutar_sesion_secundaria<S: Read + Write>(
                     .establecer(CLAVE_REVOCADO_LOCAL_MS, &ahora.epoch_ms().to_string())?;
                 let _ = bd.config().eliminar(CLAVE_EMPAREJAMIENTO_SEC_JSON);
             }
-            bd.config()
-                .establecer(CLAVE_ULTIMO_MENSAJE, &format!("Cierre remoto: {}", orden.motivo))?;
+            let msg_cierre = format!("Cierre remoto: {}", orden.motivo);
+            bd.config().establecer(CLAVE_ULTIMO_MENSAJE, &msg_cierre)?;
             secreto_actual.zeroize();
             canal.cerrar();
             return Ok(ResultadoCicloSync {

@@ -30,6 +30,12 @@ use tempfile::TempDir;
 
 const T0_MS: i64 = 1_796_515_200_000;
 
+fn err_tx(e: std::io::Error) -> MIPVentaXError {
+    MIPVentaXError::SyncTransporte {
+        detalle: e.kind().to_string(),
+    }
+}
+
 fn abrir_bd_temp(
     dir: &TempDir,
     nombre: &str,
@@ -89,14 +95,8 @@ fn emparejar_par_tcp(
     ahora: Instante,
 ) -> AppResult<()> {
     let _ = dir;
-    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| MIPVentaXError::SyncTransporte {
-        detalle: e.kind().to_string(),
-    })?;
-    let addr = listener
-        .local_addr()
-        .map_err(|e| MIPVentaXError::SyncTransporte {
-            detalle: e.kind().to_string(),
-        })?;
+    let listener = TcpListener::bind("127.0.0.1:0").map_err(err_tx)?;
+    let addr = listener.local_addr().map_err(err_tx)?;
 
     let bd_p = BaseDatos::abrir_archivo_con_reloj(
         ruta_prin,
@@ -128,11 +128,7 @@ fn emparejar_par_tcp(
     let ruta_hilo = ruta_prin.to_path_buf();
     let prin_owned = prin_id.to_owned();
     let handle = thread::spawn(move || -> AppResult<()> {
-        let (stream, _) = listener
-            .accept()
-            .map_err(|e| MIPVentaXError::SyncTransporte {
-                detalle: e.kind().to_string(),
-            })?;
+        let (stream, _) = listener.accept().map_err(err_tx)?;
         let bd_srv = BaseDatos::abrir_archivo_con_reloj(
             &ruta_hilo,
             &ClaveBaseDatos::desde_bytes([seed_prin; 32]),
@@ -199,23 +195,13 @@ fn canal_cifrado_rechaza_tamper_y_secreto_incorrecto() -> AppResult<()> {
     let pub_p = id_p.clave_publica();
     let secreto = [0x42_u8; 32];
 
-    let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| MIPVentaXError::SyncTransporte {
-        detalle: e.kind().to_string(),
-    })?;
-    let addr = listener
-        .local_addr()
-        .map_err(|e| MIPVentaXError::SyncTransporte {
-            detalle: e.kind().to_string(),
-        })?;
+    let listener = TcpListener::bind("127.0.0.1:0").map_err(err_tx)?;
+    let addr = listener.local_addr().map_err(err_tx)?;
 
     // 1. Handshake válido + intercambio cifrado.
     let id_p_srv = id_p.clone();
     let srv_h = thread::spawn(move || -> AppResult<Vec<u8>> {
-        let (s, _) = listener
-            .accept()
-            .map_err(|e| MIPVentaXError::SyncTransporte {
-                detalle: e.kind().to_string(),
-            })?;
+        let (s, _) = listener.accept().map_err(err_tx)?;
         let mut canal = CanalCifrado::handshake_servidor(s, &id_p_srv, "prin-1", |_, _, _| {
             Ok(vec![secreto])
         })?;
@@ -223,9 +209,7 @@ fn canal_cifrado_rechaza_tamper_y_secreto_incorrecto() -> AppResult<()> {
         canal.enviar_bytes(b"pong-cifrado")?;
         Ok(recibido)
     });
-    let cli_s = TcpStream::connect(addr).map_err(|e| MIPVentaXError::SyncTransporte {
-        detalle: e.kind().to_string(),
-    })?;
+    let cli_s = TcpStream::connect(addr).map_err(err_tx)?;
     let mut cli_c =
         CanalCifrado::handshake_cliente(cli_s, &id_s, "sec-1", "loc-1", None, &pub_p, &secreto)?;
     cli_c.enviar_bytes(b"venta-secreta-500-cup")?;
@@ -237,26 +221,14 @@ fn canal_cifrado_rechaza_tamper_y_secreto_incorrecto() -> AppResult<()> {
     );
 
     // 2. Alteración de 1 bit en tránsito (MITM) → `SyncFrameInvalido`.
-    let l2 = TcpListener::bind("127.0.0.1:0").map_err(|e| MIPVentaXError::SyncTransporte {
-        detalle: e.kind().to_string(),
-    })?;
-    let a2 = l2.local_addr().map_err(|e| MIPVentaXError::SyncTransporte {
-        detalle: e.kind().to_string(),
-    })?;
-    let l_proxy = TcpListener::bind("127.0.0.1:0").map_err(|e| MIPVentaXError::SyncTransporte {
-        detalle: e.kind().to_string(),
-    })?;
-    let a_proxy = l_proxy
-        .local_addr()
-        .map_err(|e| MIPVentaXError::SyncTransporte {
-            detalle: e.kind().to_string(),
-        })?;
+    let l2 = TcpListener::bind("127.0.0.1:0").map_err(err_tx)?;
+    let a2 = l2.local_addr().map_err(err_tx)?;
+    let l_proxy = TcpListener::bind("127.0.0.1:0").map_err(err_tx)?;
+    let a_proxy = l_proxy.local_addr().map_err(err_tx)?;
 
     let id_p_2 = id_p.clone();
     let h_srv2 = thread::spawn(move || -> AppResult<MIPVentaXError> {
-        let (s, _) = l2.accept().map_err(|e| MIPVentaXError::SyncTransporte {
-            detalle: e.kind().to_string(),
-        })?;
+        let (s, _) = l2.accept().map_err(err_tx)?;
         let mut canal =
             CanalCifrado::handshake_servidor(s, &id_p_2, "prin-1", |_, _, _| Ok(vec![secreto]))?;
         match canal.recibir_bytes() {
@@ -290,9 +262,7 @@ fn canal_cifrado_rechaza_tamper_y_secreto_incorrecto() -> AppResult<()> {
         }
     });
 
-    let c2_sock = TcpStream::connect(a_proxy).map_err(|e| MIPVentaXError::SyncTransporte {
-        detalle: e.kind().to_string(),
-    })?;
+    let c2_sock = TcpStream::connect(a_proxy).map_err(err_tx)?;
     let mut c2 =
         CanalCifrado::handshake_cliente(c2_sock, &id_s, "sec-1", "loc-1", None, &pub_p, &secreto)?;
     c2.enviar_bytes(b"payload-autenticado")?;
@@ -322,14 +292,9 @@ fn descubrimiento_mdns_udp_y_asistente_hotspot() -> AppResult<()> {
     assert_eq!(dec, anuncio);
 
     // Descubrimiento UDP loopback.
-    let srv_udp = UdpSocket::bind("127.0.0.1:0").map_err(|e| MIPVentaXError::SyncTransporte {
-        detalle: e.kind().to_string(),
-    })?;
+    let srv_udp = UdpSocket::bind("127.0.0.1:0").map_err(err_tx)?;
     let srv_addr: SocketAddr = srv_udp
-        .local_addr()
-        .map_err(|e| MIPVentaXError::SyncTransporte {
-            detalle: e.kind().to_string(),
-        })?;
+        .local_addr().map_err(err_tx)?;
     let _ = srv_udp.set_read_timeout(Some(Duration::from_millis(800)));
     let anuncio_h = anuncio.clone();
     let h = thread::spawn(move || responder_si_consulta(&srv_udp, &anuncio_h));
@@ -520,21 +485,11 @@ fn simulacion_completa_copia_inicial_diez_ventas_duplicados_y_aislamiento() -> A
     )?;
 
     // Sincronizar por TCP real.
-    let l_sync = TcpListener::bind("127.0.0.1:0").map_err(|e| MIPVentaXError::SyncTransporte {
-        detalle: e.kind().to_string(),
-    })?;
-    let a_sync = l_sync
-        .local_addr()
-        .map_err(|e| MIPVentaXError::SyncTransporte {
-            detalle: e.kind().to_string(),
-        })?;
+    let l_sync = TcpListener::bind("127.0.0.1:0").map_err(err_tx)?;
+    let a_sync = l_sync.local_addr().map_err(err_tx)?;
     let ruta_h = ruta_prin.clone();
     let h_srv = thread::spawn(move || -> AppResult<_> {
-        let (s, _) = l_sync
-            .accept()
-            .map_err(|e| MIPVentaXError::SyncTransporte {
-                detalle: e.kind().to_string(),
-            })?;
+        let (s, _) = l_sync.accept().map_err(err_tx)?;
         let bd_srv = BaseDatos::abrir_archivo_con_reloj(
             &ruta_h,
             &ClaveBaseDatos::desde_bytes([1; 32]),
@@ -692,14 +647,7 @@ fn conflictos_mutables_principal_decide_y_lww() -> AppResult<()> {
     let loc = LocalId::parsear("loc-1")?;
     let pid = EntidadId::parsear("prod-pan")?;
     let base = sembrar_local_y_producto(
-        &bd,
-        &loc,
-        "Panadería",
-        &pid,
-        "Pan suave",
-        2_000,
-        20_000,
-        ahora,
+        &bd, &loc, "Panadería", &pid, "Pan suave", 2_000, 20_000, ahora,
     )?;
     let hash_base = hash_entidad_mutable(&base)?;
 
@@ -975,17 +923,11 @@ fn revocacion_propaga_cierre_remoto_firmado_y_bloquea_secundaria() -> AppResult<
     drop(bd_p);
 
     // Próxima reconexión: secundaria recibe `CierreRemoto` firmado y queda bloqueada.
-    let l = TcpListener::bind("127.0.0.1:0").map_err(|e| MIPVentaXError::SyncTransporte {
-        detalle: e.kind().to_string(),
-    })?;
-    let a = l.local_addr().map_err(|e| MIPVentaXError::SyncTransporte {
-        detalle: e.kind().to_string(),
-    })?;
+    let l = TcpListener::bind("127.0.0.1:0").map_err(err_tx)?;
+    let a = l.local_addr().map_err(err_tx)?;
     let ruta_h = ruta_prin.clone();
     let h = thread::spawn(move || -> AppResult<_> {
-        let (s, _) = l.accept().map_err(|e| MIPVentaXError::SyncTransporte {
-            detalle: e.kind().to_string(),
-        })?;
+        let (s, _) = l.accept().map_err(err_tx)?;
         let bd_s = BaseDatos::abrir_archivo_con_reloj(
             &ruta_h,
             &ClaveBaseDatos::desde_bytes([7; 32]),

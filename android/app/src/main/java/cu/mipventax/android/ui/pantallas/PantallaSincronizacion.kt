@@ -174,7 +174,10 @@ fun PantallaSincronizacion(
                             selected = transporte == modo,
                             onClick = { transporte = modo },
                             label = { Text(modo.etiqueta) },
-                            modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                            modifier = Modifier.defaultMinSize(
+                                minWidth = MIPVentaXTactil.minimo,
+                                minHeight = MIPVentaXTactil.minimo,
+                            ),
                         )
                     }
                 }
@@ -189,7 +192,10 @@ fun PantallaSincronizacion(
                             selected = politica == pol,
                             onClick = { politica = pol },
                             label = { Text(pol.etiqueta) },
-                            modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                            modifier = Modifier.defaultMinSize(
+                                minWidth = MIPVentaXTactil.minimo,
+                                minHeight = MIPVentaXTactil.minimo,
+                            ),
                         )
                     }
                 }
@@ -266,7 +272,10 @@ fun PantallaSincronizacion(
                             Text("Turno #${turno.id.take(8)} · ${turno.abiertoPor}")
                             Button(
                                 onClick = { vm.confirmarCierreTurno(turno.localId, turno.id) },
-                                modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                modifier = Modifier.defaultMinSize(
+                                    minWidth = MIPVentaXTactil.minimo,
+                                    minHeight = MIPVentaXTactil.minimo,
+                                ),
                             ) {
                                 Text("Confirmar cierre")
                             }
@@ -306,7 +315,10 @@ fun PantallaSincronizacion(
                                                 ResolucionConflictoUi.CONSERVAR_PRINCIPAL,
                                             )
                                         },
-                                        modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                        modifier = Modifier.defaultMinSize(
+                                            minWidth = MIPVentaXTactil.minimo,
+                                            minHeight = MIPVentaXTactil.minimo,
+                                        ),
                                     ) {
                                         Text("Conservar Principal")
                                     }
@@ -317,7 +329,10 @@ fun PantallaSincronizacion(
                                                 ResolucionConflictoUi.APLICAR_SECUNDARIA,
                                             )
                                         },
-                                        modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                                        modifier = Modifier.defaultMinSize(
+                                            minWidth = MIPVentaXTactil.minimo,
+                                            minHeight = MIPVentaXTactil.minimo,
+                                        ),
                                     ) {
                                         Text("Aplicar Secundaria")
                                     }
@@ -419,7 +434,10 @@ private fun SeccionPrincipalSync(
                         selected = localQrId == id,
                         onClick = { onSeleccionarLocalQr(id) },
                         label = { Text(nombre) },
-                        modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                        modifier = Modifier.defaultMinSize(
+                            minWidth = MIPVentaXTactil.minimo,
+                            minHeight = MIPVentaXTactil.minimo,
+                        ),
                     )
                 }
             }
@@ -509,19 +527,28 @@ private fun SeccionSecundariaSync(
             ) {
                 Button(
                     onClick = { vm.sincronizarAhora(dirManual, false) },
-                    modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                    modifier = Modifier.defaultMinSize(
+                        minWidth = MIPVentaXTactil.minimo,
+                        minHeight = MIPVentaXTactil.minimo,
+                    ),
                 ) {
                     Text("Sincronizar ahora")
                 }
                 OutlinedButton(
                     onClick = { vm.sincronizarAhora(dirManual, true) },
-                    modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                    modifier = Modifier.defaultMinSize(
+                        minWidth = MIPVentaXTactil.minimo,
+                        minHeight = MIPVentaXTactil.minimo,
+                    ),
                 ) {
                     Text("Copia inicial")
                 }
                 OutlinedButton(
                     onClick = { vm.descubrirPrincipalesSync() },
-                    modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                    modifier = Modifier.defaultMinSize(
+                        minWidth = MIPVentaXTactil.minimo,
+                        minHeight = MIPVentaXTactil.minimo,
+                    ),
                 ) {
                     Text("Buscar en red")
                 }
@@ -543,7 +570,10 @@ private fun SeccionSecundariaSync(
             OutlinedButton(
                 onClick = { vm.vincularConQr(qrEntrada, nombreCaja) },
                 enabled = qrEntrada.isNotBlank(),
-                modifier = Modifier.defaultMinSize(minHeight = MIPVentaXTactil.minimo),
+                modifier = Modifier.defaultMinSize(
+                    minWidth = MIPVentaXTactil.minimo,
+                    minHeight = MIPVentaXTactil.minimo,
+                ),
             ) {
                 Text("Vincular con código QR")
             }

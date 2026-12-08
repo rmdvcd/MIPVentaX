@@ -265,13 +265,10 @@ impl<'a> EjecutorComandos<'a> {
                 conteo,
             } => {
                 let tid = EntidadId::parsear(turno_id.clone())?;
-                let turno = self
-                    .bd
-                    .turnos()
-                    .obtener(local_cmd, &tid)?
-                    .ok_or_else(|| MIPVentaXError::NoEncontrado {
-                        entidad: "turno".to_owned(),
-                    })?;
+                let turno_opt = self.bd.turnos().obtener(local_cmd, &tid)?;
+                let turno = turno_opt.ok_or_else(|| MIPVentaXError::NoEncontrado {
+                    entidad: "turno".to_owned(),
+                })?;
                 if turno.estado() == EstadoTurno::PendienteConfirmacionCierre
                     || turno.estado() == EstadoTurno::Cerrado
                 {
@@ -293,13 +290,10 @@ impl<'a> EjecutorComandos<'a> {
                 confirmado_por,
             } => {
                 let tid = EntidadId::parsear(turno_id.clone())?;
-                let turno = self
-                    .bd
-                    .turnos()
-                    .obtener(local_cmd, &tid)?
-                    .ok_or_else(|| MIPVentaXError::NoEncontrado {
-                        entidad: "turno".to_owned(),
-                    })?;
+                let turno_opt = self.bd.turnos().obtener(local_cmd, &tid)?;
+                let turno = turno_opt.ok_or_else(|| MIPVentaXError::NoEncontrado {
+                    entidad: "turno".to_owned(),
+                })?;
                 if turno.estado() == EstadoTurno::Cerrado {
                     return Ok(EstadoAcuse::Duplicado);
                 }
@@ -718,7 +712,9 @@ pub fn registrar_edicion_local_mutable(
     entidad_id: &EntidadId,
     cuando: Instante,
 ) -> AppResult<()> {
-    let clave = format!("{tipo_entidad}:{}:{}", local_id.as_str(), entidad_id.as_str());
+    let lid = local_id.as_str();
+    let eid = entidad_id.as_str();
+    let clave = format!("{tipo_entidad}:{lid}:{eid}");
     guardar_ts_mutable(bd, &clave, cuando.epoch_ms())
 }
 

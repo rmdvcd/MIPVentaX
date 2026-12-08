@@ -268,8 +268,8 @@ impl QrVinculacion {
         if self.v != VERSION_QR_SYNC || self.principal_device_id.trim().is_empty() {
             return Err(MIPVentaXError::SyncQrInvalido);
         }
-        let _ = LocalId::parsear(self.local_id.clone())
-            .map_err(|_| MIPVentaXError::SyncQrInvalido)?;
+        let loc_res = LocalId::parsear(self.local_id.clone());
+        let _ = loc_res.map_err(|_| MIPVentaXError::SyncQrInvalido)?;
         if self.expira_en_ms <= self.emitido_en_ms || ahora.epoch_ms() > self.expira_en_ms {
             return Err(MIPVentaXError::SyncQrInvalido);
         }
