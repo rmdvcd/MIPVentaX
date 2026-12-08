@@ -105,6 +105,7 @@ data class EstadoAppUi(
         get() = localOperativoId?.let { id -> locales.firstOrNull { it.id == id } }
     val nombreLocalCabecera: String
         get() = if (esVistaConsolidada) "Todos los locales" else (localOperativo?.nombre ?: "Sin local")
+
     // LIC-17 / USR-09: la licencia del Principal cubre a las secundarias vinculadas.
     val licenciaBloqueada: Boolean get() = esPrincipal && licencia?.bloquea == true
     val subtotalCarritoCentavos: Long

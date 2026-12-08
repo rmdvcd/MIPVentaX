@@ -698,7 +698,7 @@ async fn tst_15_roles_persistencia_migracion_y_revocacion() {
                 .await
                 .unwrap_err()
                 .code(),
-            "MVX-ROL-001"
+            "MVX-LOC-004"
         );
         assert_eq!(
             core.consolidado(t0 - 1_000, t0 + 1_000, true)

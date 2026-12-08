@@ -763,18 +763,13 @@ impl MIPVentaXCore {
             let loc_id = LocalId::parsear(entrada.local_id)?;
             st.exigir_local_activo(&loc_id)?;
             let disp_id = DispositivoId::parsear(entrada.dispositivo_id)?;
-            let clave_hex = match entrada
-                .clave_publica_hex
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-            {
-                Some(raw) => raw.to_owned(),
-                None => {
-                    let mut buf = [0_u8; 32];
-                    llenar_aleatorio(&mut buf)?;
-                    Hex::codificar(&buf)
-                }
+            let clave_raw = entrada.clave_publica_hex.as_deref().map(str::trim);
+            let clave_hex = if let Some(raw) = clave_raw.filter(|s| !s.is_empty()) {
+                raw.to_owned()
+            } else {
+                let mut buf = [0_u8; 32];
+                llenar_aleatorio(&mut buf)?;
+                Hex::codificar(&buf)
             };
             let ahora = st.reloj.como_clock().ahora();
             let vinc = Vinculacion::nueva(
