@@ -1148,6 +1148,7 @@ async fn fas_12_permisos_sync_reasignacion_y_persistencia_revocacion() {
     assert!(r_init.copia_base_aplicada);
 
     // USR-04: todas las operaciones exclusivas de Principal fallan con `MVX-ROL-001`.
+    let tel_num = "+5351234567".to_owned();
     let denegados = [
         sec.migrar_a_multiusuario().await.unwrap_err().code(),
         sec.crear_local("Ilegal".to_owned(), None)
@@ -1162,7 +1163,7 @@ async fn fas_12_permisos_sync_reasignacion_y_persistencia_revocacion() {
             .await
             .unwrap_err()
             .code(),
-        sec.consolidado(0, t0).await.unwrap_err().code(),
+        sec.consolidado(0, t0, true).await.unwrap_err().code(),
         sec.cambiar_precio_producto(loc_norte.id.clone(), prod_norte.id.clone(), 20_000)
             .await
             .unwrap_err()
@@ -1196,7 +1197,7 @@ async fn fas_12_permisos_sync_reasignacion_y_persistencia_revocacion() {
         .await
         .unwrap_err()
         .code(),
-        sec.guardar_telefono_cobro(loc_norte.id.clone(), "+5351234567".to_owned(), "No".to_owned())
+        sec.guardar_telefono_cobro(loc_norte.id.clone(), tel_num, "No".to_owned())
             .await
             .unwrap_err()
             .code(),

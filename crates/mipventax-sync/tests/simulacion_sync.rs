@@ -1138,4 +1138,3 @@ fn reasignacion_envia_copia_nuevo_local_y_confirma_revocacion() -> AppResult<()>
     assert_eq!(snap.aviso, AvisoSync::Revocado);
     Ok(())
 }
-
