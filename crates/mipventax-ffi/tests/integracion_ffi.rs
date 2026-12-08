@@ -530,17 +530,10 @@ async fn tst_15_roles_persistencia_migracion_y_revocacion() {
         assert_eq!(prods_a.len(), 1);
         assert_eq!(prods_a[0].id, prod_a_id);
         assert_eq!(prods_a[0].cantidad_milesimas, 17_000);
-        assert_eq!(
-            core.listar_insumos(loc_a_id.clone(), true).await.unwrap().len(),
-            1
-        );
-        assert_eq!(
-            core.listar_servicios(loc_a_id.clone(), true)
-                .await
-                .unwrap()
-                .len(),
-            1
-        );
+        let insumos_a = core.listar_insumos(loc_a_id.clone(), true).await.unwrap();
+        assert_eq!(insumos_a.len(), 1);
+        let servs_a = core.listar_servicios(loc_a_id.clone(), true).await.unwrap();
+        assert_eq!(servs_a.len(), 1);
         assert_eq!(
             core.listar_clientes(loc_a_id.clone(), true)
                 .await
@@ -664,7 +657,8 @@ async fn tst_15_roles_persistencia_migracion_y_revocacion() {
             .await
             .unwrap();
         assert_eq!(info_sec.rol, RolDto::Secundaria);
-        assert_eq!(info_sec.local_asignado_id.as_deref(), Some(loc_b_id.as_str()));
+        let asig_sec = info_sec.local_asignado_id.as_deref();
+        assert_eq!(asig_sec, Some(loc_b_id.as_str()));
         core.close().unwrap();
     }
 
@@ -674,7 +668,8 @@ async fn tst_15_roles_persistencia_migracion_y_revocacion() {
         assert_eq!(core.rol(), RolDto::Secundaria);
         assert_eq!(core.modo_uso(), ModoUsoDto::Multiusuario);
         let info = core.info_nucleo().await.unwrap();
-        assert_eq!(info.local_asignado_id.as_deref(), Some(loc_b_id.as_str()));
+        let asig = info.local_asignado_id.as_deref();
+        assert_eq!(asig, Some(loc_b_id.as_str()));
 
         // Matriz estricta de permisos de Secundaria (USR-04, BKP-11, LOC-04, LOC-05).
         assert_eq!(
@@ -719,7 +714,8 @@ async fn tst_15_roles_persistencia_migracion_y_revocacion() {
                 .code(),
             "MVX-ROL-001"
         );
-        assert_eq!(core.iniciar_trial().await.unwrap_err().code(), "MVX-ROL-001");
+        let err_trial = core.iniciar_trial().await.unwrap_err();
+        assert_eq!(err_trial.code(), "MVX-ROL-001");
         assert_eq!(
             core.activar_licencia("GL1-INVALIDA".to_owned())
                 .await
@@ -877,10 +873,8 @@ async fn tst_15_roles_persistencia_migracion_y_revocacion() {
             .await
             .unwrap();
         assert!(!info_ok.acceso_revocado);
-        assert_eq!(
-            core.listar_productos(loc_b_id, true).await.unwrap().len(),
-            1
-        );
+        let prods_b = core.listar_productos(loc_b_id, true).await.unwrap();
+        assert_eq!(prods_b.len(), 1);
     }
 }
 
@@ -905,5 +899,6 @@ async fn onboarding_secundaria_en_base_limpia_crea_local_asignado() {
     let locales = core.listar_locales(true).await.unwrap();
     assert_eq!(locales.len(), 1);
     assert_eq!(locales[0].nombre, "Caja Centro Habana");
-    assert_eq!(info.local_asignado_id.as_deref(), Some(locales[0].id.as_str()));
+    let esperado = Some(locales[0].id.as_str());
+    assert_eq!(info.local_asignado_id.as_deref(), esperado);
 }

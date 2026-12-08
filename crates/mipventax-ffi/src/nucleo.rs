@@ -219,23 +219,24 @@ impl EstadoInterno {
 
     fn sincronizar_perfil_rol_modo(&self) -> AppResult<()> {
         if let Some(perfil) = self.bd.perfil().obtener_perfil()? {
-            let actualizado =
-                if self.modo_uso == ModoUso::Multiusuario && self.contexto.rol() == Rol::Principal {
-                    perfil.migrar_a_multiusuario_principal()
-                } else {
-                    Perfil::nuevo(
-                        perfil.nombre(),
-                        perfil.apellidos(),
-                        perfil.ci(),
-                        perfil.telefono(),
-                        perfil.nombre_negocio(),
-                        perfil.logo_path(),
-                        perfil.tarjeta_pago_id().cloned(),
-                        perfil.telefono_pago_id().cloned(),
-                        self.contexto.rol(),
-                        self.modo_uso,
-                    )?
-                };
+            let es_multi_principal =
+                self.modo_uso == ModoUso::Multiusuario && self.contexto.rol() == Rol::Principal;
+            let actualizado = if es_multi_principal {
+                perfil.migrar_a_multiusuario_principal()
+            } else {
+                Perfil::nuevo(
+                    perfil.nombre(),
+                    perfil.apellidos(),
+                    perfil.ci(),
+                    perfil.telefono(),
+                    perfil.nombre_negocio(),
+                    perfil.logo_path(),
+                    perfil.tarjeta_pago_id().cloned(),
+                    perfil.telefono_pago_id().cloned(),
+                    self.contexto.rol(),
+                    self.modo_uso,
+                )?
+            };
             self.bd.perfil().guardar_perfil(&actualizado)?;
         }
         Ok(())
@@ -319,11 +320,8 @@ impl EstadoInterno {
         } else if let Some(asig) = self.local_asignado_id() {
             Some(asig.clone())
         } else {
-            self.bd
-                .locales()
-                .listar(false)?
-                .first()
-                .map(|l| l.id().clone())
+            let locales = self.bd.locales().listar()?;
+            locales.first().map(|l| l.id().clone())
         };
         if let Some(loc_id) = local_destino {
             self.registrar_auditoria(EntradaAuditoria {
@@ -357,10 +355,19 @@ impl EstadoInterno {
 
     fn mapa_nombres_locales(&self) -> AppResult<BTreeMap<String, String>> {
         let mut mapa = BTreeMap::new();
-        for loc in self.bd.locales().listar(false)? {
+        for loc in self.bd.locales().listar()? {
             mapa.insert(loc.id().as_str().to_owned(), loc.nombre().to_owned());
         }
         Ok(mapa)
+    }
+
+    fn exigir_local_activo(&self, local_id: &LocalId) -> AppResult<()> {
+        let Some(local) = self.bd.locales().obtener(local_id)? else {
+            return Err(MIPVentaXError::NoEncontrado {
+                entidad: "local".to_owned(),
+            });
+        };
+        local.exigir_activo()
     }
 
     fn registrar_auditoria(&self, entrada: EntradaAuditoria<'_>) -> AppResult<()> {
@@ -754,16 +761,7 @@ impl MIPVentaXCore {
                 });
             }
             let loc_id = LocalId::parsear(entrada.local_id)?;
-            let local = st
-                .bd
-                .locales()
-                .obtener(&loc_id)?
-                .ok_or_else(|| MIPVentaXError::NoEncontrado {
-                    entidad: "local".to_owned(),
-                })?;
-            if !local.activo() {
-                return Err(MIPVentaXError::LocalInactivo);
-            }
+            st.exigir_local_activo(&loc_id)?;
             let disp_id = DispositivoId::parsear(entrada.dispositivo_id)?;
             let clave_hex = match entrada
                 .clave_publica_hex
@@ -818,11 +816,9 @@ impl MIPVentaXCore {
     ) -> FfiResult<Vec<VinculacionDto>> {
         self.con_estado(move |st| {
             st.contexto.exigir_principal()?;
-            let lista = match local_id
-                .as_deref()
-                .map(str::trim)
-                .filter(|s| !s.is_empty())
-            {
+            let recortado = local_id.as_deref().map(str::trim);
+            let filtro = recortado.filter(|s| !s.is_empty());
+            let lista = match filtro {
                 Some(raw) => {
                     let loc = LocalId::parsear(raw.to_owned())?;
                     st.bd.sync().listar_vinculaciones(&loc, solo_activas)?
@@ -852,16 +848,7 @@ impl MIPVentaXCore {
             }
             let disp_id = DispositivoId::parsear(dispositivo_id)?;
             let nuevo_loc = LocalId::parsear(nuevo_local_id)?;
-            let local = st
-                .bd
-                .locales()
-                .obtener(&nuevo_loc)?
-                .ok_or_else(|| MIPVentaXError::NoEncontrado {
-                    entidad: "local".to_owned(),
-                })?;
-            if !local.activo() {
-                return Err(MIPVentaXError::LocalInactivo);
-            }
+            st.exigir_local_activo(&nuevo_loc)?;
             let previa = st
                 .bd
                 .sync()
@@ -1927,14 +1914,10 @@ fn vinculacion_a_dto(
 ) -> VinculacionDto {
     let disp = v.dispositivo_id().as_str().to_owned();
     let loc_id = v.local_id().as_str().to_owned();
-    let nombre_empleado = nombres
-        .get(&disp)
-        .cloned()
-        .unwrap_or_else(|| disp.clone());
-    let local_nombre = locales
-        .get(&loc_id)
-        .cloned()
-        .unwrap_or_else(|| loc_id.clone());
+    let nom_ref = nombres.get(&disp).cloned();
+    let nombre_empleado = nom_ref.unwrap_or_else(|| disp.clone());
+    let loc_ref = locales.get(&loc_id).cloned();
+    let local_nombre = loc_ref.unwrap_or_else(|| loc_id.clone());
     VinculacionDto {
         id: v.id().as_str().to_owned(),
         rol: convertir_rol_a_dto(v.rol()),

@@ -1,6 +1,6 @@
 //! Prueba E2E de despacho IPC real de comandos `#[tauri::command]` (`RUST-10`, `FFI-08`).
 // test:RUST-10, test:ARQ-02, test:ARQ-11, test:FFI-08, test:SEC-10
-#![allow(clippy::unwrap_used, clippy::expect_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::too_many_lines)]
 
 use mipventax_ffi::{
     generar_clave_bd_hex, ConfigCoreDto, InfoNucleoDto, LocalDto, MIPVentaXCore, ModoUsoDto,
