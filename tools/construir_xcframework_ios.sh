@@ -30,8 +30,15 @@ echo "==> Generando bindings Swift y encabezados C (UniFFI)..."
 rm -rf "$SALIDA"
 mkdir -p "$SALIDA/swift" "$SALIDA/headers" "$SALIDA/sim-universal"
 
+META_LIB="$RAIZ/target/aarch64-apple-ios/$SUBDIR/libmipventax_ffi.a"
+if [ "$PERFIL" = "release" ]; then
+  # `[profile.release]` usa `strip = "symbols"`; leemos los metadatos UniFFI desde build host debug sin strip.
+  cargo build -p mipventax-ffi --lib --locked
+  META_LIB="$RAIZ/target/debug/libmipventax_ffi.dylib"
+fi
+
 cargo run -p mipventax-ffi --features bindgen-cli --bin uniffi-bindgen --locked -- \
-  generate --library "$RAIZ/target/aarch64-apple-ios/$SUBDIR/libmipventax_ffi.a" \
+  generate --library "$META_LIB" \
   --language swift \
   --config "$CONFIG" \
   --out-dir "$SALIDA/swift"

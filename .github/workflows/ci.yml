@@ -79,6 +79,47 @@ jobs:
               assert not hex_rx.search(txt), f"ARQ-10: color hex literal en {kt}"
           print("OK Android estático: sin INTERNET, allowBackup=false, FLAG_SECURE, 0 hex literales")
           PY
+      - name: Verificar seguridad, privacidad y tokens iOS (ARQ-05 / ARQ-09 / ARQ-10 / SEC-01 / SEC-05 / DIS-04)
+        run: |
+          python3 - <<'PY'
+          import plistlib
+          import re
+          from pathlib import Path
+
+          ver = Path("VERSION").read_text(encoding="utf-8").strip()
+          with Path("ios/App/Info.plist").open("rb") as fh:
+              info = plistlib.load(fh)
+          assert info["CFBundleIdentifier"] == "cu.mipventax.ios"
+          assert info["CFBundleShortVersionString"] == ver
+          ats = info.get("NSAppTransportSecurity", {})
+          assert ats.get("NSAllowsArbitraryLoads") is False, "ARQ-05: NSAllowsArbitraryLoads debe ser false"
+
+          with Path("ios/App/PrivacyInfo.xcprivacy").open("rb") as fh:
+              priv = plistlib.load(fh)
+          assert priv.get("NSPrivacyTracking") is False, "SEC-01: NSPrivacyTracking debe ser false"
+
+          prot = Path("ios/Sources/MIPVentaXKit/Seguridad/ProteccionPantalla.swift").read_text(encoding="utf-8")
+          assert "scenePhase" in prot and "isCaptured" in prot and ".blur(" in prot, "SEC-05 incompleto"
+
+          assert (
+              Path("generated/ios/theme/MIPVentaXTheme.swift").read_bytes()
+              == Path("ios/Sources/MIPVentaXKit/Tema/MIPVentaXTheme.swift").read_bytes()
+          ), "ARQ-10: MIPVentaXTheme.swift en ios/ difiere de generated/ios/"
+          assert (
+              Path("generated/ios/es-CU.lproj/Localizable.strings").read_bytes()
+              == Path("ios/Sources/MIPVentaXKit/Resources/es-CU.lproj/Localizable.strings").read_bytes()
+          ), "ARQ-09: Localizable.strings en ios/ difiere de generated/ios/"
+
+          color_rx = re.compile(r"\b(UI)?Color\s*\(\s*(red:|#)")
+          net_rx = re.compile(r"\bURLSession\b|https?://")
+          for base in (Path("ios/App"), Path("ios/Sources")):
+              for sw in base.rglob("*.swift"):
+                  txt = sw.read_text(encoding="utf-8")
+                  assert not net_rx.search(txt), f"ARQ-05: referencia de red prohibida en {sw}"
+                  if sw.name != "MIPVentaXTheme.swift":
+                      assert not color_rx.search(txt), f"ARQ-10: color literal prohibido en {sw}"
+          print(f"OK iOS estático: v{ver}, sin red/URLSession, PrivacyInfo OK, blur SEC-05 OK, 0 colores literales")
+          PY
       - name: Ejecutar tests unitarios de herramientas
         run: python3 -m unittest discover -s tools -p 'test_*.py' -v
       - name: Detectar plataformas móviles presentes
@@ -267,13 +308,21 @@ jobs:
           if command -v kotlinc >/dev/null 2>&1; then
             mkdir -p /tmp/kt-deps
             if [ ! -f /tmp/kt-deps/jna.jar ]; then
+              REL_JNA="net/java/dev/jna/jna/5.16.0/jna-5.16.0.jar"
               curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors \
-                "https://repo1.maven.org/maven2/net/java/dev/jna/jna/5.16.0/jna-5.16.0.jar" \
+                "https://maven-central.storage-download.googleapis.com/maven2/${REL_JNA}" \
+                -o /tmp/kt-deps/jna.jar \
+                || curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors \
+                "https://repo1.maven.org/maven2/${REL_JNA}" \
                 -o /tmp/kt-deps/jna.jar
             fi
             if [ ! -f /tmp/kt-deps/coroutines.jar ]; then
+              REL_COR="org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.10.1/kotlinx-coroutines-core-jvm-1.10.1.jar"
               curl -fsSL --retry 5 --retry-delay 3 --retry-all-errors \
-                "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.10.1/kotlinx-coroutines-core-jvm-1.10.1.jar" \
+                "https://maven-central.storage-download.googleapis.com/maven2/${REL_COR}" \
+                -o /tmp/kt-deps/coroutines.jar \
+                || curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors \
+                "https://repo1.maven.org/maven2/${REL_COR}" \
                 -o /tmp/kt-deps/coroutines.jar
             fi
             CP="/tmp/kt-deps/jna.jar:/tmp/kt-deps/coroutines.jar"
@@ -350,7 +399,7 @@ jobs:
           echo "::notice title=cargo-deny::$resumen"
 
   ios-macos:
-    name: iOS y macOS (Swift FFI real · XCFramework 3-arch · tests Apple Silicon)
+    name: iOS MVP y macOS (Swift FFI · XCFramework 3-arch · SPM · Xcode + XCTest UI/a11y TST-07 · .ipa DIS-03)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -460,9 +509,138 @@ jobs:
             -I target/ios-xcframework/headers \
             target/ios-xcframework/swift/MIPVentaX.swift
           echo "::notice title=ios-xcframework::MIPVentaXFFI.xcframework (ios-arm64 + ios-arm64_x86_64-simulator) + swiftc -typecheck OK"
-      - name: Tests Swift del paquete iOS (FAS-09+)
+      - name: Tests Swift del paquete iOS (SPM · formato · AES-GCM · flujos · rendimiento 18m TST-09)
         if: hashFiles('ios/Package.swift') != ''
-        run: swift test --package-path ios
+        run: |
+          set -o pipefail
+          if ! swift test --package-path ios > /tmp/ios-spm.log 2>&1; then
+            tail -n 150 /tmp/ios-spm.log
+            (grep -E '(error:|failed|XCTAssert)' /tmp/ios-spm.log || tail -n 24 /tmp/ios-spm.log) | head -n 24 | awk '
+              { buf = (buf == "" ? $0 : buf " || " $0); if (NR % 4 == 0) { print buf; buf = "" } }
+              END { if (buf != "") print buf }
+            ' | head -n 6 | while IFS= read -r line; do
+              echo "::error title=ios-spm-tests::$line"
+            done
+            exit 1
+          fi
+          cat /tmp/ios-spm.log | tail -n 60
+          perf=$(grep -E 'TST-09 iOS OK:' /tmp/ios-spm.log | tail -n 1 || echo "TST-09 OK")
+          resumen=$(grep -E 'Executed [0-9]+ tests?' /tmp/ios-spm.log | tail -n 1 | tr -s ' ')
+          echo "::notice title=ios-spm-tests::${resumen} | ${perf}"
+      - name: Generar MIPVentaX.xcodeproj (XcodeGen), compilar iOS device arm64 y empaquetar .ipa sin firma (DIS-03)
+        if: hashFiles('ios/project.yml') != ''
+        run: |
+          set -euo pipefail
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen >/tmp/brew-xcodegen.log 2>&1
+          fi
+          rm -rf ios/Generated ios/MIPVentaX.xcodeproj /tmp/ios-device-build /tmp/ipa-stage /tmp/MIPVentaX-unsigned.ipa
+          mkdir -p ios/Generated/swift
+          cp -R target/ios-xcframework/MIPVentaXFFI.xcframework ios/Generated/
+          cp target/ios-xcframework/swift/MIPVentaX.swift ios/Generated/swift/
+          if ! xcodegen generate --spec ios/project.yml --project ios > /tmp/xcodegen.log 2>&1; then
+            cat /tmp/xcodegen.log
+            tail -n 20 /tmp/xcodegen.log | tr '\n' ' ' | sed 's/^/::error title=xcodegen::/'
+            echo ""
+            exit 1
+          fi
+          cat /tmp/xcodegen.log
+          plutil -lint ios/App/Info.plist
+          plutil -lint ios/App/PrivacyInfo.xcprivacy
+          # Garantizar que XcodeGen no sobrescribió ios/App/Info.plist (UILaunchScreen + ATS).
+          git diff --exit-code -- ios/App/Info.plist
+          if ! xcodebuild build \
+            -project ios/MIPVentaX.xcodeproj \
+            -scheme MIPVentaX \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath /tmp/ios-device-build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" > /tmp/ios-device.log 2>&1; then
+            tail -n 160 /tmp/ios-device.log
+            (grep -E '(error:|BUILD FAILED|Undefined symbols)' /tmp/ios-device.log || tail -n 24 /tmp/ios-device.log) | head -n 24 | awk '
+              { buf = (buf == "" ? $0 : buf " || " $0); if (NR % 4 == 0) { print buf; buf = "" } }
+              END { if (buf != "") print buf }
+            ' | head -n 6 | while IFS= read -r line; do
+              echo "::error title=ios-device-build::$line"
+            done
+            exit 1
+          fi
+          APP_PATH="/tmp/ios-device-build/Build/Products/Release-iphoneos/MIPVentaX.app"
+          test -d "$APP_PATH"
+          test -s "$APP_PATH/MIPVentaX"
+          plutil -extract UILaunchScreen xml1 -o - "$APP_PATH/Info.plist" > /dev/null
+          ats_val=$(plutil -extract NSAppTransportSecurity.NSAllowsArbitraryLoads raw "$APP_PATH/Info.plist")
+          test "$ats_val" = "false"
+          ut_id=$(plutil -extract UTExportedTypeDeclarations.0.UTTypeIdentifier raw "$APP_PATH/Info.plist")
+          test "$ut_id" = "cu.mipventax.respaldo"
+          arch_info=$(lipo -info "$APP_PATH/MIPVentaX" || true)
+          echo "Arquitectura binario iOS: ${arch_info}"
+          case "$arch_info" in
+            *arm64*) ;;
+            *) echo "::error title=ios-ipa::Binario MIPVentaX no contiene arquitectura arm64 (${arch_info})"; exit 1 ;;
+          esac
+          if ! python3 -c "import pathlib; b=pathlib.Path('$APP_PATH/MIPVentaX').read_bytes(); assert b'MVX-FFI-002' in b and (b'sqlcipher' in b.lower() or b'uniffi' in b), 'No se detectó núcleo Rust/SQLCipher embebido'" ; then
+            echo "::error title=ios-ipa::No se detectaron firmas del núcleo Rust/SQLCipher dentro de MIPVentaX.app/MIPVentaX"
+            exit 1
+          fi
+          mkdir -p /tmp/ipa-stage/Payload
+          cp -R "$APP_PATH" /tmp/ipa-stage/Payload/
+          (cd /tmp/ipa-stage && zip -qr /tmp/MIPVentaX-unsigned.ipa Payload)
+          test -s /tmp/MIPVentaX-unsigned.ipa
+          tam_ipa=$(du -h /tmp/MIPVentaX-unsigned.ipa | awk '{print $1}')
+          tam_bin=$(du -h "$APP_PATH/MIPVentaX" | awk '{print $1}')
+          rm -rf /tmp/ipa-stage /tmp/ios-device-build /tmp/MIPVentaX-unsigned.ipa
+          echo "::notice title=ios-ipa::MIPVentaX.app (arm64 bin=${tam_bin}) + MIPVentaX-unsigned.ipa (${tam_ipa}, sin firma Apple — pendiente decisión DIS-03) OK"
+      - name: Tests unitarios y UI XCTest + auditoría de accesibilidad en iOS Simulator (TST-07 / UI-13)
+        if: hashFiles('ios/project.yml') != ''
+        run: |
+          set -euo pipefail
+          SIM_INFO=$(python3 - <<'PY'
+          import json, subprocess
+          out = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"])
+          data = json.loads(out)
+          candidatos = []
+          for rt, devs in data.get("devices", {}).items():
+              if "SimRuntime.iOS-" not in rt:
+                  continue
+              ver_str = rt.split("SimRuntime.iOS-")[-1]
+              ver = tuple(int(x) for x in ver_str.split("-") if x.isdigit())
+              for d in devs:
+                  if d.get("isAvailable") and "iPhone" in d.get("name", ""):
+                      prioridad = 0 if "SE" not in d["name"] else 1
+                      candidatos.append((ver, -prioridad, d["name"], d["udid"]))
+          candidatos.sort(reverse=True)
+          if not candidatos:
+              raise SystemExit("No se encontró ningún simulador iPhone disponible")
+          top = candidatos[0]
+          print(f"{top[3]}|{top[2]}|iOS {'.'.join(map(str, top[0]))}")
+          PY
+          )
+          SIM_UDID="${SIM_INFO%%|*}"
+          RESTO="${SIM_INFO#*|}"
+          echo "Usando simulador: ${RESTO} (${SIM_UDID})"
+          xcrun simctl boot "$SIM_UDID" >/dev/null 2>&1 || true
+          if ! xcodebuild test \
+            -project ios/MIPVentaX.xcodeproj \
+            -scheme MIPVentaX \
+            -destination "platform=iOS Simulator,id=${SIM_UDID}" \
+            -derivedDataPath /tmp/ios-sim-test \
+            CODE_SIGNING_ALLOWED=NO > /tmp/ios-xctest.log 2>&1; then
+            tail -n 200 /tmp/ios-xctest.log
+            (grep -E '(error:|failed \(|XCTAssert|Assertion Failure|TEST FAILED|Accessibility Audit)' /tmp/ios-xctest.log || tail -n 30 /tmp/ios-xctest.log) | head -n 30 | awk '
+              { buf = (buf == "" ? $0 : buf " || " $0); if (NR % 5 == 0) { print buf; buf = "" } }
+              END { if (buf != "") print buf }
+            ' | head -n 6 | while IFS= read -r line; do
+              echo "::error title=ios-xctest::$line"
+            done
+            exit 1
+          fi
+          passed=$(grep -cE "Test Case '.*' passed" /tmp/ios-xctest.log || true)
+          failed=$(grep -cE "Test Case '.*' failed" /tmp/ios-xctest.log || true)
+          rm -rf /tmp/ios-sim-test ios/Generated ios/MIPVentaX.xcodeproj
+          echo "::notice title=ios-xctest::${RESTO}: ${passed} passed, ${failed} failed (incl. MIPVentaXTests + MIPVentaXUITests + performAccessibilityAudit)"
 
   android:
     name: Android MVP (NDK 3-ABI · UniFFI · ktlint · Compose/ATF TST-06 · 18m TST-09 · APK+AAB DIS-02)
@@ -720,11 +898,27 @@ jobs:
           echo "::notice title=android-release::app-release.apk (${tam_apk}) + app-release.aab (${tam_aab}) firmados + R8 OK (keystore efímero CI)"
 
   swiftlint:
-    name: iOS swiftlint (FAS-09+)
+    name: iOS SwiftLint (strict)
     needs: generadores-y-arquitectura
     if: needs.generadores-y-arquitectura.outputs.tiene_ios == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Ejecutar swiftlint
-        run: swiftlint lint --strict ios/
+      - name: Ejecutar swiftlint (--strict)
+        run: |
+          set -o pipefail
+          if ! command -v swiftlint >/dev/null 2>&1; then
+            brew install swiftlint >/tmp/brew-swiftlint.log 2>&1
+          fi
+          if ! swiftlint lint --strict --config ios/.swiftlint.yml ios/ > /tmp/swiftlint.log 2>&1; then
+            cat /tmp/swiftlint.log
+            (grep -E '(error:|warning:)' /tmp/swiftlint.log || tail -n 24 /tmp/swiftlint.log) | head -n 24 | awk '
+              { buf = (buf == "" ? $0 : buf " || " $0); if (NR % 4 == 0) { print buf; buf = "" } }
+              END { if (buf != "") print buf }
+            ' | head -n 6 | while IFS= read -r line; do
+              echo "::error title=swiftlint::$line"
+            done
+            exit 1
+          fi
+          resumen=$(tail -n 1 /tmp/swiftlint.log)
+          echo "::notice title=swiftlint::${resumen}"

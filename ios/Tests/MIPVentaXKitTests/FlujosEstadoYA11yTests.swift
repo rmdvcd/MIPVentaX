@@ -1,0 +1,174 @@
+// TST-07, UI-13, SEC-05, LIC-11 — Flujos end-to-end del estado SwiftUI, permisos por rol, blur y tokens.
+import SwiftUI
+import XCTest
+@testable import MIPVentaXKit
+#if canImport(UIKit)
+import UIKit
+#endif
+
+@MainActor
+final class FlujosEstadoYA11yTests: XCTestCase {
+    func testOnboardingInicialConfiguraNegocioYTrial() async {
+        let repo = RepositorioNucleoFalso(licencia: .none(bloquea: true), sembrarLocal: false)
+        let estado = AppEstado(puente: repo, persistirPreferencias: false)
+        await estado.arrancar()
+
+        XCTAssertTrue(estado.mostrarOnboarding)
+        let ok = await estado.completarOnboarding(
+            nombreNegocio: "Bodega Habana",
+            nombreTitular: "Luis",
+            apellidosTitular: "Díaz",
+            nombreLocal: "Centro Habana",
+            direccionLocal: "San Rafael #12",
+            iniciarPrueba: true
+        )
+        XCTAssertTrue(ok)
+        XCTAssertFalse(estado.mostrarOnboarding)
+        XCTAssertFalse(estado.licenciaBloqueada)
+        XCTAssertEqual(estado.locales.count, 1)
+        XCTAssertEqual(estado.perfil?.nombreNegocio, "Bodega Habana")
+    }
+
+    func testFlujoPosAbrirTurnoVenderEfectivoYTransferenciaSmsYCerrarCuadrado() async {
+        let repo = RepositorioNucleoFalso()
+        let estado = AppEstado(puente: repo, persistirPreferencias: false)
+        await estado.arrancar()
+
+        XCTAssertNil(estado.turnoAbierto)
+        let abrio = await estado.abrirTurno(abiertoPor: "Ana", fondoInicialTexto: "500.00")
+        XCTAssertTrue(abrio)
+        XCTAssertNotNil(estado.turnoAbierto)
+
+        // Venta 1: efectivo (2 × Café Cubita 100.00 = 200.00 CUP)
+        let cafe = estado.productos[0]
+        estado.agregarAlCarrito(cafe, cantidadMilesimas: 2_000)
+        XCTAssertEqual(estado.subtotalCarritoCentavos, 20_000)
+
+        // Probar retener y recuperar orden
+        estado.retenerOrdenActual(etiqueta: "Mesa 2")
+        XCTAssertTrue(estado.carrito.isEmpty)
+        XCTAssertEqual(estado.ordenesRetenidas.count, 1)
+        estado.recuperarOrdenRetenida(estado.ordenesRetenidas[0])
+        XCTAssertEqual(estado.subtotalCarritoCentavos, 20_000)
+
+        let vtaEfectivo = await estado.cobrarCarrito(metodoPago: .efectivo, vendedor: "Ana")
+        XCTAssertEqual(vtaEfectivo?.totalCentavos, 20_000)
+
+        // Venta 2: transferencia con extracción offline de SMS Cuba (1 × Pan 80.00 CUP)
+        let sms = FormatoCup.extraerDatosSmsCuba("Transfermóvil transferencia recibida ID: TM241206112233 de 52887766")
+        XCTAssertEqual(sms.numero, "TM241206112233")
+        estado.agregarAlCarrito(estado.productos[1], cantidadMilesimas: 1_000)
+        let vtaTrans = await estado.cobrarCarrito(
+            metodoPago: .transferencia(
+                numeroTransaccion: sms.numero ?? "",
+                canal: sms.canal,
+                telefonoOrigen: sms.telefono
+            ),
+            vendedor: "Ana"
+        )
+        XCTAssertEqual(vtaTrans?.totalCentavos, 8_000)
+        XCTAssertEqual(estado.ventas.count, 2)
+
+        // Cierre cuadrado: fondo 500 + efectivo 200 = 700 CUP (1×500 + 1×200)
+        let cerro = await estado.cerrarTurno(
+            cerradoPor: "Ana",
+            conteoBilletes: [500: 1, 200: 1],
+            monedasTexto: "0.00"
+        )
+        XCTAssertTrue(cerro)
+        XCTAssertNil(estado.turnoAbierto)
+        let turnoCerrado = estado.turnos.first
+        XCTAssertEqual(turnoCerrado?.estado, .cerrado)
+        XCTAssertEqual(turnoCerrado?.totalContadoCentavos, 70_000)
+        XCTAssertEqual(turnoCerrado?.efectivoEsperadoCentavos, 70_000)
+    }
+
+    func testLicenciaVencidaBloqueaOperacionPeroPermiteRespaldo() async {
+        let repo = RepositorioNucleoFalso(
+            licencia: .expired(tipo: .mensual, vencioEnMs: 1_796_000_000_000, licId: "lic-old", bloquea: true)
+        )
+        let estado = AppEstado(puente: repo, persistirPreferencias: false)
+        await estado.arrancar()
+
+        XCTAssertTrue(estado.licenciaBloqueada)
+        XCTAssertEqual(estado.rutaActual, .licencia)
+        XCTAssertFalse(estado.puedeAcceder(a: .venta))
+        XCTAssertFalse(estado.puedeAcceder(a: .inicio))
+        XCTAssertTrue(estado.puedeAcceder(a: .licencia))
+        XCTAssertTrue(estado.puedeAcceder(a: .respaldo))
+
+        estado.navegar(a: .venta)
+        XCTAssertEqual(estado.rutaActual, .licencia)
+
+        estado.navegar(a: .respaldo)
+        XCTAssertEqual(estado.rutaActual, .respaldo)
+
+        // Exportar respaldo debe funcionar aun con licencia vencida
+        let rutaTmp = FileManager.default.temporaryDirectory
+            .appendingPathComponent("test-bkp-\(UUID().uuidString).mipventax").path
+        defer { try? FileManager.default.removeItem(atPath: rutaTmp) }
+        let res = await estado.exportarRespaldo(rutaDestino: rutaTmp, contrasena: "clave-segura-2026")
+        XCTAssertNotNil(res)
+
+        // Activar licencia válida desbloquea
+        let activada = await estado.activarLicencia(codigo: "MVX-TEST-OK-2026")
+        XCTAssertTrue(activada)
+        XCTAssertFalse(estado.licenciaBloqueada)
+        XCTAssertEqual(estado.rutaActual, .inicio)
+    }
+
+    func testRolSecundariaBloqueaRutasRestringidasYProteccionPantallaSec05() async {
+        let repo = RepositorioNucleoFalso(rol: .secundaria, modoUso: .multiusuario)
+        let estado = AppEstado(puente: repo, persistirPreferencias: false)
+        await estado.arrancar()
+
+        XCTAssertFalse(estado.esPrincipal)
+        XCTAssertFalse(estado.rutasVisibles.contains(.licencia))
+        XCTAssertFalse(estado.rutasVisibles.contains(.respaldo))
+        XCTAssertFalse(estado.rutasVisibles.contains(.locales))
+
+        estado.navegar(a: .licencia)
+        XCTAssertEqual(estado.rutaActual, .inicio)
+        estado.navegar(a: .respaldo)
+        XCTAssertEqual(estado.rutaActual, .inicio)
+
+        // SEC-05 blur predeterminado activo y evaluador exacto
+        XCTAssertTrue(estado.proteccionPantallaActiva)
+        XCTAssertFalse(EvaluadorProteccionPantalla.debeOcultar(proteccionActiva: true, estaInactivaOFondo: false, pantallaCapturada: false))
+        XCTAssertTrue(EvaluadorProteccionPantalla.debeOcultar(proteccionActiva: true, estaInactivaOFondo: true, pantallaCapturada: false))
+        XCTAssertTrue(EvaluadorProteccionPantalla.debeOcultar(proteccionActiva: true, estaInactivaOFondo: false, pantallaCapturada: true))
+        XCTAssertFalse(EvaluadorProteccionPantalla.debeOcultar(proteccionActiva: false, estaInactivaOFondo: true, pantallaCapturada: true))
+    }
+
+    func testTokensTactilesCatalogoEsCuYRenderSwiftUI() async {
+        // UI-13: mínimo táctil >= 48 pt (supera 44 pt HIG)
+        XCTAssertGreaterThanOrEqual(MIPVentaXTactil.minimo, 48)
+        XCTAssertGreaterThanOrEqual(MIPVentaXTactil.tarjetaPosMin, 112)
+
+        // ARQ-09: catálogo localizado es-CU resuelto (no devuelve la clave cruda)
+        XCTAssertEqual(Textos.t("app_nombre"), "MIPVentaX")
+        XCTAssertEqual(Textos.t("accion_cobrar"), "Cobrar")
+        XCTAssertEqual(Textos.t("venta_cambio"), "Vuelto")
+        XCTAssertTrue(Textos.f("licencia_trial_dias", "15").contains("15"))
+
+        // Verificar cambio de precio con advertencia de margen negativo
+        let repo = RepositorioNucleoFalso()
+        let estado = AppEstado(puente: repo, persistirPreferencias: false)
+        await estado.arrancar()
+        let okPrecio = await estado.cambiarPrecio(productoId: "prod-1", nuevoPrecioCentavos: 3_000)
+        XCTAssertTrue(okPrecio)
+        XCTAssertEqual(estado.toasts.last?.nivel, .advertencia)
+
+        #if canImport(UIKit)
+        // Verificar montaje SwiftUI real en UIHostingController (iOS Simulator)
+        for ruta in [RutaApp.inicio, .venta, .turno, .inventario, .licencia, .respaldo, .ajustes, .ayuda] {
+            estado.rutaActual = ruta
+            let host = UIHostingController(rootView: AppMIPVentaXView(estado: estado))
+            host.view.frame = CGRect(x: 0, y: 0, width: 390, height: 844)
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            XCTAssertNotNil(host.view)
+        }
+        #endif
+    }
+}

@@ -169,6 +169,9 @@ def verificar_repositorio(raiz: Path) -> list[str]:
         "test-results",
         "build",
         ".gradle",
+        ".build",
+        "Generated",
+        "MIPVentaX.xcodeproj",
     }
     if archivo_version.exists():
         version_canonica = archivo_version.read_text(encoding="utf-8").strip()
@@ -183,6 +186,30 @@ def verificar_repositorio(raiz: Path) -> list[str]:
                     errores.append(
                         f"[DIS-04/REG-10] {ruta_json_rel} version={ver!r} != VERSION={version_canonica!r}"
                     )
+        ios_plist = raiz / "ios" / "App" / "Info.plist"
+        if ios_plist.exists():
+            import plistlib
+
+            with ios_plist.open("rb") as fh:
+                plist = plistlib.load(fh)
+            ver_ios = plist.get("CFBundleShortVersionString")
+            if ver_ios != version_canonica:
+                errores.append(
+                    f"[DIS-04/REG-10] ios/App/Info.plist CFBundleShortVersionString={ver_ios!r} != VERSION={version_canonica!r}"
+                )
+        pares_ios = (
+            ("generated/ios/theme/MIPVentaXTheme.swift", "ios/Sources/MIPVentaXKit/Tema/MIPVentaXTheme.swift", "ARQ-10"),
+            (
+                "generated/ios/es-CU.lproj/Localizable.strings",
+                "ios/Sources/MIPVentaXKit/Resources/es-CU.lproj/Localizable.strings",
+                "ARQ-09",
+            ),
+        )
+        for origen_rel, copia_rel, regla in pares_ios:
+            origen_p = raiz / origen_rel
+            copia_p = raiz / copia_rel
+            if origen_p.exists() and copia_p.exists() and origen_p.read_bytes() != copia_p.read_bytes():
+                errores.append(f"[{regla}] {copia_rel} difiere de {origen_rel}; resincronizar.")
 
     tauri_app_src = raiz / "desktop" / "src-tauri" / "src"
     if tauri_app_src.exists():
@@ -227,7 +254,7 @@ def verificar_repositorio(raiz: Path) -> list[str]:
             if archivo.suffix not in {".kt", ".kts", ".swift", ".ts", ".tsx", ".js", ".svelte", ".vue"}:
                 continue
             rel = archivo.relative_to(raiz).as_posix()
-            if rel.endswith("cu/mipventax/core/mipventax_ffi.kt"):
+            if rel.endswith("cu/mipventax/core/mipventax_ffi.kt") or rel.endswith("ios/Generated/swift/MIPVentaX.swift"):
                 continue
             texto = archivo.read_text(encoding="utf-8", errors="ignore")
             if PATRON_PERSISTENCIA_UI.search(texto):
