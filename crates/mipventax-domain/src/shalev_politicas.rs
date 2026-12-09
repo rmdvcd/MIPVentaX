@@ -98,10 +98,7 @@ pub struct LoteFefo {
 
 /// Asigna salidas por FEFO contable (primero el lote con caducidad más próxima).
 #[must_use]
-pub fn asignar_salida_fefo(
-    lotes: &[LoteFefo],
-    cantidad_milesimas: i64,
-) -> Vec<(String, i64)> {
+pub fn asignar_salida_fefo(lotes: &[LoteFefo], cantidad_milesimas: i64) -> Vec<(String, i64)> {
     if cantidad_milesimas <= 0 {
         return Vec::new();
     }
@@ -165,7 +162,7 @@ pub fn formatear_importe_cup(centavos: i64) -> String {
         con_miles.push(ch);
     }
     let pesos_fmt: String = con_miles.chars().rev().collect();
-    format!("{sign}{pesos_fmt}.{resto:02} CUP")
+    format!("{signo}{pesos_fmt}.{resto:02} CUP")
 }
 
 /// Formatea un número de teléfono cubano (+53 5XXX XXXX) o devuelve el original limpio.
