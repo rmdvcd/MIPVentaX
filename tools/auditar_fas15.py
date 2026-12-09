@@ -37,10 +37,28 @@ def verificar_sec07() -> None:
                     raise RuntimeError(f"SEC-07 posible secreto en log: {ruta}:{idx}")
 
 
+def verificar_rust_unsafe() -> None:
+    crates_seguros = [
+        "mipventax-core",
+        "mipventax-crypto",
+        "mipventax-data",
+        "mipventax-domain",
+        "mipventax-licencia",
+        "mipventax-multilocal",
+        "mipventax-respaldo",
+        "mipventax-sync",
+    ]
+    for crate in crates_seguros:
+        lib_rs = ROOT / "crates" / crate / "src" / "lib.rs"
+        if not lib_rs.exists() or "#![forbid(unsafe_code)]" not in lib_rs.read_text(encoding="utf-8"):
+            raise RuntimeError(f"rust.md: falta #![forbid(unsafe_code)] en {lib_rs}")
+
+
 def main() -> int:
     ver = verificar_dis04()
     verificar_sec07()
-    print(f"OK FAS-15: DIS-04 versión única ({ver}) y SEC-07 (0 secretos en logs) verificados.")
+    verificar_rust_unsafe()
+    print(f"OK FAS-15 + Skills: DIS-04 ({ver}), SEC-07 (0 secretos en logs) y rust.md (#![forbid(unsafe_code)]) verificados.")
     return 0
 
 
