@@ -149,6 +149,77 @@ impl ClaveIdempotenteRemota {
     }
 }
 
+/// Formatea un importe en centavos a cadena CUP con separador de miles (`1 250.50 CUP`).
+#[must_use]
+pub fn formatear_importe_cup(centavos: i64) -> String {
+    let signo = if centavos < 0 { "-" } else { "" };
+    let abs = centavos.unsigned_abs();
+    let pesos = abs / 100;
+    let resto = abs % 100;
+    let s = pesos.to_string();
+    let mut con_miles = String::new();
+    for (i, ch) in s.chars().rev().enumerate() {
+        if i > 0 && i % 3 == 0 {
+            con_miles.push(' ');
+        }
+        con_miles.push(ch);
+    }
+    let pesos_fmt: String = con_miles.chars().rev().collect();
+    format!("{sign}{pesos_fmt}.{resto:02} CUP")
+}
+
+/// Formatea un número de teléfono cubano (+53 5XXX XXXX) o devuelve el original limpio.
+#[must_use]
+pub fn formatear_telefono(raw: &str) -> String {
+    let digitos: String = raw.chars().filter(char::is_ascii_digit).collect();
+    if digitos.len() == 8 {
+        format!("+53 {} {}", &digitos[0..4], &digitos[4..8])
+    } else if digitos.len() == 10 && digitos.starts_with("53") {
+        format!("+53 {} {}", &digitos[2..6], &digitos[6..10])
+    } else {
+        raw.trim().to_owned()
+    }
+}
+
+/// Enmascara/formatea un número de tarjeta bancaria (`•••• •••• •••• 1234`).
+#[must_use]
+pub fn formatear_tarjeta_enmascarada(raw: &str) -> String {
+    let digitos: String = raw.chars().filter(char::is_ascii_digit).collect();
+    if digitos.len() >= 4 {
+        let ultimos = &digitos[digitos.len() - 4..];
+        format!("•••• •••• •••• {ultimos}")
+    } else {
+        "••••".to_owned()
+    }
+}
+
+/// Devuelve el Top 3 de ítems ordenados por valor descendente (para listas Top 3 en Inicio/Reportes).
+#[must_use]
+pub fn top_3_por_valor<T: Clone>(items: &[(T, i64)]) -> Vec<(T, i64)> {
+    let mut ordenados = items.to_vec();
+    ordenados.sort_by(|a, b| b.1.cmp(&a.1));
+    ordenados.truncate(3);
+    ordenados
+}
+
+/// Filtra filas de tabla por consulta textual insensible a mayúsculas.
+#[must_use]
+pub fn filtrar_filas_tabla<T: Clone>(
+    filas: &[T],
+    consulta: &str,
+    extractor: impl Fn(&T) -> &str,
+) -> Vec<T> {
+    let q = consulta.trim().to_lowercase();
+    if q.is_empty() {
+        return filas.to_vec();
+    }
+    filas
+        .iter()
+        .filter(|f| extractor(f).to_lowercase().contains(&q))
+        .cloned()
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
