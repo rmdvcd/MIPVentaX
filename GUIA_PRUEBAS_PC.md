@@ -371,3 +371,23 @@ Al concluir, la IA entregará una tabla exacta como esta:
 | Auditoría `cargo-deny` | `cargo deny --locked check` | PASS / FAIL | ... |
 | CI iOS (`macos-latest`) | Run `#<id>` (`ios-macos`) | PASS / FAIL / OMITIDO | ... |
 ```
+
+---
+
+### 6. Ejecución de Seed y Capturas de todas las apps (variantes y ventanas)
+1. **Seed de datos y fotos demo:**
+   ```bash
+   python3 tools/seed_demo/verificar_fotos_seed.py
+   ```
+2. **Capturas Desktop (Playwright):**
+   ```bash
+   cd desktop && npm ci && npx playwright test --screenshot=on
+   ```
+   Guardar las capturas de todas las vistas (`Inicio`, `Ventas`, `Turno`, `Inventario`, `Perfil`, `Ayuda`) desde `desktop/test-results/`.
+3. **Capturas Android (emulador o USB `adb`):**
+   Recorrer las 5 secciones principales y variantes (claro/oscuro, rol Principal/Secundaria) ejecutando:
+   ```bash
+   adb exec-out screencap -p > capturas/android_<ventana>_<variante>.png
+   ```
+4. **Capturas iOS / macOS (Xcode Simulator):**
+   Capturar las 5 secciones principales y variantes mediante `xcrun simctl io booted screenshot capturas/ios_<ventana>_<variante>.png`.
