@@ -22,11 +22,11 @@ class ChartMathTest {
 
     @Test fun arcosCubrenLaVueltaConSeparacion() {
         val a = ChartMath.arcos(listOf(0.75, 0.25), separacion = 2f)
-        assertEquals(-89f, a[0].first, 1e-4f)            // empieza a las 12 en punto (+ medio hueco)
+        assertEquals(-89f, a[0].first, 1e-4f) // empieza a las 12 en punto (+ medio hueco)
         assertEquals(268f, a[0].second, 1e-4f)
         assertEquals(88f, a[1].second, 1e-4f)
         assertEquals(360f, a.sumOf { (it.second + 2f).toDouble() }.toFloat(), 1e-3f)
-        assertEquals(listOf(-90f to 360f), ChartMath.arcos(listOf(1.0)))  // una sola porción: sin hueco
+        assertEquals(listOf(-90f to 360f), ChartMath.arcos(listOf(1.0))) // una sola porción: sin hueco
         assertTrue(ChartMath.arcos(listOf(0.0)).isEmpty())
     }
 

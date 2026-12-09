@@ -264,7 +264,13 @@ pub fn sanitizar_nombre_archivo(nombre: &str) -> String {
     let limpio: String = nombre
         .trim()
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     if limpio.is_empty() {
         "exportacion".to_owned()
@@ -322,9 +328,6 @@ mod tests {
             },
         ];
         let res = asignar_salida_fefo(&lotes, 4000);
-        assert_eq!(
-            res,
-            vec![("L1".to_owned(), 3000), ("L2".to_owned(), 1000)]
-        );
+        assert_eq!(res, vec![("L1".to_owned(), 3000), ("L2".to_owned(), 1000)]);
     }
 }

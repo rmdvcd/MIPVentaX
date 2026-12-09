@@ -316,7 +316,6 @@ private fun DrawScope.drawEjeX(color: Color) {
     drawLine(color, Offset(0f, yBase), Offset(size.width, yBase), strokeWidth = grosor)
 }
 
-
 /** Dona con texto central opcional y leyenda (nombre + porcentaje/valor). */
 @Composable
 fun ShalevDonutChart(
