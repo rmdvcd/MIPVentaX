@@ -220,6 +220,75 @@ pub fn filtrar_filas_tabla<T: Clone>(
         .collect()
 }
 
+/// Desglose óptimo de billetes CUP (1000, 500, 200, 100, 50, 20, 10, 5, 3, 1) para arqueo/vuelto.
+#[must_use]
+pub fn desglosar_billetes_cup(pesos: i64) -> Vec<(i64, i64)> {
+    if pesos <= 0 {
+        return Vec::new();
+    }
+    let denominaciones = [1000, 500, 200, 100, 50, 20, 10, 5, 3, 1];
+    let mut restante = pesos;
+    let mut resultado = Vec::new();
+    for &den in &denominaciones {
+        if restante >= den {
+            let cantidad = restante / den;
+            restante %= den;
+            resultado.push((den, cantidad));
+        }
+    }
+    resultado
+}
+
+/// Componente de una ficha de costo / escandallo (`domain/fichacosto`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ComponenteFichaCosto {
+    pub nombre: String,
+    pub cantidad_milesimas: i64,
+    pub costo_unitario_centavos: i64,
+}
+
+/// Calcula el costo total en centavos de una ficha de costo (insumos + mano de obra + otros gastos).
+#[must_use]
+pub fn calcular_costo_ficha(
+    componentes: &[ComponenteFichaCosto],
+    mano_obra_centavos: i64,
+    otros_gastos_centavos: i64,
+) -> i64 {
+    let insumos: i64 = componentes
+        .iter()
+        .map(|c| (c.cantidad_milesimas * c.costo_unitario_centavos) / 1000)
+        .sum();
+    insumos + mano_obra_centavos + otros_gastos_centavos
+}
+
+/// Sanitiza un nombre de archivo para exportaciones PDF/Excel/respaldos.
+#[must_use]
+pub fn sanitizar_nombre_archivo(nombre: &str) -> String {
+    let limpio: String = nombre
+        .trim()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' { c } else { '_' })
+        .collect();
+    if limpio.is_empty() {
+        "exportacion".to_owned()
+    } else {
+        limpio
+    }
+}
+
+/// Backoff exponencial para reconexión LAN (`data/network`).
+#[must_use]
+pub fn siguiente_backoff_ms(intentos: u32, base_ms: u64, max_ms: u64) -> u64 {
+    let factor = 1u64.checked_shl(intentos.min(10)).unwrap_or(1024);
+    base_ms.saturating_mul(factor).min(max_ms)
+}
+
+/// Normaliza la ruta de una foto dentro de un respaldo portátil (`data/foto`).
+#[must_use]
+pub fn normalizar_ruta_foto_respaldo(nombre_archivo: &str) -> String {
+    format!("fotos/{}", sanitizar_nombre_archivo(nombre_archivo))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
