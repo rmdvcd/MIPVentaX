@@ -414,3 +414,29 @@ private fun EjeX(labels: List<String>, modifier: Modifier = Modifier) {
         }
     }
 }
+
+private object ShalevSpacing {
+    val xs = 4.dp
+    val sm = 8.dp
+    val md = 12.dp
+    val lg = 16.dp
+    val xl = 24.dp
+}
+
+private object ShalevSize {
+    val iconXs = 12.dp
+    val iconSm = 16.dp
+    val iconMd = 20.dp
+    val chartHeight = 180.dp
+    val donutSize = 140.dp
+}
+
+private object ShalevMotion {
+    const val durationMedium = 300
+    const val durationLong = 500
+}
+
+private object ShalevTheme {
+    val colors: androidx.compose.material3.ColorScheme
+        @Composable get() = MaterialTheme.colorScheme
+}

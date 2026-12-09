@@ -6,8 +6,11 @@ use serde::{Deserialize, Serialize};
 /// Resultado de validar una referencia de transferencia (`Punto 1`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ResultadoReferenciaCobro {
+    /// Referencia válida y no duplicada.
     Valida,
+    /// Referencia duplicada en venta local: debe rechazarse.
     RechazadaDuplicadaLocal,
+    /// Referencia duplicada en venta offline recibida por sync: se marca para revisión.
     MarcadaParaRevisionSync,
 }
 
@@ -91,8 +94,11 @@ pub fn verificar_copia_remota_sha256(
 /// Lote de inventario para asignación contable FEFO (`Punto 5`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LoteFefo {
+    /// Identificador único del lote.
     pub lote_id: String,
+    /// Fecha de caducidad en milisegundos desde epoch.
     pub caducidad_epoch_ms: i64,
+    /// Cantidad disponible en milésimas.
     pub disponible_milesimas: i64,
 }
 
@@ -123,11 +129,14 @@ pub fn asignar_salida_fefo(lotes: &[LoteFefo], cantidad_milesimas: i64) -> Vec<(
 /// Clave idempotente durable para recuperación de comandos remotos (`Punto 6`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClaveIdempotenteRemota {
+    /// Clave única durable del comando.
     pub clave: String,
+    /// Indica si el comando ya fue confirmado por la Principal.
     pub confirmada: bool,
 }
 
 impl ClaveIdempotenteRemota {
+    /// Crea una nueva clave idempotente pendiente de confirmación.
     #[must_use]
     pub fn nueva(clave: impl Into<String>) -> Self {
         Self {
@@ -136,10 +145,12 @@ impl ClaveIdempotenteRemota {
         }
     }
 
+    /// Marca la clave como confirmada.
     pub fn marcar_confirmada(&mut self) {
         self.confirmada = true;
     }
 
+    /// Indica si debe reintentarse el envío tras reconexión.
     #[must_use]
     pub fn debe_reintentar(&self) -> bool {
         !self.confirmada
@@ -194,7 +205,7 @@ pub fn formatear_tarjeta_enmascarada(raw: &str) -> String {
 #[must_use]
 pub fn top_3_por_valor<T: Clone>(items: &[(T, i64)]) -> Vec<(T, i64)> {
     let mut ordenados = items.to_vec();
-    ordenados.sort_by(|a, b| b.1.cmp(&a.1));
+    ordenados.sort_by_key(|a| std::cmp::Reverse(a.1));
     ordenados.truncate(3);
     ordenados
 }
@@ -239,8 +250,11 @@ pub fn desglosar_billetes_cup(pesos: i64) -> Vec<(i64, i64)> {
 /// Componente de una ficha de costo / escandallo (`domain/fichacosto`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ComponenteFichaCosto {
+    /// Nombre del insumo o componente.
     pub nombre: String,
+    /// Cantidad requerida en milésimas.
     pub cantidad_milesimas: i64,
+    /// Costo unitario en centavos CUP.
     pub costo_unitario_centavos: i64,
 }
 
