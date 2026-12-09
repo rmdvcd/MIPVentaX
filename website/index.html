@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="es" data-tema="claro">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MIPVentaX — Punto de Venta e Inventario 100 % Offline</title>
+  <meta name="description" content="Sistema de Punto de Venta, Turnos, Inventario y Sincronización LAN 100 % sin conexión. Disponible para Android, Desktop (Windows/Linux/macOS) e iOS." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="#inicio" class="brand" aria-label="MIPVentaX Inicio">
+        <span class="brand-badge">MVX</span>
+        <span class="brand-name">MIPVentaX</span>
+      </a>
+      <nav class="nav" aria-label="Navegación principal">
+        <a href="#funciones">Funciones</a>
+        <a href="#descargas">Descargas</a>
+        <a href="#videos">Videos</a>
+        <a href="#manuales">Manuales</a>
+        <a href="#precios">Precios</a>
+        <a href="#soporte">Soporte</a>
+      </nav>
+      <div class="topbar-actions">
+        <button id="btn-tema" class="btn btn-ghost" type="button" aria-label="Cambiar tema">Tema</button>
+        <a href="#descargas" class="btn btn-primary">Descargar v0.1.0</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="inicio">
+    <!-- HERO -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <span class="pill">100 % Offline · Cifrado SQLCipher AES-256</span>
+          <h1>Controla tus ventas, turnos e inventario sin depender de internet</h1>
+          <p class="lead">
+            MIPVentaX combina un núcleo ultrarrápido en Rust con aplicaciones nativas para
+            <strong>Android</strong>, <strong>Desktop (Windows, Linux, macOS)</strong> e <strong>iOS</strong>.
+            Cobra en CUP, sincroniza por Wi-Fi local y protege tus datos con respaldo cifrado.
+          </p>
+          <div class="hero-cta">
+            <a href="#descargas" class="btn btn-primary btn-lg">Descargar ahora</a>
+            <a href="#videos" class="btn btn-outline btn-lg">Ver demostración</a>
+          </div>
+          <ul class="hero-stats" aria-label="Indicadores clave">
+            <li><strong>0 ms</strong><span>Latencia de red</span></li>
+            <li><strong>3</strong><span>Plataformas nativas</span></li>
+            <li><strong>Argon2id</strong><span>Respaldo cifrado</span></li>
+          </ul>
+        </div>
+        <div class="hero-card" aria-hidden="true">
+          <div class="mockup-header">
+            <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+            <span class="mockup-title">MIPVentaX POS · Turno Activo</span>
+          </div>
+          <div class="mockup-body">
+            <div class="kpi-row">
+              <div class="kpi"><span>Ventas hoy</span><strong>48 250.00 CUP</strong></div>
+              <div class="kpi"><span>Secundarias LAN</span><strong>2 conectadas</strong></div>
+            </div>
+            <div class="mockup-list">
+              <div class="mockup-item"><span>Café Expreso × 2</span><strong>400.00 CUP</strong></div>
+              <div class="mockup-item"><span>Agua Mineral 500ml × 1</span><strong>150.00 CUP</strong></div>
+              <div class="mockup-item"><span>Sandwich Cubano × 1</span><strong>650.00 CUP</strong></div>
+            </div>
+            <div class="mockup-footer">
+              <span>Efectivo / Transferencia</span>
+              <span class="badge-ok">Sincronizado</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FUNCIONES -->
+    <section id="funciones" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Diseñado para el comercio real</h2>
+          <p>Exactitud en centavos, operación sin internet y seguridad de nivel bancario.</p>
+        </div>
+        <div class="grid-3">
+          <article class="card">
+            <h3>POS y Cobros Exactos</h3>
+            <p>Aritmética entera en centavos CUP y milésimas (0.001). Soporte para efectivo, transferencias con validación de referencia y descuentos.</p>
+          </article>
+          <article class="card">
+            <h3>Turnos y Arqueo CUP</h3>
+            <p>Apertura con fondo inicial, movimientos de caja, aviso persistente en vivo y cierre con desglose óptimo de billetes CUP.</p>
+          </article>
+          <article class="card">
+            <h3>Inventario y FEFO</h3>
+            <p>Control por local, recetas, fichas de costo, lotes con caducidad (FEFO contable) y alertas automáticas de stock bajo.</p>
+          </article>
+          <article class="card">
+            <h3>Sincronización LAN</h3>
+            <p>Conecta teléfonos y computadoras secundarias a la Principal mediante QR y mDNS sin usar datos móviles ni servidores externos.</p>
+          </article>
+          <article class="card">
+            <h3>Respaldo Cifrado</h3>
+            <p>Exporta e importa copias <code>.mipventax</code> protegidas con ChaCha20-Poly1305 / AES-256-GCM y Argon2id hacia USB o almacenamiento local.</p>
+          </article>
+          <article class="card">
+            <h3>Licencias Offline GL v1</h3>
+            <p>Activación y renovación 100 % sin conexión mediante códigos firmados P-256 y protección anti-retroceso de reloj.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- DESCARGAS -->
+    <section id="descargas" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>Descarga MIPVentaX (v0.1.0)</h2>
+          <p>Un solo número de versión en todas las plataformas. Elige tu sistema operativo.</p>
+        </div>
+        <div class="grid-3">
+          <article class="card download-card">
+            <span class="platform-tag">Android 8.0+</span>
+            <h3>MIPVentaX Android</h3>
+            <p>App nativa Jetpack Compose con soporte para 3 ABIs (<code>arm64-v8a</code>, <code>armeabi-v7a</code>, <code>x86_64</code>), biometría y aviso de turno.</p>
+            <ul class="meta-list">
+              <li>Formato: APK / AAB firmado</li>
+              <li>Permisos mínimos: Cámara, Notificaciones</li>
+            </ul>
+            <a href="#soporte" class="btn btn-primary btn-block" data-descarga="android">Descargar APK v0.1.0</a>
+          </article>
+          <article class="card download-card">
+            <span class="platform-tag">Windows · Linux · macOS</span>
+            <h3>MIPVentaX Desktop</h3>
+            <p>Aplicación ligera Tauri 2 + Svelte 5 ideal para mostradores con pantalla grande, teclado y exportación de reportes.</p>
+            <ul class="meta-list">
+              <li>Formatos: <code>.msi</code>, <code>.AppImage</code>, <code>.dmg</code></li>
+              <li>Atajos de teclado para cobro rápido</li>
+            </ul>
+            <a href="#soporte" class="btn btn-primary btn-block" data-descarga="desktop">Descargar Desktop v0.1.0</a>
+          </article>
+          <article class="card download-card">
+            <span class="platform-tag">iOS 16+ · iPadOS</span>
+            <h3>MIPVentaX iOS</h3>
+            <p>App nativa SwiftUI con XCFramework en Rust, Face ID / Touch ID opcional y sincronización LAN con Android y Desktop.</p>
+            <ul class="meta-list">
+              <li>Formato: IPA / TestFlight</li>
+              <li>Accesibilidad VoiceOver AA</li>
+            </ul>
+            <a href="#soporte" class="btn btn-primary btn-block" data-descarga="ios">Descargar iOS v0.1.0</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIDEOS -->
+    <section id="videos" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Videos y Demostraciones</h2>
+          <p>Aprende en menos de 3 minutos cómo operar cada módulo de MIPVentaX.</p>
+        </div>
+        <div class="grid-2">
+          <article class="card video-card">
+            <div class="video-thumb">
+              <button class="play-btn" type="button" data-video="Turno y Venta Rápida">▶ Ver video (2:15)</button>
+            </div>
+            <h3>1. Abrir turno, vender y cerrar caja</h3>
+            <p>Recorrido completo desde el fondo inicial en CUP hasta el arqueo de billetes al final del día.</p>
+          </article>
+          <article class="card video-card">
+            <div class="video-thumb">
+              <button class="play-btn" type="button" data-video="Sincronización LAN sin Internet">▶ Ver video (1:50)</button>
+            </div>
+            <h3>2. Conectar secundarias por Wi-Fi local</h3>
+            <p>Cómo vincular un teléfono de empleado escaneando el QR de la Principal y resolver conflictos.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- MANUALES -->
+    <section id="manuales" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>Manuales de Ayuda</h2>
+          <p>Documentación clara y sin tecnicismos, disponible también dentro de la app.</p>
+        </div>
+        <div class="search-bar">
+          <input id="filtro-manuales" type="search" placeholder="Buscar en manuales (ej: turno, respaldo, LAN, licencia)..." aria-label="Buscar en manuales" />
+        </div>
+        <div id="lista-manuales" class="grid-3">
+          <article class="card manual-item" data-keywords="turno caja apertura cierre arqueo billetes">
+            <h3>Turno y Caja</h3>
+            <p>Cómo abrir el turno con fondo inicial, registrar entradas/salidas de efectivo y cuadrar billetes CUP.</p>
+          </article>
+          <article class="card manual-item" data-keywords="venta pos cobro efectivo transferencia descuento">
+            <h3>Ventas y Cobros</h3>
+            <p>Agregar productos, aplicar descuentos, registrar referencias de transferencia y anular o editar ventas.</p>
+          </article>
+          <article class="card manual-item" data-keywords="inventario fefo insumos recetas ficha costo">
+            <h3>Inventario y Recetas</h3>
+            <p>Control de existencias por local, recepción de lotes con caducidad (FEFO) y fichas de costo.</p>
+          </article>
+          <article class="card manual-item" data-keywords="respaldo cifrado usb restaurar mipventax">
+            <h3>Respaldo Cifrado</h3>
+            <p>Exportar copias <code>.mipventax</code> hacia USB y restaurarlas de forma segura ante cambio de equipo.</p>
+          </article>
+          <article class="card manual-item" data-keywords="sincronizacion lan qr wifi principal secundaria">
+            <h3>Sincronización LAN</h3>
+            <p>Vincular dispositivos Principal y Secundaria en la misma red Wi-Fi sin usar internet.</p>
+          </article>
+          <article class="card manual-item" data-keywords="licencia activacion offline gl renovacion">
+            <h3>Licencias Offline</h3>
+            <p>Cómo activar tu licencia GL v1, renovar sin perder días y verificar el estado del equipo.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- PRECIOS -->
+    <section id="precios" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Precios y Planes</h2>
+          <p>Sin suscripciones obligatorias en la nube. Paga por tu licencia offline.</p>
+        </div>
+        <div class="grid-3">
+          <article class="card pricing-card">
+            <h3>Prueba Gratuita</h3>
+            <p class="price">0 CUP <span>/ 14 días</span></p>
+            <ul class="meta-list">
+              <li>Todas las funciones habilitadas</li>
+              <li>1 dispositivo Principal</li>
+              <li>Respaldo cifrado incluido</li>
+            </ul>
+            <a href="#descargas" class="btn btn-outline btn-block">Probar gratis</a>
+          </article>
+          <article class="card pricing-card pricing-featured">
+            <span class="pill">Más popular</span>
+            <h3>Licencia Principal</h3>
+            <p class="price">Pago único / anual</p>
+            <ul class="meta-list">
+              <li>Activación 100 % offline (GL v1)</li>
+              <li>Multi-local e inventario FEFO</li>
+              <li>Soporte técnico prioritario</li>
+            </ul>
+            <a href="#soporte" class="btn btn-primary btn-block">Solicitar licencia</a>
+          </article>
+          <article class="card pricing-card">
+            <h3>Secundaria / Caja Extra</h3>
+            <p class="price">Por dispositivo</p>
+            <ul class="meta-list">
+              <li>Sincronización LAN en tiempo real</li>
+              <li>Permisos por rol de empleado</li>
+              <li>Sub-tokens revocables</li>
+            </ul>
+            <a href="#soporte" class="btn btn-outline btn-block">Añadir caja</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- SOPORTE Y FAQ -->
+    <section id="soporte" class="section section-alt">
+      <div class="container">
+        <div class="section-head">
+          <h2>Soporte y Preguntas Frecuentes</h2>
+          <p>¿Necesitas ayuda para instalar, migrar datos o activar tu licencia?</p>
+        </div>
+        <div class="grid-2">
+          <div class="faq-list">
+            <details open>
+              <summary>¿Necesito internet para usar MIPVentaX?</summary>
+              <p>No. Todas las ventas, turnos, inventarios, respaldos y licencias funcionan 100 % sin conexión.</p>
+            </details>
+            <details>
+              <summary>¿Puedo sincronizar Android, Windows e iOS juntos?</summary>
+              <p>Sí. Todos comparten el mismo núcleo en Rust y se sincronizan por Wi-Fi local (LAN).</p>
+            </details>
+            <details>
+              <summary>¿Qué pasa si cambio de teléfono o computadora?</summary>
+              <p>Exportas un respaldo cifrado <code>.mipventax</code> y lo importas en el nuevo equipo en segundos.</p>
+            </details>
+          </div>
+          <form id="form-soporte" class="card support-form">
+            <h3>Contactar a Soporte</h3>
+            <label>Nombre o negocio
+              <input type="text" required placeholder="Ej: Cafetería La Palma" />
+            </label>
+            <label>Plataforma
+              <select>
+                <option>Android</option>
+                <option>Desktop (Windows / Linux / macOS)</option>
+                <option>iOS</option>
+              </select>
+            </label>
+            <label>Mensaje
+              <textarea rows="3" required placeholder="Cuéntanos en qué podemos ayudarte..."></textarea>
+            </label>
+            <button type="submit" class="btn btn-primary">Enviar consulta</button>
+            <p id="soporte-feedback" class="feedback" aria-live="polite"></p>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <p><strong>MIPVentaX v0.1.0</strong> — Punto de Venta e Inventario Offline-First.</p>
+      <p>Cifrado SQLCipher AES-256 · Argon2id · Multiplataforma.</p>
+    </div>
+  </footer>
+
+  <div id="modal-video" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modal-video-titulo">
+    <div class="modal-content">
+      <div class="modal-head">
+        <h3 id="modal-video-titulo">Video demostrativo</h3>
+        <button id="cerrar-modal" class="btn btn-ghost" type="button" aria-label="Cerrar">✕</button>
+      </div>
+      <p id="modal-video-desc">Reproductor de demostración listo para enlazar tus archivos MP4/WebM locales o de YouTube.</p>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
