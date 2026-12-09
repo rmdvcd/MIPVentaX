@@ -1263,6 +1263,7 @@ public final class AppEstado: ObservableObject {
     @Published public var centroNotificaciones: [NotificacionCentroUi] = []
     @Published public var onboardingPaso: Int = 0
     @Published public var onboardingCompletado: Bool = false
+    @Published public var biometriaActiva: Bool = false
 
     public func comprobarActualizacion(manifiestoJson: String? = nil) async -> Bool {
         do {
@@ -1346,5 +1347,9 @@ public final class AppEstado: ObservableObject {
     public func reiniciarOnboarding() {
         onboardingPaso = 0
         onboardingCompletado = false
+    }
+
+    public func alternarBiometria(_ activa: Bool) {
+        biometriaActiva = activa
     }
 }

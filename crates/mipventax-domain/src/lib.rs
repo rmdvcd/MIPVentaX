@@ -8,6 +8,7 @@
 #![deny(clippy::float_arithmetic)]
 
 pub mod model;
+pub mod shalev_politicas;
 pub mod usecase;
 pub(crate) mod validacion;
 

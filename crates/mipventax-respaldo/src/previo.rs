@@ -54,6 +54,13 @@ impl RespaldoPrevio {
     }
 
     /// Restaura la base de datos en `ruta_bd` si la actualización falló (`BKP-08`, `SEC-09`).
+    /// Regla `SEC-09` (aprendizaje Shalev): el respaldo previo a actualizar se conserva
+    /// como punto de recuperación explícito y nunca debe auto-importarse sobre una base migrada.
+    #[must_use]
+    pub fn requiere_recuperacion_explicita(&self) -> bool {
+        true
+    }
+
     pub fn restaurar_si_fallo(
         &self,
         ruta_bd: &Path,

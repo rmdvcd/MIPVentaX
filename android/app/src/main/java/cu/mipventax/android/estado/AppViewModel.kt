@@ -956,6 +956,7 @@ class AppViewModel(
     val centroNotificaciones = MutableStateFlow<List<cu.mipventax.android.datos.NotificacionCentroUi>>(emptyList())
     val onboardingPaso = MutableStateFlow(0)
     val onboardingCompletado = MutableStateFlow(false)
+    val biometriaActiva = MutableStateFlow(false)
 
     fun comprobarActualizacion(manifiestoJson: String? = null) =
         lanzarConError("Error al comprobar actualización") {
@@ -1018,6 +1019,21 @@ class AppViewModel(
     fun reiniciarOnboarding() {
         onboardingPaso.value = 0
         onboardingCompletado.value = false
+    }
+
+    fun alternarBiometria(activa: Boolean) {
+        biometriaActiva.value = activa
+    }
+
+    fun avisoTurnoResumen(totalValidoCentavos: Long, secundariasConectadas: Int): String {
+        val pesos = totalValidoCentavos / 100
+        val centavos = kotlin.math.abs(totalValidoCentavos % 100)
+        val totalFmt = "$pesos.${centavos.toString().padStart(2, '0')} CUP"
+        return if (secundariasConectadas > 0) {
+            "Turno abierto · Total: $totalFmt · Secundarias: $secundariasConectadas"
+        } else {
+            "Turno abierto · Total: $totalFmt"
+        }
     }
 
     override fun close() {
