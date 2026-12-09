@@ -1260,6 +1260,9 @@ public final class AppEstado: ObservableObject {
     }
 
     @Published public var actualizacion = InfoActualizacionUi()
+    @Published public var centroNotificaciones: [NotificacionCentroUi] = []
+    @Published public var onboardingPaso: Int = 0
+    @Published public var onboardingCompletado: Bool = false
 
     public func comprobarActualizacion(manifiestoJson: String? = nil) async -> Bool {
         do {
@@ -1291,5 +1294,57 @@ public final class AppEstado: ObservableObject {
             publicarToast(nivel: .error, titulo: error.localizedDescription)
             return false
         }
+    }
+
+    public func registrarNotificacionCentro(
+        tipo: TipoNotificacionCentroUi,
+        titulo: String,
+        mensaje: String
+    ) {
+        let item = NotificacionCentroUi(
+            id: "notif-\(UUID().uuidString)",
+            tipo: tipo,
+            titulo: titulo,
+            mensaje: mensaje,
+            creadoEnMs: Int64(Date().timeIntervalSince1970 * 1000),
+            leida: false
+        )
+        centroNotificaciones = Array(([item] + centroNotificaciones).prefix(50))
+    }
+
+    public func marcarNotificacionLeida(id: String) {
+        centroNotificaciones = centroNotificaciones.map { notif in
+            var copy = notif
+            if copy.id == id {
+                copy.leida = true
+            }
+            return copy
+        }
+    }
+
+    public func limpiarNotificacionesCentro() {
+        centroNotificaciones = []
+    }
+
+    public func avanzarOnboarding(totalPasos: Int) {
+        if onboardingPaso + 1 < totalPasos {
+            onboardingPaso += 1
+        } else {
+            completarOnboarding()
+        }
+    }
+
+    public func completarOnboarding() {
+        onboardingCompletado = true
+        registrarNotificacionCentro(
+            tipo: .operacion,
+            titulo: "Onboarding completado",
+            mensaje: "Recorrido guiado por módulos finalizado."
+        )
+    }
+
+    public func reiniciarOnboarding() {
+        onboardingPaso = 0
+        onboardingCompletado = false
     }
 }

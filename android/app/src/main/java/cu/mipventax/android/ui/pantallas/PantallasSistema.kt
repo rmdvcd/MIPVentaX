@@ -513,7 +513,11 @@ fun PantallaAjustes(estado: EstadoAppUi, vm: AppViewModel, modifier: Modifier = 
 }
 
 @Composable
-fun PantallaAyuda(estado: EstadoAppUi, modifier: Modifier = Modifier) {
+fun PantallaAyuda(
+    estado: EstadoAppUi,
+    modifier: Modifier = Modifier,
+    vm: cu.mipventax.android.estado.AppViewModel? = null,
+) {
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -550,7 +554,69 @@ fun PantallaAyuda(estado: EstadoAppUi, modifier: Modifier = Modifier) {
                 "MIPVentaX v${it.version} · Motor SQLCipher (esquema v${it.versionEsquema})",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("ficha-tecnica-soporte"),
             )
+        }
+        if (vm != null) {
+            val pasosOnboarding = listOf(
+                "Ventas / POS" to "Selecciona productos y cobra en efectivo CUP o transferencia.",
+                "Turno y Caja" to "Abre el turno con fondo inicial y cierra con arqueo de billetes.",
+                "Inventario" to "Controla existencias por local, insumos, mermas y alertas.",
+                "Respaldo cifrado" to "Exporta copias cifradas con AEAD/Argon2id hacia USB.",
+                "Sincronización LAN" to "Conecta dispositivos secundarios al Principal sin internet.",
+            )
+            val paso by vm.onboardingPaso.collectAsState()
+            val completado by vm.onboardingCompletado.collectAsState()
+            val notificaciones by vm.centroNotificaciones.collectAsState()
+
+            Column(
+                modifier = Modifier.fillMaxWidth().testTag("onboarding-panel"),
+                verticalArrangement = Arrangement.spacedBy(MIPVentaXEspaciado.sm),
+            ) {
+                Text("Recorrido guiado por módulos", style = MaterialTheme.typography.titleMedium)
+                if (completado) {
+                    Text(
+                        "Recorrido completado",
+                        modifier = Modifier.testTag("onboarding-badge-completado"),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                } else {
+                    val (mod, det) = pasosOnboarding[paso.coerceIn(0, pasosOnboarding.lastIndex)]
+                    Text("$mod: $det", style = MaterialTheme.typography.bodyMedium)
+                    if (paso + 1 < pasosOnboarding.size) {
+                        androidx.compose.material3.Button(
+                            onClick = { vm.avanzarOnboarding(pasosOnboarding.size) },
+                            modifier = Modifier.testTag("btn-onboarding-siguiente"),
+                        ) {
+                            Text("Siguiente paso")
+                        }
+                    } else {
+                        androidx.compose.material3.Button(
+                            onClick = { vm.completarOnboarding() },
+                            modifier = Modifier.testTag("btn-onboarding-completar"),
+                        ) {
+                            Text("Completar recorrido")
+                        }
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier.fillMaxWidth().testTag("centro-notificaciones"),
+                verticalArrangement = Arrangement.spacedBy(MIPVentaXEspaciado.sm),
+            ) {
+                Text("Centro de notificaciones", style = MaterialTheme.typography.titleMedium)
+                if (notificaciones.isEmpty()) {
+                    Text(
+                        "Sin notificaciones recientes.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else {
+                    notificaciones.forEach { n ->
+                        Text("[${n.tipo}] ${n.titulo}: ${n.mensaje}")
+                    }
+                }
+            }
         }
     }
 }

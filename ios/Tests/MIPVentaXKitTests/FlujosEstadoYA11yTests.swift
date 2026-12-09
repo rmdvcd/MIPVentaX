@@ -330,7 +330,7 @@ final class FlujosEstadoYA11yTests: XCTestCase {
     @MainActor
     func testFas13ActualizacionRespaldoPrevioYBloqueoObligatorio() async {
         let repo = RepositorioNucleoFalso()
-        let estado = AppEstado(repo: repo)
+        let estado = AppEstado(puente: repo)
         let okComp = await estado.comprobarActualizacion(
             manifiestoJson: "{\"version\":\"9.9.0\",\"obligatoria\":true}"
         )
@@ -348,5 +348,24 @@ final class FlujosEstadoYA11yTests: XCTestCase {
         XCTAssertEqual(estado.actualizacion.estado, .alDia)
         XCTAssertEqual(estado.actualizacion.versionActual, "9.9.0")
         XCTAssertFalse(estado.actualizacion.obligatoria)
+    }
+
+    @MainActor
+    func testFas14OnboardingAyudaYNotificaciones() {
+        let repo = RepositorioNucleoFalso()
+        let estado = AppEstado(puente: repo)
+        XCTAssertFalse(estado.onboardingCompletado)
+        for _ in 0..<4 {
+            estado.avanzarOnboarding(totalPasos: 5)
+        }
+        estado.avanzarOnboarding(totalPasos: 5)
+        XCTAssertTrue(estado.onboardingCompletado)
+        XCTAssertFalse(estado.centroNotificaciones.isEmpty)
+        if let primera = estado.centroNotificaciones.first {
+            estado.marcarNotificacionLeida(id: primera.id)
+            XCTAssertTrue(estado.centroNotificaciones.first?.leida ?? false)
+        }
+        estado.limpiarNotificacionesCentro()
+        XCTAssertTrue(estado.centroNotificaciones.isEmpty)
     }
 }

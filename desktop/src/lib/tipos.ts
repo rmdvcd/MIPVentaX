@@ -531,3 +531,15 @@ export interface InfoActualizacionDto {
   respaldo_previo_ruta: string | null;
   requiere_reinicio: boolean;
 }
+
+export type TipoNotificacionCentro = 'sync' | 'turno' | 'operacion';
+
+export interface NotificacionCentro {
+  id: string;
+  tipo: TipoNotificacionCentro;
+  titulo: string;
+  mensaje: string;
+  creado_en_ms: number;
+  leida: boolean;
+}
+

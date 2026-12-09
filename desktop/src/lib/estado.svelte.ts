@@ -485,6 +485,10 @@ class AlmacenApp {
     requiere_reinicio: false,
   });
 
+  centroNotificaciones = $state<import('./tipos').NotificacionCentro[]>([]);
+  onboardingPaso = $state<number>(0);
+  onboardingCompletado = $state<boolean>(false);
+
   async comprobarActualizacion(manifiestoJson?: string | null): Promise<void> {
     try {
       this.actualizacion = await api.comprobarActualizacion(manifiestoJson);
@@ -514,6 +518,54 @@ class AlmacenApp {
     } catch (e) {
       this.notificarError(e);
     }
+  }
+
+  registrarNotificacionCentro(
+    tipo: import('./tipos').TipoNotificacionCentro,
+    titulo: string,
+    mensaje: string,
+  ): void {
+    const item: import('./tipos').NotificacionCentro = {
+      id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      tipo,
+      titulo,
+      mensaje,
+      creado_en_ms: Date.now(),
+      leida: false,
+    };
+    this.centroNotificaciones = [item, ...this.centroNotificaciones].slice(0, 50);
+  }
+
+  marcarNotificacionLeida(id: string): void {
+    this.centroNotificaciones = this.centroNotificaciones.map((n) =>
+      n.id === id ? { ...n, leida: true } : n,
+    );
+  }
+
+  limpiarNotificacionesCentro(): void {
+    this.centroNotificaciones = [];
+  }
+
+  avanzarOnboarding(totalPasos: number): void {
+    if (this.onboardingPaso + 1 < totalPasos) {
+      this.onboardingPaso += 1;
+    } else {
+      this.completarOnboarding();
+    }
+  }
+
+  completarOnboarding(): void {
+    this.onboardingCompletado = true;
+    this.registrarNotificacionCentro(
+      'operacion',
+      'Onboarding completado',
+      'Recorrido guiado por módulos finalizado.',
+    );
+  }
+
+  reiniciarOnboarding(): void {
+    this.onboardingPaso = 0;
+    this.onboardingCompletado = false;
   }
 }
 

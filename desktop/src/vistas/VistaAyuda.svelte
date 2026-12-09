@@ -1,6 +1,30 @@
 <script lang="ts">
-  // MOD-13 / UI-13 — Ayuda local offline, atajos de teclado y guía de códigos MVX-*.
+  // MOD-13 / MOD-15 / MOD-17 / MOD-18 / UI-08 / UI-09 — Ayuda local offline, onboarding, ficha técnica y centro de notificaciones.
   import { t } from '@/lib/i18n';
+  import { app } from '@/lib/estado.svelte';
+
+  const PASOS_ONBOARDING = [
+    {
+      modulo: 'Ventas / POS',
+      detalle: 'Selecciona productos, aplica descuentos o impuestos y cobra en efectivo CUP o transferencia.',
+    },
+    {
+      modulo: 'Turno y Caja',
+      detalle: 'Abre el turno con fondo inicial, registra movimientos de caja y cierra con arqueo de billetes.',
+    },
+    {
+      modulo: 'Inventario',
+      detalle: 'Controla existencias por local, insumos, mermas y alertas de stock bajo.',
+    },
+    {
+      modulo: 'Respaldo cifrado',
+      detalle: 'Exporta copias cifradas con AEAD/Argon2id hacia USB o almacenamiento local.',
+    },
+    {
+      modulo: 'Sincronización LAN',
+      detalle: 'Conecta dispositivos secundarios al Principal sin internet mediante mDNS/QR y resuelve conflictos.',
+    },
+  ];
 </script>
 
 <section class="mvx-stack" data-testid="vista-ayuda">
@@ -101,6 +125,99 @@
       </table>
     </div>
   </article>
+  <article class="mvx-card mvx-stack-sm" data-testid="onboarding-panel">
+    <div class="mvx-row-between">
+      <div>
+        <h2 class="mvx-h3">{t('onboarding_titulo')}</h2>
+        <p class="mvx-sub">{t('onboarding_subtitulo')}</p>
+      </div>
+      {#if app.onboardingCompletado}
+        <span class="mvx-badge mvx-badge-exito" data-testid="onboarding-badge-completado">
+          {t('onboarding_completado')}
+        </span>
+      {:else}
+        <span class="mvx-badge mvx-badge-info">
+          Paso {app.onboardingPaso + 1} / {PASOS_ONBOARDING.length}
+        </span>
+      {/if}
+    </div>
+    <p>
+      <strong>{PASOS_ONBOARDING[app.onboardingPaso].modulo}:</strong>
+      {PASOS_ONBOARDING[app.onboardingPaso].detalle}
+    </p>
+    <div class="mvx-row">
+      {#if !app.onboardingCompletado}
+        {#if app.onboardingPaso + 1 < PASOS_ONBOARDING.length}
+          <button
+            class="mvx-btn mvx-btn-primario"
+            data-testid="btn-onboarding-siguiente"
+            onclick={() => app.avanzarOnboarding(PASOS_ONBOARDING.length)}
+          >
+            {t('onboarding_btn_siguiente')}
+          </button>
+        {:else}
+          <button
+            class="mvx-btn mvx-btn-primario"
+            data-testid="btn-onboarding-completar"
+            onclick={() => app.completarOnboarding()}
+          >
+            {t('onboarding_btn_completar')}
+          </button>
+        {/if}
+      {:else}
+        <button
+          class="mvx-btn mvx-btn-secundario"
+          data-testid="btn-onboarding-reiniciar"
+          onclick={() => app.reiniciarOnboarding()}
+        >
+          {t('onboarding_btn_iniciar')}
+        </button>
+      {/if}
+    </div>
+  </article>
+
+  <div class="mvx-grid-2">
+    <article class="mvx-card mvx-stack-sm" data-testid="ficha-tecnica-soporte">
+      <h2 class="mvx-h3">{t('ayuda_ficha_tecnica')}</h2>
+      <p class="mvx-sub">Versión: v{app.actualizacion.version_actual}</p>
+      <p class="mvx-sub">Licencia: {app.licencia?.estado ?? '—'}</p>
+      <p class="mvx-sub">Modo: Offline-first · SQLCipher + Argon2id</p>
+    </article>
+
+    <article class="mvx-card mvx-stack-sm" data-testid="centro-notificaciones">
+      <div class="mvx-row-between">
+        <h2 class="mvx-h3">{t('notificaciones_titulo')}</h2>
+        {#if app.centroNotificaciones.length > 0}
+          <button
+            class="mvx-btn mvx-btn-secundario"
+            data-testid="btn-limpiar-notificaciones"
+            onclick={() => app.limpiarNotificacionesCentro()}
+          >
+            {t('notificaciones_limpiar')}
+          </button>
+        {/if}
+      </div>
+      {#if app.centroNotificaciones.length === 0}
+        <p class="mvx-sub">{t('notificaciones_vacio')}</p>
+      {:else}
+        <ul class="guia-lista">
+          {#each app.centroNotificaciones as notif (notif.id)}
+            <li>
+              <strong>[{notif.tipo}] {notif.titulo}:</strong> {notif.mensaje}
+              {#if !notif.leida}
+                <button
+                  class="mvx-btn mvx-btn-secundario"
+                  onclick={() => app.marcarNotificacionLeida(notif.id)}
+                >
+                  {t('notificaciones_marcar_leida')}
+                </button>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </article>
+  </div>
 </section>
 
 <style>

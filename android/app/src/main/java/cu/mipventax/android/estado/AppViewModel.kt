@@ -953,6 +953,9 @@ class AppViewModel(
     }
 
     val actualizacion = MutableStateFlow(InfoActualizacionUi())
+    val centroNotificaciones = MutableStateFlow<List<cu.mipventax.android.datos.NotificacionCentroUi>>(emptyList())
+    val onboardingPaso = MutableStateFlow(0)
+    val onboardingCompletado = MutableStateFlow(false)
 
     fun comprobarActualizacion(manifiestoJson: String? = null) =
         lanzarConError("Error al comprobar actualización") {
@@ -968,6 +971,54 @@ class AppViewModel(
         lanzarConError("Error al reiniciar tras actualizar") {
             actualizacion.value = puente.reiniciarTrasActualizar()
         }
+
+    fun registrarNotificacionCentro(
+        tipo: cu.mipventax.android.datos.TipoNotificacionCentroUi,
+        titulo: String,
+        mensaje: String,
+    ) {
+        val item = cu.mipventax.android.datos.NotificacionCentroUi(
+            id = "notif-${System.currentTimeMillis()}-${centroNotificaciones.value.size}",
+            tipo = tipo,
+            titulo = titulo,
+            mensaje = mensaje,
+            creadoEnMs = System.currentTimeMillis(),
+            leida = false,
+        )
+        centroNotificaciones.value = (listOf(item) + centroNotificaciones.value).take(50)
+    }
+
+    fun marcarNotificacionLeida(id: String) {
+        centroNotificaciones.value = centroNotificaciones.value.map {
+            if (it.id == id) it.copy(leida = true) else it
+        }
+    }
+
+    fun limpiarNotificacionesCentro() {
+        centroNotificaciones.value = emptyList()
+    }
+
+    fun avanzarOnboarding(totalPasos: Int) {
+        if (onboardingPaso.value + 1 < totalPasos) {
+            onboardingPaso.value += 1
+        } else {
+            completarOnboarding()
+        }
+    }
+
+    fun completarOnboarding() {
+        onboardingCompletado.value = true
+        registrarNotificacionCentro(
+            cu.mipventax.android.datos.TipoNotificacionCentroUi.OPERACION,
+            "Onboarding completado",
+            "Recorrido guiado por módulos finalizado.",
+        )
+    }
+
+    fun reiniciarOnboarding() {
+        onboardingPaso.value = 0
+        onboardingCompletado.value = false
+    }
 
     override fun close() {
         scope.cancel()

@@ -208,6 +208,17 @@
     "actualizacion_btn_comprobar": "Comprobar actualizaciones",
     "actualizacion_btn_descargar": "Descargar e instalar",
     "actualizacion_btn_reiniciar": "Reiniciar para aplicar",
-    "actualizacion_listo_reiniciar": "Actualización lista. Reinicia para completar."
+    "actualizacion_listo_reiniciar": "Actualización lista. Reinicia para completar.",
+    "onboarding_titulo": "Recorrido guiado por módulos",
+    "onboarding_subtitulo": "Aprende a operar MIPVentaX paso a paso sin conexión.",
+    "onboarding_btn_iniciar": "Iniciar recorrido",
+    "onboarding_btn_siguiente": "Siguiente paso",
+    "onboarding_btn_completar": "Completar recorrido",
+    "onboarding_completado": "Recorrido completado",
+    "notificaciones_titulo": "Centro de notificaciones",
+    "notificaciones_vacio": "Sin notificaciones recientes de turno, sincronización u operaciones.",
+    "notificaciones_marcar_leida": "Marcar leída",
+    "notificaciones_limpiar": "Limpiar todas",
+    "ayuda_ficha_tecnica": "Ficha técnica y soporte"
   }
 }

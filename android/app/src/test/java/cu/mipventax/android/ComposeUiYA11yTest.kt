@@ -385,4 +385,25 @@ class ComposeUiYA11yTest {
         }
         assertEquals("9.9.0", vm.actualizacion.value.versionActual)
     }
+
+    @Test
+    fun fas_14_onboarding_ayuda_y_notificaciones() {
+        val repo = RepositorioNucleoFalso()
+        val vm = AppViewModel(repo)
+        compose.setContent {
+            cu.mipventax.android.ui.pantallas.PantallaAyuda(
+                estado = vm.estado.value,
+                vm = vm,
+            )
+        }
+        compose.onNodeWithTag("onboarding-panel").assertIsDisplayed()
+        compose.onNodeWithTag("centro-notificaciones").assertIsDisplayed()
+        repeat(4) {
+            compose.onNodeWithTag("btn-onboarding-siguiente").performClick()
+        }
+        compose.onNodeWithTag("btn-onboarding-completar").performClick()
+        compose.onNodeWithTag("onboarding-badge-completado").assertIsDisplayed()
+        assertTrue(vm.onboardingCompletado.value)
+        assertTrue(vm.centroNotificaciones.value.isNotEmpty())
+    }
 }
