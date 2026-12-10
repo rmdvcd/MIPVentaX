@@ -3,7 +3,7 @@
 > **Propósito:** este documento está redactado para que un agente de IA (por ejemplo Claude Code, Codex, Cursor, Windsurf, Cline, GitHub Copilot o similar) ejecutándose en tu computadora instale las dependencias necesarias, verifique todo el repositorio `MIPVentaX` paso a paso, lance y revise las pruebas de **iOS** en **GitHub Actions (`macos-latest`)**, y devuelva un informe estructurado de resultados.
 >
 > **Fecha de actualización:** 2026-12-06 · **Versión del producto (`VERSION`):** `0.1.0` · **Rust fijado (`rust-toolchain.toml`):** `1.100.1`
-> **Fases completadas:** `FAS-01` (cimientos), `FAS-02` (persistencia `SQLCipher`), `FAS-03` (licencia *solo verificación*), `FAS-04` (respaldo `.mipventax`), `FAS-05` (multi-local), `FAS-06` (fachada única `mipventax-ffi` UniFFI + `mipventax-tauri` + `mipventax-cli`), `FAS-07` (Desktop MVP Tauri 2 + Svelte 5), `FAS-08` (Android MVP Kotlin / Jetpack Compose + NDK 3-ABI + APK/AAB release), **`FAS-09` (iOS MVP SwiftUI + `MIPVentaXFFI.xcframework` + XCTest UI/a11y + SwiftLint)**.
+> **Fases completadas:** **`FAS-01` a `FAS-15`** completas (cimientos, `SQLCipher`, licencia `GL v1`, respaldo `.mipventax`, multi-local, `mipventax-ffi`/`tauri`/`cli`, Desktop Svelte 5, Android Compose, iOS SwiftUI, reportes, sync LAN, cierre remoto, actualización `SEC-09`, onboarding/ayuda/notificaciones, endurecimiento) + módulos reutilizados de **Shalev** + sitio web en `website/`.
 
 ---
 
@@ -151,6 +151,7 @@ Instalar **solo cuando se vayan a probar** dichas fases:
 python3 tools/generar_i18n.py --verificar
 python3 tools/generar_tokens.py --verificar
 python3 tools/verificar_arquitectura.py
+python3 tools/auditar_fas15.py
 python3 -m unittest discover -s tools -p 'test_*.py' -v
 ```
 **Criterio de éxito:** 0 errores, `WCAG AA verificado` y `Ran 5 tests ... OK`.
@@ -374,7 +375,7 @@ Al concluir, la IA entregará una tabla exacta como esta:
 
 ---
 
-### 6. Ejecución de Seed y Capturas de todas las apps (variantes y ventanas)
+## 8. Ejecución de Seed y Capturas de todas las apps (variantes y ventanas)
 1. **Seed de datos y fotos demo:**
    ```bash
    python3 tools/seed_demo/verificar_fotos_seed.py
@@ -389,5 +390,5 @@ Al concluir, la IA entregará una tabla exacta como esta:
    ```bash
    adb exec-out screencap -p > capturas/android_<ventana>_<variante>.png
    ```
-4. **Capturas iOS / macOS (Xcode Simulator):**
+4. **Capturas iOS / macOS (solo en macOS con Xcode Simulator; omitir en Windows/Linux):**
    Capturar las 5 secciones principales y variantes mediante `xcrun simctl io booted screenshot capturas/ios_<ventana>_<variante>.png`.
