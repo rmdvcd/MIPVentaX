@@ -25,6 +25,19 @@
       detalle: 'Conecta dispositivos secundarios al Principal sin internet mediante mDNS/QR y resuelve conflictos.',
     },
   ];
+
+  // UI-09: etiqueta corta del estado de licencia (el DTO es una unión etiquetada).
+  const etiquetaLicencia = $derived.by<string>(() => {
+    const lic = app.licencia;
+    if (!lic) return '—';
+    if ('Trial' in lic) return `Prueba · ${lic.Trial.dias_restantes} d`;
+    if ('TrialExpired' in lic) return 'Prueba vencida';
+    if ('Active' in lic) return `Activa · ${lic.Active.tipo}`;
+    if ('Perpetual' in lic) return 'Perpetua';
+    if ('Expired' in lic) return 'Vencida';
+    if ('Rejected' in lic) return 'Rechazada';
+    return 'Sin licencia';
+  });
 </script>
 
 <section class="mvx-stack" data-testid="vista-ayuda">
@@ -180,7 +193,7 @@
     <article class="mvx-card mvx-stack-sm" data-testid="ficha-tecnica-soporte">
       <h2 class="mvx-h3">{t('ayuda_ficha_tecnica')}</h2>
       <p class="mvx-sub">Versión: v{app.actualizacion.version_actual}</p>
-      <p class="mvx-sub">Licencia: {app.licencia?.estado ?? '—'}</p>
+      <p class="mvx-sub">Licencia: {etiquetaLicencia}</p>
       <p class="mvx-sub">Modo: Offline-first · SQLCipher + Argon2id</p>
     </article>
 
