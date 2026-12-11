@@ -392,3 +392,40 @@ Al concluir, la IA entregará una tabla exacta como esta:
    ```
 4. **Capturas iOS / macOS (solo en macOS con Xcode Simulator; omitir en Windows/Linux):**
    Capturar las 5 secciones principales y variantes mediante `xcrun simctl io booted screenshot capturas/ios_<ventana>_<variante>.png`.
+
+---
+
+## 9. Resultados de la ejecución local - 2026-12-11
+
+- **SO / Arquitectura:** Windows 11 x64 (PowerShell 7)
+- **Rama / Commit:** `main` @ `2f6d356` (con correcciones locales sin commitear en `Charts.kt` y `PantallasSistema.kt`)
+- **Rust / Python / Node:** `1.100.1` / `3.14.10` / `26.12.1`
+- **Alcance:** Desktop + Web + Android. **iOS excluido por indicación del dueño** (se valida solo en CI `macos-latest`).
+
+| Paso | Comando | Estado | Detalle / Métrica |
+|---|---|---|---|
+| i18n + tokens + WCAG AA | `generar_i18n.py --verificar` / `generar_tokens.py --verificar` | PASS | Sin diferencias; tokens cumplen AA |
+| Arquitectura + unittest | `verificar_arquitectura.py` + `unittest` | PASS | 5 tests OK |
+| Formato | `cargo fmt --all -- --check` | PASS | exit 0 |
+| Clippy estricto | `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | exit 0 |
+| Tests workspace | `cargo test --workspace --locked` | PASS | Todos los tests OK |
+| Licencia en release (`LIC-16`) | `cargo test --release -p mipventax-licencia --locked` | PASS | 7 tests OK |
+| Proptest 106 | `propiedades_dinero --ignored` | PASS | 1 test OK (3.27 s) |
+| Cobertura `domain` | `cargo llvm-cov -p mipventax-domain` | PASS | 90.51 % de líneas |
+| Auditoría `cargo-deny` | `cargo deny --locked check` | PASS | advisories/bans/licenses/sources OK |
+| Desktop: build y calidad | `npm ci`, `npm run check`, `npm run typecheck`, `npm run build` | PASS | 0 errores / 0 warnings |
+| Desktop: E2E Playwright | `npm run test:e2e` | PASS | 10/10 pruebas |
+| Desktop: empaquetado | `npx @tauri-apps/cli build` | PASS | `mipventax-desktop.exe`, MSI 5.36 MiB, NSIS 3.92 MiB |
+| Desktop: instalación y arranque | MSI + `mipventax-desktop.exe` | PASS | Instalado en `%LOCALAPPDATA%\MIPVentaX`; ventana "MIPVentaX - Punto de venta e inventario" activa |
+| Web: servidor y UI | `python -m http.server` + Playwright | PASS | Título correcto, tema claro/oscuro, filtro de manuales, modal de video y formulario de soporte; 0 errores de consola; 0 peticiones externas |
+| Android: FFI 3 ABIs | `tools/construir_android_jnilibs.sh ... release` | PASS | `libmipventax_ffi.so` para `arm64-v8a`, `armeabi-v7a`, `x86_64` con OpenSSL 3.5.10 estático real |
+| Android: lint + tests + APK | `gradle -p android ktlintCheck testDebugUnitTest assembleDebug` | PASS | ktlint OK, tests JVM OK, `app-debug.apk` generado |
+| Android: instalación y arranque | `adb install -r` en `4bc9f8f3` (23021RAAEG) | PASS | Onboarding de 3 pasos, creación de local "Bodega test" y pantalla Inicio con KPI y gráficos; sin crash |
+| iOS | — | OMITIDO | Excluido por indicación del dueño (solo CI `macos-latest`) |
+| Seed de fotos demo | `tools/seed_demo/verificar_fotos_seed.py` | OMITIDO | Script heredado de Shalev con rutas inexistentes en este repositorio (`Android/data/.../Sembrador.kt`) |
+
+### Correcciones necesarias para dejar Android operativo
+
+1. **`Charts.kt`:** se eliminaron las importaciones al paquete externo `cu.shalev.designsystem` (no existe en el repositorio) y se completaron los tokens internos (`ShalevSize`, `ShalevMotion`, `ShalevTextos`, `ShalevSecondaryText`).
+2. **`PantallasSistema.kt`:** se añadió `import androidx.compose.runtime.collectAsState` (faltaba y rompía la compilación de onboarding/notificaciones).
+3. **OpenSSL para Android:** `C:\ossl-mvx-android` contenía una copia renombrada de `libcrypto.lib` de Windows, por lo que `libmipventax_ffi.so` quedaba con `RAND_bytes` sin resolver y la app crasheaba al iniciar. Se compiló OpenSSL 3.5.10 estático real para las 3 ABIs y se regeneraron las `jniLibs`. **No se modificó ningún archivo de configuración del repositorio por este motivo.**

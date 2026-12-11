@@ -2,6 +2,10 @@ package cu.mipventax.android.ui.componentes
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.background
@@ -48,13 +52,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import cu.shalev.designsystem.theme.ShalevTheme
-import cu.shalev.designsystem.token.ShalevMotion
-import cu.shalev.designsystem.token.ShalevSize
-import cu.shalev.designsystem.token.ShalevSpacing
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 
@@ -415,6 +416,8 @@ private fun EjeX(labels: List<String>, modifier: Modifier = Modifier) {
     }
 }
 
+// ARQ-10: tokens internos de los gráficos. Se mantienen locales para no depender de
+// módulos de diseño externos al repositorio; los valores siguen la escala de shared/design/tokens.json.
 private object ShalevSpacing {
     val xs = 4.dp
     val sm = 8.dp
@@ -428,15 +431,50 @@ private object ShalevSize {
     val iconSm = 16.dp
     val iconMd = 20.dp
     val chartHeight = 180.dp
-    val donutSize = 140.dp
+    val chartBarMax = 48.dp
+    val strokeRegular = 2.dp
+    val strokeHairline = 1.dp
+    val donut = 140.dp
+    val donutStroke = 18.dp
+    val legendDot = 10.dp
 }
 
 private object ShalevMotion {
-    const val durationMedium = 300
-    const val durationLong = 500
+    const val SHORT = 220
+
+    fun <T> muelle(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+
+    fun <T> tween(durationMillis: Int): FiniteAnimationSpec<T> =
+        androidx.compose.animation.core.tween(durationMillis = durationMillis)
 }
 
+private data class ShalevColores(val chart: List<Color>)
+
 private object ShalevTheme {
-    val colors: androidx.compose.material3.ColorScheme
-        @Composable get() = MaterialTheme.colorScheme
+    val colors: ShalevColores
+        @Composable get() = ShalevColores(
+            chart = listOf(
+                MaterialTheme.colorScheme.primary,
+                MaterialTheme.colorScheme.tertiary,
+                MaterialTheme.colorScheme.secondary,
+                MaterialTheme.colorScheme.error,
+            ),
+        )
+}
+
+private object ShalevTextos {
+    val dato: TextStyle
+        @Composable get() = MaterialTheme.typography.labelMedium
+}
+
+@Composable
+private fun ShalevSecondaryText(texto: String, maxLines: Int = Int.MAX_VALUE) {
+    Text(
+        texto,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
