@@ -61,6 +61,7 @@ impl RespaldoPrevio {
         true
     }
 
+    /// Restaura el respaldo previo sobre `ruta_bd` cuando la actualización falló (`BKP-08`, `SEC-09`).
     pub fn restaurar_si_fallo(
         &self,
         ruta_bd: &Path,

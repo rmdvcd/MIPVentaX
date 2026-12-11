@@ -130,6 +130,8 @@ fn aplicar_permisos_privados(archivo: &fs::File) -> AppResult<()> {
 }
 
 #[cfg(not(unix))]
+// ARQ-08: la firma se comparte con Unix; en Windows no hay permisos POSIX que aplicar.
+#[allow(clippy::unnecessary_wraps)]
 fn aplicar_permisos_privados(_archivo: &fs::File) -> AppResult<()> {
     Ok(())
 }
