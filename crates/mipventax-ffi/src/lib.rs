@@ -30,4 +30,9 @@ pub use nucleo::{
     MIPVentaXCore,
 };
 
+pub use mipventax_domain::shalev_politicas::{
+    formatear_importe_cup, formatear_tarjeta_enmascarada, formatear_telefono,
+    sanitizar_nombre_archivo,
+};
+
 uniffi::setup_scaffolding!();
