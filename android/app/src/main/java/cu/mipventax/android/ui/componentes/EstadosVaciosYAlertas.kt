@@ -78,3 +78,15 @@ fun BannerAlertaShalev(
         }
     }
 }
+
+/**
+ * Aviso persistente en vivo del turno abierto (`avisoTurnoResumen`).
+ */
+@Composable
+fun NotificacionTurnoBanner(resumen: String, modifier: Modifier = Modifier) {
+    BannerAlertaShalev(
+        titulo = "Turno activo",
+        mensaje = resumen,
+        modifier = modifier,
+    )
+}
