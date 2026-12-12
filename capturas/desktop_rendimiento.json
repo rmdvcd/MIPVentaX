@@ -1,0 +1,13 @@
+﻿{
+    "arranque_ms":  "573;528;510",
+    "arranque_promedio_ms":  537,
+    "memoria_app_mb":  31.2,
+    "memoria_total_mb":  147.5,
+    "memoria_privada_mb":  6.6,
+    "cpu_idle_pct":  1.2,
+    "latencia_promedio_ms":  330,
+    "latencia_max_ms":  4034,
+    "latencia_min_ms":  66,
+    "velo_ok":  false,
+    "velo_ms":  4073
+}

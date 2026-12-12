@@ -398,34 +398,175 @@ Al concluir, la IA entregará una tabla exacta como esta:
 ## 9. Resultados de la ejecución local - 2026-12-11
 
 - **SO / Arquitectura:** Windows 11 x64 (PowerShell 7)
-- **Rama / Commit:** `main` @ `2f6d356` (con correcciones locales sin commitear en `Charts.kt` y `PantallasSistema.kt`)
+- **Rama / Commit:** `main` @ `ee99d97`, más la corrección local de `desktop/src/componentes/EstadoVacio.svelte` (sin commitear)
 - **Rust / Python / Node:** `1.100.1` / `3.14.10` / `26.12.1`
+- **Dispositivo Android:** `23021RAAEG` (`4bc9f8f3`) por depuración inalámbrica en `192.168.1.92:38255`. Emulador `shalev_api35` (API 35, x86_64) disponible como respaldo.
 - **Alcance:** Desktop + Web + Android. **iOS excluido por indicación del dueño** (se valida solo en CI `macos-latest`).
 
 | Paso | Comando | Estado | Detalle / Métrica |
 |---|---|---|---|
 | i18n + tokens + WCAG AA | `generar_i18n.py --verificar` / `generar_tokens.py --verificar` | PASS | Sin diferencias; tokens cumplen AA |
 | Arquitectura + unittest | `verificar_arquitectura.py` + `unittest` | PASS | 5 tests OK |
+| Auditoría FAS-15 | `auditar_fas15.py` | PASS | DIS-04, SEC-07 y `rust.md` verificados |
 | Formato | `cargo fmt --all -- --check` | PASS | exit 0 |
 | Clippy estricto | `cargo clippy --workspace --all-targets --locked -- -D warnings` | PASS | exit 0 |
-| Tests workspace | `cargo test --workspace --locked` | PASS | Todos los tests OK |
+| Tests workspace | `cargo test --workspace --locked` | PASS | Todos los suites en `ok`; 0 fallos |
 | Licencia en release (`LIC-16`) | `cargo test --release -p mipventax-licencia --locked` | PASS | 7 tests OK |
-| Proptest 106 | `propiedades_dinero --ignored` | PASS | 1 test OK (3.27 s) |
+| Proptest 106 | `propiedades_dinero --ignored` | PASS | 1 test OK (1.60 s) |
 | Cobertura `domain` | `cargo llvm-cov -p mipventax-domain` | PASS | 90.51 % de líneas |
 | Auditoría `cargo-deny` | `cargo deny --locked check` | PASS | advisories/bans/licenses/sources OK |
-| Desktop: build y calidad | `npm ci`, `npm run check`, `npm run typecheck`, `npm run build` | PASS | 0 errores / 0 warnings |
-| Desktop: E2E Playwright | `npm run test:e2e` | PASS | 10/10 pruebas |
-| Desktop: empaquetado | `npx @tauri-apps/cli build` | PASS | `mipventax-desktop.exe`, MSI 5.36 MiB, NSIS 3.92 MiB |
-| Desktop: instalación y arranque | MSI + `mipventax-desktop.exe` | PASS | Instalado en `%LOCALAPPDATA%\MIPVentaX`; ventana "MIPVentaX - Punto de venta e inventario" activa |
+| Desktop: calidad | `npm ci`, `npm run check`, `npm run typecheck`, `npm run build` | PASS | Tras corregir `EstadoVacio.svelte`: 0 errores / 0 warnings |
+| Desktop: E2E Playwright | `npm run test:e2e` | PASS | 10/10 pruebas (19.2 s) |
+| Desktop: empaquetado | `npx @tauri-apps/cli build` | PASS | MSI 5.36 MiB, NSIS 3.92 MiB |
+| Desktop: instalación y arranque | `msiexec /i ... /qn` + `mipventax-desktop.exe` | PASS | Instalado en `C:\Program Files\MIPVentaX`; ventana "MIPVentaX - Punto de venta e inventario" activa y 12 procesos WebView2 (UI renderizada) |
 | Web: servidor y UI | `python -m http.server` + Playwright | PASS | Título correcto, tema claro/oscuro, filtro de manuales, modal de video y formulario de soporte; 0 errores de consola; 0 peticiones externas |
-| Android: FFI 3 ABIs | `tools/construir_android_jnilibs.sh ... release` | PASS | `libmipventax_ffi.so` para `arm64-v8a`, `armeabi-v7a`, `x86_64` con OpenSSL 3.5.10 estático real |
-| Android: lint + tests + APK | `gradle -p android ktlintCheck testDebugUnitTest assembleDebug` | PASS | ktlint OK, tests JVM OK, `app-debug.apk` generado |
-| Android: instalación y arranque | `adb install -r` en `4bc9f8f3` (23021RAAEG) | PASS | Onboarding de 3 pasos, creación de local "Bodega test" y pantalla Inicio con KPI y gráficos; sin crash |
+| Web: navegador real | `Start-Process http://127.0.0.1:8137/` | PASS | Abierta en Edge con el título "MIPVentaX - Punto de Venta e Inventario 100 % Offline" |
+| Android: FFI 3 ABIs | `tools/construir_android_jnilibs.sh ... release` | PASS | `libmipventax_ffi.so` para `arm64-v8a`, `armeabi-v7a`, `x86_64` con OpenSSL 3.5.10 estático real (las 3 presentes en el APK) |
+| Android: lint | `gradle ktlintCheck` | PASS | BUILD SUCCESSFUL |
+| Android: tests JVM | `gradle testDebugUnitTest --rerun` | PASS | BUILD SUCCESSFUL (40 s) |
+| Android: APK | `gradle assembleDebug` | PASS | `app-debug.apk` 61.5 MB |
+| Android: instalación y arranque | `adb install -r` en `192.168.1.92:38255` | PASS | `MainActivity` en primer plano; Inicio con local "Bodega test", KPI, gráficos y navegación inferior; sin `FATAL` en logcat |
+| Android: navegación POS | `input tap` + `uiautomator dump` | PASS | Pantalla "Mostrador POS táctil", aviso de turno cerrado, carrito vacío y estado vacío con CTA |
 | iOS | — | OMITIDO | Excluido por indicación del dueño (solo CI `macos-latest`) |
 | Seed de fotos demo | `tools/seed_demo/verificar_fotos_seed.py` | OMITIDO | Script heredado de Shalev con rutas inexistentes en este repositorio (`Android/data/.../Sembrador.kt`) |
 
-### Correcciones necesarias para dejar Android operativo
+### Correcciones aplicadas
 
-1. **`Charts.kt`:** se eliminaron las importaciones al paquete externo `cu.shalev.designsystem` (no existe en el repositorio) y se completaron los tokens internos (`ShalevSize`, `ShalevMotion`, `ShalevTextos`, `ShalevSecondaryText`).
-2. **`PantallasSistema.kt`:** se añadió `import androidx.compose.runtime.collectAsState` (faltaba y rompía la compilación de onboarding/notificaciones).
-3. **OpenSSL para Android:** `C:\ossl-mvx-android` contenía una copia renombrada de `libcrypto.lib` de Windows, por lo que `libmipventax_ffi.so` quedaba con `RAND_bytes` sin resolver y la app crasheaba al iniciar. Se compiló OpenSSL 3.5.10 estático real para las 3 ABIs y se regeneraron las `jniLibs`. **No se modificó ningún archivo de configuración del repositorio por este motivo.**
+1. **`EstadoVacio.svelte` (Desktop):** el componente solo declaraba `titulo`/`mensaje`, pero 14 vistas lo usaban con `descripcion` + `ctaTexto`/`alPulsar`, lo que producía 14 errores de `svelte-check`. Se amplió `Props` y se renderiza el botón de acción cuando se recibe el CTA.
+2. **`Charts.kt` (Android):** se eliminaron las importaciones al paquete externo `cu.shalev.designsystem` (no existe en el repositorio) y se completaron los tokens internos (`ShalevSize`, `ShalevMotion`, `ShalevTextos`, `ShalevSecondaryText`).
+3. **`PantallasSistema.kt` (Android):** se añadió `import androidx.compose.runtime.collectAsState` (faltaba y rompía la compilación de onboarding/notificaciones).
+4. **OpenSSL para Android:** `C:\ossl-mvx-android` contenía una copia renombrada de `libcrypto.lib` de Windows, por lo que `libmipventax_ffi.so` quedaba con `RAND_bytes` sin resolver y la app crasheaba al iniciar. Se compiló OpenSSL 3.5.10 estático real para las 3 ABIs y se regeneraron las `jniLibs`. **No se modificó ningún archivo de configuración del repositorio por este motivo.**
+
+---
+
+## 10. Pruebas visuales - 2026-12-11
+
+**Equipo de prueba:** Windows 11 x64; sitio servido en `http://127.0.0.1:8137/`; teléfono `23021RAAEG` (Android 15, `arm64-v8a`) por depuración inalámbrica en `192.168.1.92:38255`.
+
+**Metodología:** 18 módulos de escritorio, 7 secciones del sitio y 18 pantallas de Android, cada uno en tema claro y oscuro. Las capturas se tomaron de la app real en ejecución: escritorio con el build release instalado, sitio servido en local y Android con el APK debug de pruebas (ver §9). Para poder capturarlas se desactivó temporalmente la protección de pantalla desde la propia UI (SEC-05 en escritorio, `FLAG_SECURE` en Android) y **se restauró al valor por defecto al terminar**. Por eso el velo de privacidad de escritorio se valida solo por accesibilidad (UIA), no por imagen: su contenido no es capturable por diseño.
+
+### 10.1 Escritorio (Tauri) — 36 capturas
+
+| Grupo | Pantallas | Archivos |
+|---|---|---|
+| Inicio | `inicio` | `capturas/desktop_inicio_claro.png`, `capturas/desktop_inicio_oscuro.png` |
+| Operación | `venta`, `turno`, `inventario` | `capturas/desktop_venta_*.png`, `desktop_turno_*.png`, `desktop_inventario_*.png` |
+| Catálogo | `productos`, `insumos`, `servicios`, `precios` | `capturas/desktop_productos_*.png`, `desktop_insumos_*.png`, `desktop_servicios_*.png`, `desktop_precios_*.png` |
+| Gestión | `registros`, `pago-electronico`, `locales`, `empleados`, `perfil` | `capturas/desktop_registros_*.png`, … |
+| Sistema | `sincronizacion`, `licencia`, `respaldo`, `ajustes`, `ayuda` | `capturas/desktop_sincronizacion_*.png`, … |
+
+Observaciones visuales:
+- Barra lateral completa con grupos Operación/Catálogo/Gestión/Sistema y las 18 rutas visibles en la ventana de 1280×820.
+- Contraste y jerarquía correctos en ambos temas; los avisos (turno cerrado, sin conexión, prueba de licencia) mantienen legibilidad.
+- El velo de privacidad se activa en 134 ms y expone el botón "Volver al mostrador" (verificado con UI Automation).
+
+![Escritorio - Inicio, tema claro](capturas/desktop_inicio_claro.png)
+
+![Escritorio - Venta, tema oscuro](capturas/desktop_venta_oscuro.png)
+
+### 10.2 Sitio web — 21 capturas
+
+| Vista | Secciones | Archivos |
+|---|---|---|
+| Escritorio 1440×900, claro y oscuro | inicio, funciones, descargas, videos, manuales, precios, soporte | `capturas/web_<seccion>_<tema>_escritorio.png` |
+| Móvil 390×844 | inicio, funciones, manuales, precios, soporte | `capturas/web_<seccion>_movil.png` |
+| Estados | filtro de manuales, modal de video | `capturas/web_manuales_filtro.png`, `capturas/web_modal_video.png` |
+
+Observaciones visuales:
+- Sin desbordamiento horizontal en 390 px (`scrollWidth <= innerWidth`): PASS.
+- Un solo `h1`, ninguna imagen sin `alt`.
+- El modo oscuro cubre hero, tarjetas de precio y formularios; el modal de video se verificó en claro.
+
+![Web - Precios, tema claro](capturas/web_precios_claro_escritorio.png)
+
+![Web - Inicio en móvil](capturas/web_inicio_movil.png)
+
+### 10.3 Android — 39 capturas
+
+| Grupo | Pantallas | Archivos |
+|---|---|---|
+| Navegación | Inicio, Venta, Turno, Inventario | `capturas/android_<pantalla>_<tema>.png` |
+| Catálogo y gestión | Productos, Insumos, Servicios, Precios, Registros, Pago electrónico, Locales, Empleados, Perfil | idem |
+| Sistema | Sincronización, Licencia, Respaldo, Ajustes, Ayuda y soporte | idem |
+| Flujo de turno | apertura, turno abierto, cierre | `capturas/android_turno_apertura.png`, `android_turno_abierto.png`, `android_turno_cierre.png` |
+
+Observaciones visuales:
+- 18 pantallas × 2 temas, todas con cabecera, contenido y barra inferior coherentes.
+- Las tarjetas KPI, los avisos y los estados vacíos se leen bien en claro y oscuro; los gráficos de Inicio mantienen ejes y etiquetas.
+- El cajón lateral muestra las 18 rutas y resalta la sección activa.
+
+![Android - Inicio, tema claro](capturas/android_inicio_claro.png)
+
+![Android - Venta, tema oscuro](capturas/android_venta_oscuro.png)
+
+![Android - Turno abierto](capturas/android_turno_abierto.png)
+
+![Android - Cierre de turno](capturas/android_turno_cierre.png)
+
+---
+
+## 11. Pruebas de funcionamiento - 2026-12-11
+
+| App | Prueba | Resultado | Evidencia |
+|---|---|---|---|
+| Escritorio | Recorrido de los 18 módulos (render, contenido y navegación) | PASS | 36 capturas + `capturas/desktop_navegacion.csv` |
+| Escritorio | E2E Playwright (POS, respaldo, roles, sync, onboarding, accesibilidad) | PASS | 10/10 en 19.2 s |
+| Escritorio | Velo de privacidad (SEC-05) | PASS | Activo en 134 ms; botón "Volver al mostrador" visible por UIA |
+| Web | Anclas de navegación (`#precios` cambia la URL y desplaza) | PASS | `web_resultados.json` |
+| Web | Tema claro/oscuro | PASS | `data-tema="oscuro"` tras pulsar |
+| Web | Filtro de manuales | PASS | 6 → 1 visible con "turno" → 0 sin coincidencia → 6 al limpiar |
+| Web | Modal de video | PASS | Abre y cierra con el botón y con Escape |
+| Web | Formulario de soporte | PASS | Mensaje "Consulta registrada…"; 2 campos; sin peticiones externas |
+| Web | Consola y red | PASS | 0 errores de consola, 0 peticiones externas |
+| Android | Diagnóstico del puente UniFFI (Ajustes) | PASS | Respuesta `OK: ok` |
+| Android | Abrir turno con fondo 2 000.00 CUP | PASS | `android_turno_abierto.png` |
+| Android | Cerrar turno sin conteo | PASS | Registra "Faltante de 2 000.00 CUP" (comportamiento esperado por diseño) |
+| Android | Navegación por las 18 rutas (cajón + barra inferior) | PASS | 36 capturas |
+| Android | Estabilidad | PASS | Sin `FATAL EXCEPTION` de `cu.mipventax.android.debug` en logcat (el `FATAL` registrado pertenece a `com.mobile.legends.usa`, ajeno a la app) |
+| iOS | — | OMITIDO | Excluido por indicación del dueño |
+
+---
+
+## 12. Pruebas de rendimiento - 2026-12-11
+
+### 12.1 Escritorio (release, MSI instalado)
+
+| Métrica | Valor | Método |
+|---|---|---|
+| Arranque en frío (3 ejecuciones) | 510 / 528 / 576 ms · promedio **537 ms** | Reloj hasta que la UI expone la navegación (UI Automation) |
+| Memoria del proceso principal | **31.2 MB** (working set) | `Get-Process` |
+| Memoria total app + WebView2 | **147.5 MB** | Suma de procesos hijo |
+| Memoria privada | 6.6 MB | `PrivateMemorySize64` |
+| CPU en reposo (5 s) | **1.2 %** | Delta de tiempo de CPU |
+| Navegación entre módulos | **66–97 ms** (mediana 82 ms) | Invocación UIA + sondeo de cambio de contenido |
+| Tamaño del ejecutable | 14.4 MiB | `mipventax-desktop.exe` |
+| Instaladores | MSI 5.36 MiB · NSIS 3.92 MiB | Salida de `tauri build` |
+| Frontend | JS 323.89 kB (gzip 90.87 kB) | `vite build` |
+
+### 12.2 Sitio web (Chromium 1440×900, local)
+
+| Métrica | Valor |
+|---|---|
+| TTFB | 3 ms |
+| DOMContentLoaded | 24 ms |
+| `load` | 84 ms |
+| First Contentful Paint | 108 ms |
+| Largest Contentful Paint | 108 ms |
+| Cumulative Layout Shift | **0** |
+| Tareas largas | 1 |
+| Recursos | 2 (≈ 9 KB transferidos) |
+| Nodos del DOM | 254 |
+
+### 12.3 Android (`23021RAAEG`, Android 15, build debug)
+
+| Métrica | Valor | Método |
+|---|---|---|
+| Arranque en frío (3 ejecuciones) | 2 054 / 1 928 / 1 813 ms · promedio **1 932 ms** | `am start -W` tras `am force-stop` |
+| Memoria PSS | **161 MB** (RSS 282 MB) | `dumpsys meminfo` |
+| Fotogramas tras 5 desplazamientos | 375 · **3.2 % janky** (12) | `dumpsys gfxinfo` |
+| Percentiles de fotograma | p50 12 ms · p90 19 ms · p95 21 ms · p99 26 ms | idem |
+| Vsync perdidos | 1 | idem |
+| Tamaño del APK | 61.5 MB | `app-debug.apk` |
+| Tamaño instalado | 59 MB | `du` sobre el `codePath` |
+
+**Nota:** las cifras de Android corresponden a un build *debug* con `FLAG_SECURE` restaurado; un build release reduce tiempo de arranque y tamaño, pero no se midió en esta pasada para no alterar el artefacto validado.

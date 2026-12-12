@@ -1,0 +1,61 @@
+{
+  "funcional": {
+    "titulo": "MIPVentaX — Punto de Venta e Inventario 100 % Offline",
+    "h1": "Controla tus ventas, turnos e inventario sin depender de internet",
+    "anclaPrecios": true,
+    "temaOscuro": "oscuro",
+    "manuales": {
+      "total": 6,
+      "trasFiltroTurno": 6
+    },
+    "modalAbierto": true,
+    "modalCerrado": true,
+    "feedbackSoporte": "Consulta registrada. Nuestro equipo te responderá a la brevedad.",
+    "camposSoporte": 2,
+    "enlacesWhatsApp": 0,
+    "h1Unico": 1,
+    "imagenesSinAlt": 0,
+    "sinDesbordamientoMovil": true,
+    "erroresConsola": 0,
+    "peticionesExternas": 0,
+    "muestraErrores": []
+  },
+  "rendimiento": {
+    "escritorio": {
+      "ttfb_ms": 3,
+      "domContentLoaded_ms": 24,
+      "load_ms": 84,
+      "fcp_ms": 108,
+      "lcp_ms": 108,
+      "cls": 0,
+      "longtasks": 1,
+      "recursos": 2,
+      "transferido_kb": 9,
+      "descomprimido_kb": 9,
+      "nodos_dom": 254
+    }
+  },
+  "capturas": [
+    "web_inicio_claro_escritorio.png",
+    "web_funciones_claro_escritorio.png",
+    "web_descargas_claro_escritorio.png",
+    "web_videos_claro_escritorio.png",
+    "web_manuales_claro_escritorio.png",
+    "web_precios_claro_escritorio.png",
+    "web_soporte_claro_escritorio.png",
+    "web_inicio_oscuro_escritorio.png",
+    "web_funciones_oscuro_escritorio.png",
+    "web_descargas_oscuro_escritorio.png",
+    "web_videos_oscuro_escritorio.png",
+    "web_manuales_oscuro_escritorio.png",
+    "web_precios_oscuro_escritorio.png",
+    "web_soporte_oscuro_escritorio.png",
+    "web_manuales_filtro.png",
+    "web_modal_video.png",
+    "web_inicio_movil.png",
+    "web_funciones_movil.png",
+    "web_manuales_movil.png",
+    "web_precios_movil.png",
+    "web_soporte_movil.png"
+  ]
+}
