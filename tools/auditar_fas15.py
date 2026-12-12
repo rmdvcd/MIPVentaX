@@ -17,7 +17,8 @@ def verificar_dis04() -> str:
 
     pkg = json.loads((ROOT / "desktop/package.json").read_text(encoding="utf-8"))["version"]
     tauri = json.loads((ROOT / "desktop/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))["version"]
-    if pkg != ver_cargo or tauri != ver_cargo:
+    web = (ROOT / "website/index.html").read_text(encoding="utf-8")
+    if pkg != ver_cargo or tauri != ver_cargo or f"v{ver_cargo}" not in web:
         raise RuntimeError(f"DIS-04 desalineado: Cargo={ver_cargo}, pkg={pkg}, tauri={tauri}")
     return ver_cargo
 
